@@ -88,6 +88,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final connected = _auth.isConfigured && !_local;
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -100,23 +101,23 @@ class _LoginScreenState extends State<LoginScreen> {
                 padding: const EdgeInsets.all(20),
                 children: [
                   const ClipRRect(
-                    borderRadius: BorderRadius.all(Radius.circular(32)),
+                    borderRadius: BorderRadius.all(Radius.circular(22)),
                     child: ColoredBox(
                       color: AppColors.night,
                       child: CustomPaint(
                         painter: NightLandscape(),
                         child: Padding(
-                          padding: EdgeInsets.fromLTRB(20, 16, 20, 22),
+                          padding: EdgeInsets.fromLTRB(16, 12, 16, 14),
                           child: Column(
                             children: [
                               TaranomBrand(light: true),
-                              AvaCompanion(celebrating: false, size: 106),
+                              AvaCompanion(celebrating: false, size: 78),
                               Text(
                                 'Apex360',
                                 textDirection: TextDirection.ltr,
                                 style: TextStyle(
                                   color: Colors.white,
-                                  fontSize: 36,
+                                  fontSize: 30,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -124,7 +125,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 'با آوا وارد مسیر مطالعه شو',
                                 style: TextStyle(
                                   color: AppColors.mint,
-                                  fontSize: 16,
+                                  fontSize: 14,
                                 ),
                               ),
                             ],
@@ -137,6 +138,15 @@ class _LoginScreenState extends State<LoginScreen> {
                     _local ? 'ورود آزمایشی همایش' : 'ورود به حساب دانش‌آموز',
                     detail: _local ? 'کد حساب ساختگی را وارد کن.' : 'ورود از طریق همان حساب تلگرام که با آن ثبت‌نام کردی.',
                   ),
+                  if (!connected)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(
+                        _local
+                            ? 'برای حساب ساختگی و سرور محلی همایش'
+                            : 'نشانی امن سامانه در این ساخت تنظیم نشده است.',
+                      ),
+                    ),
                   if (_local)
                     TextField(
                       controller: _code,
@@ -163,7 +173,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   const SizedBox(height: 8),
                   FilledButton.icon(
-                    onPressed: _busy ? null : _login,
+                    onPressed: _busy || (!_local && !connected) ? null : _login,
                     icon: const Icon(Icons.lock_outline),
                     label: Text(
                       _busy
@@ -171,7 +181,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           : (_local ? 'ورود آزمایشی' : 'ورود با تلگرام'),
                     ),
                   ),
-                  if (!_local)
+                  if (connected)
                     TextButton(
                       onPressed: _busy ? null : _register,
                       child: const Text('ثبت‌نام در ربات ترنم همدلی'),

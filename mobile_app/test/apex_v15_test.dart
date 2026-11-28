@@ -57,6 +57,7 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({
       'mobile_access_token': 'access',
       'mobile_refresh_token': 'refresh',
+      'mobile_session_origin': Uri.parse(const String.fromEnvironment('API_BASE_URL')).origin,
       'cached_student_id': '14',
     });
     var online = true;

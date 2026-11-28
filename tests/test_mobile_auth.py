@@ -431,6 +431,12 @@ def test_v18_central_https_with_synthetic_accounts(tmp_path, monkeypatch, https_
     assert central.post(submit, json={"activities": [event, event]}, headers=headers).json() == {
         "accepted_event_ids": [event["event_id"]],
     }
+    # A reconnect uses a fresh TCP client and resends the same persisted ID.
+    reconnected = make_client()
+    replay = reconnected.post(submit, json={"activities": [event]}, headers=headers)
+    assert replay.status_code == 200
+    assert replay.json() == {"accepted_event_ids": [event["event_id"]]}
+    assert "زیست" in counselor_web.get(portal).text
     proposed = {**event, "event_id": "atomic-retry-report-01"}
     conflict = {**event, "duration_minutes": 46}
     assert central.post(submit, json={"activities": [proposed, conflict]}, headers=headers).status_code == 409

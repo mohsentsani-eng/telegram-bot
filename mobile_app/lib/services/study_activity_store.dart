@@ -1,10 +1,22 @@
 import 'dart:convert';
 import 'dart:math';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 /// Local encrypted queue of study activities. Server acknowledgments update the queue.
 /// Data is scoped to the authenticated student and must never be shared across logins.
 class StudyActivityStore {
+  StudyActivityStore({this.origin});
+
+  final String? origin;
+
+  String _key(int studentId) {
+    final scope = origin;
+    return scope == null
+        ? '$_prefix$studentId'
+        : '${_prefix}${Uri.encodeComponent(scope)}_$studentId';
+  }
+
   static const _storage = FlutterSecureStorage();
   static const _prefix = 'study_activities_v1_';
   static Future<void> _pendingWrite = Future<void>.value();
@@ -16,20 +28,23 @@ class StudyActivityStore {
   }
 
   Future<List<Map<String, dynamic>>> read(int studentId) async {
-    final raw = await _storage.read(key: '$_prefix$studentId');
+    final raw = await _storage.read(key: _key(studentId));
     if (raw == null || raw.isEmpty) return [];
     final decoded = jsonDecode(raw) as List<dynamic>;
     return decoded.map((e) => Map<String, dynamic>.from(e as Map)).toList();
   }
 
-  Future<void> markSynced(int studentId, List<String> acceptedIds) => _writeInOrder(() async {
+  Future<void> markSynced(
+    int studentId,
+    List<String> acceptedIds,
+  ) => _writeInOrder(() async {
     if (acceptedIds.isEmpty) return;
     final ids = acceptedIds.toSet();
     final activities = await read(studentId);
     for (final activity in activities) {
       if (ids.contains(activity['event_id'])) activity['sync_state'] = 'synced';
     }
-    await _storage.write(key: '$_prefix$studentId', value: jsonEncode(activities));
+    await _storage.write(key: _key(studentId), value: jsonEncode(activities));
   });
 
   Future<Map<String, dynamic>> add({
@@ -50,14 +65,21 @@ class StudyActivityStore {
       throw ArgumentError('تعداد تست نامعتبر است.');
     }
     const allowed = {'study', 'practice', 'review', 'video'};
-    if (!allowed.contains(activityType)) throw ArgumentError('نوع فعالیت نامعتبر است.');
+    if (!allowed.contains(activityType))
+      throw ArgumentError('نوع فعالیت نامعتبر است.');
     final activities = await read(studentId);
-    if (activities.where((activity) => activity['sync_state'] != 'synced').length >= 200) {
-      throw StateError('ظرفیت ثبت آفلاین تکمیل شده است. پیش از ثبت بیشتر باید همگام‌سازی فعال شود.');
+    if (activities
+            .where((activity) => activity['sync_state'] != 'synced')
+            .length >=
+        200) {
+      throw StateError(
+        'ظرفیت ثبت آفلاین تکمیل شده است. پیش از ثبت بیشتر باید همگام‌سازی فعال شود.',
+      );
     }
     final now = DateTime.now().toUtc();
     final random = Random.secure();
-    final id = '${now.microsecondsSinceEpoch}-${List.generate(16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join()}';
+    final id =
+        '${now.microsecondsSinceEpoch}-${List.generate(16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join()}';
     final activity = <String, dynamic>{
       'event_id': id,
       'subject': normalizedSubject,
@@ -68,7 +90,7 @@ class StudyActivityStore {
       'sync_state': 'pending',
     };
     activities.insert(0, activity);
-    await _storage.write(key: '$_prefix$studentId', value: jsonEncode(activities));
+    await _storage.write(key: _key(studentId), value: jsonEncode(activities));
     return activity;
   });
 }

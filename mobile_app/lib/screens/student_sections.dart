@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import '../services/study_activity_store.dart';
 import '../services/mobile_auth_service.dart';
 
 import 'package:flutter/material.dart';
@@ -253,7 +252,7 @@ class DailyReportScreen extends StatefulWidget {
 class _DailyReportScreenState extends State<DailyReportScreen>
     with WidgetsBindingObserver {
   Timer? _retryTimer;
-  final _store = StudyActivityStore();
+  final _store = MobileAuthService().activityStore();
   final _subject = TextEditingController();
   String _activityType = 'study';
   final _minutes = TextEditingController(text: '45');
@@ -263,6 +262,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
   bool _feedbackUnavailable = false;
   int? _studentId;
   bool _saving = false;
+  bool _loadingAccount = false;
   bool _syncing = false;
   String? _error;
   bool _retryNeeded = false;
@@ -274,7 +274,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    unawaited(_load().then((_) => _sync(quiet: true)));
+    unawaited(_retry());
     _startRetryTimer();
   }
 
@@ -309,14 +309,14 @@ class _DailyReportScreenState extends State<DailyReportScreen>
   void _startRetryTimer() {
     _retryTimer?.cancel();
     _retryTimer = Timer.periodic(const Duration(seconds: 30), (_) {
-      unawaited(_sync(quiet: true));
+      unawaited(_retry());
     });
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      unawaited(_sync(quiet: true));
+      unawaited(_retry());
       if (widget.active) unawaited(_loadFeedback());
       _startRetryTimer();
     } else {
@@ -324,36 +324,38 @@ class _DailyReportScreenState extends State<DailyReportScreen>
     }
   }
 
+  Future<void> _retry() async {
+    if (!mounted || _loadingAccount) return;
+    if (_studentId == null) await _load();
+    await _sync(quiet: true);
+  }
+
   Future<void> _load() async {
+    if (_loadingAccount) return;
+    _loadingAccount = true;
     try {
-      final profile = await MobileAuthService().fetchStudentProfile();
-      final studentId = (profile['student_id'] as num).toInt();
+      final auth = MobileAuthService();
+      final studentId =
+          await auth.cachedStudentId() ??
+          (await auth.fetchStudentProfile())['student_id'] as int;
       final activities = await _store.read(studentId);
-      if (mounted) widget.onActivitiesChanged?.call(activities);
-      if (mounted)
-        setState(() {
-          _studentId = studentId;
-          _activities = activities;
-          _error = null;
-        });
+      if (!mounted) return;
+      setState(() {
+        _studentId = studentId;
+        _activities = activities;
+        _error = null;
+      });
+      widget.onActivitiesChanged?.call(activities);
       if (widget.active) unawaited(_loadFeedback());
     } catch (_) {
-      final cached = await MobileAuthService().cachedStudentId();
-      if (cached != null) {
-        final activities = await _store.read(cached);
-        if (mounted) widget.onActivitiesChanged?.call(activities);
-        if (mounted)
-          setState(() {
-            _studentId = cached;
-            _activities = activities;
-            _error = null;
-          });
-      } else if (mounted) {
+      if (mounted) {
         setState(
           () => _error =
               'برای ثبت گزارش، یک بار با اینترنت مشخصات حساب را دریافت کنید.',
         );
       }
+    } finally {
+      _loadingAccount = false;
     }
   }
 
@@ -365,8 +367,8 @@ class _DailyReportScreenState extends State<DailyReportScreen>
         studentId: _studentId!,
         subject: _subject.text,
         activityType: _activityType,
-        durationMinutes: int.tryParse(_minutes.text) ?? 0,
-        testCount: int.tryParse(_tests.text) ?? -1,
+        durationMinutes: int.tryParse(latinDigits(_minutes.text.trim())) ?? 0,
+        testCount: int.tryParse(latinDigits(_tests.text.trim())) ?? -1,
       );
       final updated = await _store.read(_studentId!);
       if (!mounted) return;
@@ -420,11 +422,13 @@ class _DailyReportScreenState extends State<DailyReportScreen>
         );
     } catch (_) {
       final updated = await _store.read(_studentId!);
-      if (mounted)
+      if (mounted) {
         setState(() {
           _activities = updated;
           _retryNeeded = true;
         });
+        widget.onActivitiesChanged?.call(updated);
+      }
     } finally {
       if (mounted) setState(() => _syncing = false);
     }
@@ -494,7 +498,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
           ],
         ),
         MinuteChoices(
-          selected: int.tryParse(_minutes.text),
+          selected: int.tryParse(latinDigits(_minutes.text.trim())),
           onSelect: (value) => setState(() => _minutes.text = value.toString()),
         ),
         const SizedBox(height: 10),
@@ -512,7 +516,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
           TextButton(
-            onPressed: _load,
+            onPressed: _retry,
             child: const Text('تلاش مجدد برای دریافت حساب'),
           ),
         ],

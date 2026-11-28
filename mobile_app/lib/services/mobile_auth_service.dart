@@ -1,6 +1,8 @@
 import 'study_activity_store.dart';
+
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
@@ -12,33 +14,44 @@ class MobileAuthService {
 
   MobileAuthService._(this._client);
   static final _shared = MobileAuthService._(http.Client());
-  static const String _baseUrl = String.fromEnvironment(
-    'API_BASE_URL',
-  );
+  static const String _baseUrl = String.fromEnvironment('API_BASE_URL');
   static const _storage = FlutterSecureStorage();
   final http.Client _client;
   static const isLocalTest =
       kDebugMode && bool.fromEnvironment('APEX_LOCAL_TEST');
   static const _localUrl = 'http://127.0.0.1:8765';
   Future<bool>? _refreshing;
+  final _activeSyncs = <int, Future<int>>{};
   bool _loggingOut = false;
   int _sessionGeneration = 0;
 
-  String get _endpoint => isLocalTest
-      ? _localUrl
-      : _baseUrl.replaceFirst(RegExp(r'/$'), '');
+  String get _endpoint =>
+      isLocalTest ? _localUrl : _baseUrl.replaceFirst(RegExp(r'/$'), '');
+  String get _origin => Uri.parse(_endpoint).origin;
+  StudyActivityStore activityStore() =>
+      StudyActivityStore(origin: !isLocalTest && isConfigured ? _origin : null);
+
   String _key(String key) => isLocalTest ? 'apex_local_$key' : key;
   String _planKey(int id) => _key('study_plan_v1_$id');
-  String _counselorKey(int id) => _key('counselor_context_v1_$id');
+  String _counselorKey(int id) => _key(
+    isLocalTest
+        ? 'counselor_context_v1_$id'
+        : 'counselor_context_v1_${Uri.encodeComponent(_origin)}_$id',
+  );
   bool get isConfigured {
     final uri = Uri.tryParse(_endpoint);
     return isLocalTest ||
-        (uri != null && uri.scheme == 'https' &&
-            uri.host.isNotEmpty && uri.userInfo.isEmpty && !uri.hasQuery &&
-            !uri.hasFragment && (uri.path.isEmpty || uri.path == '/'));
+        (uri != null &&
+            uri.scheme == 'https' &&
+            uri.host.isNotEmpty &&
+            uri.userInfo.isEmpty &&
+            !uri.hasQuery &&
+            !uri.hasFragment &&
+            (uri.path.isEmpty || uri.path == '/'));
   }
 
-  Future<http.Response> _request(Uri uri, {
+  Future<http.Response> _request(
+    Uri uri, {
     required String method,
     Map<String, String>? headers,
     String? body,
@@ -52,16 +65,30 @@ class MobileAuthService {
   Future<http.Response> _get(Uri uri, {Map<String, String>? headers}) =>
       _request(uri, method: 'GET', headers: headers);
 
-  Future<http.Response> _post(Uri uri, {Map<String, String>? headers, String? body}) =>
-      _request(uri, method: 'POST', headers: headers, body: body);
+  Future<http.Response> _post(
+    Uri uri, {
+    Map<String, String>? headers,
+    String? body,
+  }) => _request(uri, method: 'POST', headers: headers, body: body);
 
   Future<String?> _read(String key) => _storage.read(key: _key(key));
 
+  Future<bool> _hasMatchingOrigin() async =>
+      isConfigured &&
+      (isLocalTest || await _read('mobile_session_origin') == _origin);
+
   Future<void> _saveSession(Map<String, dynamic> tokens) async {
     await _storage.write(
-        key: _key('mobile_access_token'), value: tokens['access_token'] as String);
+      key: _key('mobile_access_token'),
+      value: tokens['access_token'] as String,
+    );
     await _storage.write(
-        key: _key('mobile_refresh_token'), value: tokens['refresh_token'] as String);
+      key: _key('mobile_refresh_token'),
+      value: tokens['refresh_token'] as String,
+    );
+    if (!isLocalTest) {
+      await _storage.write(key: _key('mobile_session_origin'), value: _origin);
+    }
   }
 
   Future<void> loginLocally(String code) async {
@@ -71,7 +98,8 @@ class MobileAuthService {
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({'code': code}),
     ).timeout(const Duration(seconds: 8));
-    if (response.statusCode != 200) throw Exception('کد ورود آزمایشی پذیرفته نشد.');
+    if (response.statusCode != 200)
+      throw Exception('کد ورود آزمایشی پذیرفته نشد.');
     await clearSession();
     await _saveSession(jsonDecode(response.body) as Map<String, dynamic>);
     await fetchStudentProfile();
@@ -82,8 +110,9 @@ class MobileAuthService {
     final id = await cachedStudentId();
     if (id != null) {
       await _storage.delete(key: _planKey(id));
-      await _storage.delete(key: _counselorKey(id));
+      if (isConfigured) await _storage.delete(key: _counselorKey(id));
     }
+    await _storage.delete(key: _key('mobile_session_origin'));
     await _storage.delete(key: _key('mobile_access_token'));
     await _storage.delete(key: _key('mobile_refresh_token'));
     await _storage.delete(key: _key('cached_student_id'));
@@ -103,7 +132,7 @@ class MobileAuthService {
       }
       final access = await _read('mobile_access_token');
       final refresh = await _read('mobile_refresh_token');
-      if (access != null && refresh != null) {
+      if (access != null && refresh != null && await _hasMatchingOrigin()) {
         await _post(
           Uri.parse('$_endpoint/api/v1/mobile/auth/logout'),
           headers: {
@@ -125,6 +154,7 @@ class MobileAuthService {
   }
 
   Future<bool> restoreSession() async {
+    if (!await _hasMatchingOrigin()) return false;
     try {
       return await _refreshSession();
     } on Exception {
@@ -138,7 +168,7 @@ class MobileAuthService {
       _refreshing ??= _rotateSession().whenComplete(() => _refreshing = null);
 
   Future<bool> _rotateSession() async {
-    if (!isConfigured) return false;
+    if (!await _hasMatchingOrigin()) return false;
     final refresh = await _read('mobile_refresh_token');
     if (refresh == null) return false;
     final response = await _post(
@@ -158,10 +188,13 @@ class MobileAuthService {
   }
 
   Future<http.Response> _authenticatedRequest(
-      Future<http.Response> Function(String) send, {int? studentId}) async {
+    Future<http.Response> Function(String) send, {
+    int? studentId,
+  }) async {
     final generation = _sessionGeneration;
     Future<http.Response> sendForCurrentSession(String token) async {
-      final validStudent = studentId == null || await cachedStudentId() == studentId;
+      final validStudent =
+          studentId == null || await cachedStudentId() == studentId;
       if (!validStudent || _loggingOut || generation != _sessionGeneration) {
         throw StateError('حساب دانش‌آموز تغییر کرده است.');
       }
@@ -171,7 +204,10 @@ class MobileAuthService {
       }
       return response;
     }
-    if (!isConfigured) throw StateError('نشانی سرور امن تنظیم نشده است.');
+
+    if (!await _hasMatchingOrigin()) {
+      throw StateError('برای این سامانه دوباره وارد حساب خود شوید.');
+    }
     final access = await _read('mobile_access_token');
     if (access == null) throw StateError('ابتدا وارد حساب خود شوید.');
     final response = await sendForCurrentSession(access);
@@ -189,7 +225,8 @@ class MobileAuthService {
     return sendForCurrentSession(refreshed);
   }
 
-  Future<http.Response> _studentGet(String resource, {int? studentId}) => _authenticatedRequest(
+  Future<http.Response> _studentGet(String resource, {int? studentId}) =>
+      _authenticatedRequest(
         (token) => _get(
           Uri.parse('$_endpoint/api/v1/mobile/student/$resource'),
           headers: {'Authorization': 'Bearer $token'},
@@ -211,14 +248,19 @@ class MobileAuthService {
     if (!data.containsKey('assignment') || !data.containsKey('plan')) {
       throw const FormatException('Invalid counselor response');
     }
-    await _storage.write(key: _counselorKey(studentId), value: jsonEncode(data));
+    await _storage.write(
+      key: _counselorKey(studentId),
+      value: jsonEncode(data),
+    );
     return data;
   }
 
   Future<Map<String, dynamic>> confirmPlan(int studentId, int planId) async {
     final response = await _authenticatedRequest(
       (token) => _post(
-        Uri.parse('$_endpoint/api/v1/mobile/student/counselor/plans/$planId/receipt'),
+        Uri.parse(
+          '$_endpoint/api/v1/mobile/student/counselor/plans/$planId/receipt',
+        ),
         headers: {'Authorization': 'Bearer $token'},
       ).timeout(const Duration(seconds: 8)),
       studentId: studentId,
@@ -230,7 +272,10 @@ class MobileAuthService {
   }
 
   Future<List<Map<String, dynamic>>> fetchReportFeedback(int studentId) async {
-    final response = await _studentGet('study-activities/feedback', studentId: studentId);
+    final response = await _studentGet(
+      'study-activities/feedback',
+      studentId: studentId,
+    );
     if (response.statusCode != 200) {
       throw StateError('دریافت بازخورد ممکن نشد.');
     }
@@ -257,39 +302,79 @@ class MobileAuthService {
   }
 
   /// Send pending activities in batches, acknowledging only IDs confirmed by server.
-  Future<int> syncStudyActivities(int studentId, StudyActivityStore store) async {
+  Future<int> syncStudyActivities(int studentId, StudyActivityStore store) =>
+      _activeSyncs.putIfAbsent(
+        studentId,
+        () => _sendPending(
+          studentId,
+          store,
+        ).whenComplete(() {
+          _activeSyncs.remove(studentId);
+        }),
+      );
+
+  Future<int> _sendPending(int studentId, StudyActivityStore store) async {
     if (await cachedStudentId() != studentId) {
       throw StateError('شناسه حساب با گزارش‌های محلی مطابقت ندارد.');
     }
-    final pending = (await store.read(studentId))
-        .where((a) => a['sync_state'] != 'synced').toList();
+    final pending = (await store.read(studentId)).reversed
+        .where((a) => a['sync_state'] != 'synced')
+        .toList();
     var synced = 0;
-    for (var offset = 0; offset < pending.length; offset += 50) {
-      final batch = pending.skip(offset).take(50).toList();
+    var hasConflict = false;
+
+    Future<void> sendBatch(List<Map<String, dynamic>> batch) async {
       Future<http.Response> send(String token) => _post(
         Uri.parse('$_endpoint/api/v1/mobile/student/study-activities/sync'),
-        headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
         body: jsonEncode({'activities': batch}),
       ).timeout(const Duration(seconds: 20));
       final response = await _authenticatedRequest(send, studentId: studentId);
+      // The server rolls back the entire batch on conflict. Isolate bad IDs
+      // while allowing other reports to sync with their original IDs.
+      if (response.statusCode == 409 && batch.length > 1) {
+        final midpoint = batch.length ~/ 2;
+        await sendBatch(batch.sublist(0, midpoint));
+        await sendBatch(batch.sublist(midpoint));
+        return;
+      }
+      if (response.statusCode == 409) {
+        hasConflict = true;
+        return;
+      }
       if (response.statusCode != 200) {
-        throw StateError('همگام‌سازی انجام نشد (کد ${response.statusCode}). گزارش‌ها روی گوشی باقی می‌مانند.');
+        throw StateError(
+          'همگام‌سازی انجام نشد (کد ${response.statusCode}). گزارش‌ها روی گوشی باقی می‌مانند.',
+        );
       }
       final body = jsonDecode(response.body) as Map<String, dynamic>;
       final ids = (body['accepted_event_ids'] as List<dynamic>).cast<String>();
       final expected = batch.map((e) => e['event_id'] as String).toSet();
-      if (ids.length != expected.length || ids.toSet().length != expected.length || !expected.containsAll(ids)) {
+      if (ids.length != expected.length ||
+          ids.toSet().length != expected.length ||
+          !expected.containsAll(ids)) {
         throw StateError('تأیید سرور با گزارش‌های ارسالی مطابقت ندارد.');
       }
       await store.markSynced(studentId, ids);
       synced += ids.length;
+    }
+
+    for (var offset = 0; offset < pending.length; offset += 50) {
+      await sendBatch(pending.skip(offset).take(50).toList());
+    }
+    if (hasConflict) {
+      throw StateError('گزارش‌های دارای تعارض روی گوشی باقی ماندند.');
     }
     return synced;
   }
 
   static const _officialBotUsername = 'TaranomHamDeliBot';
   static const _botUsername = String.fromEnvironment(
-    'APEX_TELEGRAM_BOT_USERNAME', defaultValue: _officialBotUsername,
+    'APEX_TELEGRAM_BOT_USERNAME',
+    defaultValue: _officialBotUsername,
   );
 
   Future<void> openRegistration() async {
@@ -301,25 +386,37 @@ class MobileAuthService {
 
   Future<void> checkCentralWorkflow() async {
     if (!isConfigured || isLocalTest) {
-      throw StateError('نشانی HTTPS سامانه مرکزی برای این ساخت تنظیم نشده است.');
+      throw StateError(
+        'نشانی HTTPS سامانه مرکزی برای این ساخت تنظیم نشده است.',
+      );
     }
-    final response = await _get(Uri.parse('$_endpoint/api/v1/mobile/capabilities'))
-        .timeout(const Duration(seconds: 8));
+    final response = await _get(
+      Uri.parse('$_endpoint/api/v1/mobile/capabilities'),
+    ).timeout(const Duration(seconds: 8));
     if (response.statusCode != 200) {
-      throw StateError('قرارداد اتصال در سامانه در دسترس نیست (کد ${response.statusCode}).');
+      throw StateError(
+        'قرارداد اتصال در سامانه در دسترس نیست (کد ${response.statusCode}).',
+      );
     }
     final data = jsonDecode(response.body);
-    if (data is! Map || data['api_version'] != 1 ||
+    if (data is! Map ||
+        data['api_version'] != 1 ||
         data['student_workflow_version'] != 17 ||
         data['authentication'] != 'telegram-deep-link-approval' ||
-        (data['telegram_bot_username'] ?? _officialBotUsername) != _botUsername ||
-        data['counselor_assignment'] != true || data['plan_receipts'] != true ||
+        (data['telegram_bot_username'] ?? _officialBotUsername) !=
+            _botUsername ||
+        data['counselor_assignment'] != true ||
+        data['plan_receipts'] != true ||
         data['report_feedback'] != true) {
-      throw StateError('سامانه هنوز چرخهٔ دانش‌آموز و مشاور نسخهٔ ۱۷ را اعلام نکرده است.');
+      throw StateError(
+        'سامانه هنوز چرخهٔ دانش‌آموز و مشاور نسخهٔ ۱۷ را اعلام نکرده است.',
+      );
     }
   }
 
-  Future<void> loginWithTelegram({required void Function(String) onStatus}) async {
+  Future<void> loginWithTelegram({
+    required void Function(String) onStatus,
+  }) async {
     onStatus('در حال بررسی اتصال به سامانهٔ مرکزی…');
     await checkCentralWorkflow();
     onStatus('در حال ساخت درخواست ورود امن…');
@@ -329,20 +426,29 @@ class MobileAuthService {
       body: jsonEncode({'platform': 'flutter'}),
     ).timeout(const Duration(seconds: 8));
     if (created.statusCode == 404) {
-      throw Exception('قابلیت ورود اپ هنوز روی سرور فعال نشده است. لطفاً منتظر نسخه متصل به سرور آزمایشی باشید.');
+      throw Exception(
+        'قابلیت ورود اپ هنوز روی سرور فعال نشده است. لطفاً منتظر نسخه متصل به سرور آزمایشی باشید.',
+      );
     }
-    if (created.statusCode == 502 || created.statusCode == 503 || created.statusCode == 504) {
+    if (created.statusCode == 502 ||
+        created.statusCode == 503 ||
+        created.statusCode == 504) {
       throw Exception('سرور موقتاً در دسترس نیست. کمی بعد دوباره امتحان کنید.');
     }
     if (created.statusCode != 200) {
-      throw Exception('ساخت درخواست ورود ناموفق بود (کد ${created.statusCode}).');
+      throw Exception(
+        'ساخت درخواست ورود ناموفق بود (کد ${created.statusCode}).',
+      );
     }
     final challenge = jsonDecode(created.body) as Map<String, dynamic>;
     final challengeId = challenge['challenge_id'] as String;
     final verificationUrl = Uri.parse(challenge['verification_url'] as String);
-    if (verificationUrl.scheme != 'https' || verificationUrl.host != 't.me' ||
-        verificationUrl.userInfo.isNotEmpty || verificationUrl.port != 443 ||
-        verificationUrl.hasFragment || verificationUrl.path != '/$_botUsername' ||
+    if (verificationUrl.scheme != 'https' ||
+        verificationUrl.host != 't.me' ||
+        verificationUrl.userInfo.isNotEmpty ||
+        verificationUrl.port != 443 ||
+        verificationUrl.hasFragment ||
+        verificationUrl.path != '/$_botUsername' ||
         verificationUrl.queryParametersAll.length != 1 ||
         verificationUrl.queryParametersAll['start']?.length != 1) {
       throw Exception('پیوند تأیید ورود معتبر نیست.');
@@ -350,23 +456,34 @@ class MobileAuthService {
     final start = verificationUrl.queryParameters['start'];
     if (start == null) throw Exception('پیوند تأیید ورود معتبر نیست.');
     final parts = start.split('_');
-    if (parts.length != 3 || parts[0] != 'mobile' || parts[1] != challengeId ||
+    if (parts.length != 3 ||
+        parts[0] != 'mobile' ||
+        parts[1] != challengeId ||
         !RegExp(r'^[a-f0-9]{12}$').hasMatch(challengeId) ||
-        !RegExp(r'^[a-f0-9]{32}$').hasMatch(parts[2])) throw Exception('شناسه درخواست ورود معتبر نیست.');
+        !RegExp(r'^[a-f0-9]{32}$').hasMatch(parts[2]))
+      throw Exception('شناسه درخواست ورود معتبر نیست.');
     final secret = parts[2];
 
     onStatus('در تلگرام، ورود به اپلیکیشن را تأیید کنید.');
-    final launched = await launchUrl(verificationUrl, mode: LaunchMode.externalApplication);
+    final launched = await launchUrl(
+      verificationUrl,
+      mode: LaunchMode.externalApplication,
+    );
     if (!launched) throw Exception('باز کردن تلگرام ممکن نشد.');
-    final expiry = DateTime.now().add(Duration(seconds: (challenge['expires_in'] as num).toInt()));
+    final expiry = DateTime.now().add(
+      Duration(seconds: (challenge['expires_in'] as num).toInt()),
+    );
     while (DateTime.now().isBefore(expiry)) {
-      await Future<void>.delayed(Duration(seconds: (challenge['poll_interval_seconds'] as num).toInt()));
+      await Future<void>.delayed(
+        Duration(seconds: (challenge['poll_interval_seconds'] as num).toInt()),
+      );
       final response = await _post(
         Uri.parse('$_endpoint/api/v1/mobile/auth/challenge/$challengeId'),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({'secret': secret}),
       ).timeout(const Duration(seconds: 8));
-      if (response.statusCode != 200) throw Exception('بررسی وضعیت ورود ناموفق بود.');
+      if (response.statusCode != 200)
+        throw Exception('بررسی وضعیت ورود ناموفق بود.');
       final result = jsonDecode(response.body) as Map<String, dynamic>;
       if (result['status'] == 'authenticated') {
         await clearSession();
@@ -375,8 +492,10 @@ class MobileAuthService {
         onStatus('ورود با موفقیت تأیید شد.');
         return;
       }
-      if (result['status'] == 'expired') throw Exception('مهلت ورود تمام شد. دوباره تلاش کنید.');
-      if (result['status'] == 'consumed') throw Exception('این درخواست قبلاً استفاده شده است.');
+      if (result['status'] == 'expired')
+        throw Exception('مهلت ورود تمام شد. دوباره تلاش کنید.');
+      if (result['status'] == 'consumed')
+        throw Exception('این درخواست قبلاً استفاده شده است.');
       onStatus('منتظر تأیید شما در ربات تلگرام هستیم...');
     }
     throw Exception('زمان تأیید ورود به پایان رسید. دوباره تلاش کنید.');
