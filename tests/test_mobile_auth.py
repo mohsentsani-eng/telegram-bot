@@ -437,6 +437,16 @@ def test_v18_central_https_with_synthetic_accounts(tmp_path, monkeypatch, https_
     assert replay.status_code == 200
     assert replay.json() == {"accepted_event_ids": [event["event_id"]]}
     assert "زیست" in counselor_web.get(portal).text
+    admin_reports = f"/admin/student/{student}/reports"
+    assert anonymous.get(admin_reports, follow_redirects=False).headers["location"] == "/admin/login"
+    assert counselor_web.get(admin_reports, follow_redirects=False).headers["location"] == "/admin/login"
+    admin_view = manager.get(admin_reports)
+    assert admin_view.headers["cache-control"] == "no-store"
+    assert 'گزارش‌های Apex360' in admin_view.text
+    assert 'دریافت تأیید شد' in admin_view.text
+    assert admin_view.text.count('<td>زیست</td>') == 1
+    assert '<td>45</td><td>12</td><td>ثبت نشده</td>' in admin_view.text
+    assert '<td>زیست</td>' not in manager.get(f"/admin/student/{second['id']}/reports").text
     proposed = {**event, "event_id": "atomic-retry-report-01"}
     conflict = {**event, "duration_minutes": 46}
     assert central.post(submit, json={"activities": [proposed, conflict]}, headers=headers).status_code == 409
@@ -451,6 +461,8 @@ def test_v18_central_https_with_synthetic_accounts(tmp_path, monkeypatch, https_
     assert [(row["event_id"], row["message"]) for row in feedback] == [
         (event["event_id"], message["message"]),
     ]
+
+    assert '<td>45</td><td>12</td><td>ثبت شده</td>' in manager.get(admin_reports).text
 
     db.assign_counselor(student, db.add_counselor("مشاور دوم"))
     assert counselor_web.post(f"{portal}/feedback", data=message).status_code == 404

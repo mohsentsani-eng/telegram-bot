@@ -1033,6 +1033,15 @@ def student_reports(req: Request, student_id: int):
         (SELECT answer FROM daily_report_answers a WHERE a.report_id=dr.id AND a.question_key='stress') AS stress,
         (SELECT answer FROM daily_report_answers a WHERE a.report_id=dr.id AND a.question_key='motivation') AS motivation
         FROM daily_reports dr WHERE dr.student_id=? ORDER BY dr.report_date DESC LIMIT 60""",(student_id,)).fetchall()
+    mobile_rows = c.execute(
+        """SELECT r.subject, r.duration_minutes, r.test_count, r.client_created_at,
+                  EXISTS(SELECT 1 FROM mobile_report_feedback f
+                         WHERE f.activity_id=r.id) AS has_feedback
+           FROM mobile_study_activities r
+           WHERE r.student_id=?
+           ORDER BY r.client_created_at DESC, r.id DESC LIMIT 45""",
+        (student_id,),
+    ).fetchall()
     c.close()
     if not s:
         return page("پرونده", "<div class='err'>دانش‌آموز پیدا نشد.</div>")
@@ -1049,6 +1058,20 @@ def student_reports(req: Request, student_id: int):
         req.session["assignment_csrf"] = assignment_csrf
     counselors_rows="".join(f"<option value='{r['id']}'>{esc(r['name'])}</option>" for r in db.list_counselors(True))
     active=db.active_counselor(student_id)
+    plan = db.mobile_counselor_plan(student_id)["plan"]
+    plan_status = "برنامه‌ای منتشر نشده است."
+    if plan:
+        receipt = (
+            f"دریافت تأیید شد ({esc(plan['received_at'])})"
+            if plan["received_at"] else "منتظر تأیید دریافت دانش‌آموز"
+        )
+        plan_status = f"{esc(plan['title'])} — {receipt}"
+    mobile_table = "".join(
+        f"<tr><td>{esc(r['client_created_at'])}</td><td>{esc(r['subject'])}</td>"
+        f"<td>{r['duration_minutes']}</td><td>{r['test_count']}</td>"
+        f"<td>{'ثبت شده' if r['has_feedback'] else 'ثبت نشده'}</td></tr>"
+        for r in mobile_rows
+    )
     summary=db.weekly_summary(student_id,7)
     notes=db.list_counselor_notes(student_id,10)
     note_rows="".join(f"<li>{esc(n['note'])} <span class='muted'>({esc(n['created_at'])})</span></li>" for n in notes)
@@ -1072,6 +1095,12 @@ def student_reports(req: Request, student_id: int):
       <label>یادداشت مشاور/مدیر</label><textarea name="note" required></textarea>
       <button>ثبت یادداشت</button>
     </form>
+    <section aria-label="گزارش‌های Apex360">
+      <h2>گزارش‌های Apex360</h2>
+      <p>برنامه مشاور: {plan_status}</p>
+      <table><tr><th>زمان ثبت (UTC)</th><th>درس</th><th>دقیقه مطالعه</th><th>تست</th><th>بازخورد</th></tr>
+      {mobile_table or '<tr><td colspan="5">گزارش Apex360 ثبت نشده است.</td></tr>'}</table>
+    </section>
     <h3>یادداشت‌های اخیر</h3><ul>{note_rows or '<li>یادداشتی ثبت نشده است.</li>'}</ul>
     <table><tr><th>تاریخ</th><th>مطالعه</th><th>اجرای برنامه</th><th>تست/تمرین</th><th>مشکل اصلی</th><th>حال روحی</th><th>استرس</th><th>انگیزه</th><th>وضعیت</th><th>تحلیل</th></tr>
     {trs if trs else '<tr><td colspan="10">گزارشی ثبت نشده است.</td></tr>'}</table>
