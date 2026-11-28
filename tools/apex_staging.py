@@ -1,10 +1,12 @@
 """Dedicated HTTPS pilot backend. Run only in an empty staging service."""
 import asyncio
 from contextlib import asynccontextmanager, closing, suppress
+from datetime import datetime, timedelta, timezone
 import os
 from pathlib import Path
 import re
 import sqlite3
+from tempfile import TemporaryDirectory
 
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.filters import CommandStart
@@ -24,7 +26,11 @@ def settings():
     # Reject any inherited database, bot token, or production bot username.
     if os.getenv("DATABASE_PATH") or os.getenv("BOT_TOKEN"):
         raise RuntimeError("Remove inherited DATABASE_PATH and BOT_TOKEN from staging.")
-    if os.getenv("RAILWAY_VOLUME_MOUNT_PATH") != str(STAGING_DB.parent):
+    volume_mount = os.getenv("RAILWAY_VOLUME_MOUNT_PATH")
+    ephemeral = os.getenv("APEX_STAGING_EPHEMERAL") == "1"
+    if ephemeral and volume_mount:
+        raise RuntimeError("The short-lived staging service must have no volume.")
+    if not ephemeral and volume_mount != str(STAGING_DB.parent):
         raise RuntimeError("Attach a dedicated staging volume at /data.")
     expected_bot = os.environ["APEX_TELEGRAM_BOT_USERNAME"]
     if expected_bot.lower() == PRODUCTION_BOT:
@@ -38,6 +44,16 @@ def settings():
     if not os.environ["ADMIN_USERNAME"].strip():
         raise ValueError("ADMIN_USERNAME must be set.")
     return expected_bot, tester_id
+
+
+def time_remaining(deadline, now=None):
+    cutoff = datetime.fromisoformat(deadline)
+    if cutoff.tzinfo is None:
+        raise ValueError("Use a timezone-qualified staging cutoff.")
+    remaining = cutoff - (now or datetime.now(timezone.utc))
+    if not timedelta(0) < remaining <= timedelta(minutes=90):
+        raise ValueError("The cutoff must be in the next 90 minutes.")
+    return remaining.total_seconds()
 
 
 def verify_bot_identity(actual, expected_bot):
@@ -116,7 +132,17 @@ def telegram_router(tester_id, approve):
 
 def main():
     expected_bot, tester_id = settings()
-    os.environ["DATABASE_PATH"] = str(STAGING_DB)
+    if os.getenv("APEX_STAGING_EPHEMERAL") == "1":
+        cutoff = os.environ["APEX_STAGING_STOP_AT"]
+        time_remaining(cutoff)
+        with TemporaryDirectory(prefix="apex360-staging-") as directory:
+            serve(Path(directory) / "staging.sqlite3", expected_bot, tester_id, cutoff)
+    else:
+        serve(STAGING_DB, expected_bot, tester_id, None)
+
+
+def serve(path, expected_bot, tester_id, cutoff):
+    os.environ["DATABASE_PATH"] = str(path)
     from app import admin, db, migrations
     from app.counselor_portal import _hash_password
     from app.mobile_api import approve_mobile_challenge
@@ -125,7 +151,7 @@ def main():
     async def lifespan(_app):
         async with Bot(os.environ["APEX_STAGING_BOT_TOKEN"]) as bot:
             verify_bot_identity(await bot.get_me(), expected_bot)
-            initialize_db(STAGING_DB, tester_id)
+            initialize_db(path, tester_id)
             db.init_db()
             migrations.migrate()
             seed_test_accounts(
@@ -145,8 +171,23 @@ def main():
                     await polling
 
     admin.app.router.lifespan_context = lifespan
-    uvicorn.run(admin.app, host="0.0.0.0", port=int(os.environ.get("PORT", "8080")),
-                access_log=False)
+    server = uvicorn.Server(uvicorn.Config(
+        admin.app, host="0.0.0.0", port=int(os.environ.get("PORT", "8080")),
+        access_log=False, timeout_graceful_shutdown=5,
+    ))
+
+    async def run():
+        if cutoff is None:
+            await server.serve()
+            return
+        loop = asyncio.get_running_loop()
+        stop = loop.call_later(time_remaining(cutoff), setattr, server, "should_exit", True)
+        try:
+            await server.serve()
+        finally:
+            stop.cancel()
+
+    asyncio.run(run())
 
 
 if __name__ == "__main__":

@@ -117,3 +117,13 @@ def test_seed_is_idempotent_on_its_own_database(tmp_path, monkeypatch):
     with closing(db.conn()) as conn:
         assert conn.execute("SELECT COUNT(*) FROM counselor_accounts").fetchone()[0] == 1
         assert conn.execute("SELECT COUNT(*) FROM students").fetchone()[0] == 1
+
+
+def test_short_staging_cutoff_must_be_absolute_and_within_90_minutes():
+    from datetime import datetime, timezone
+    now = datetime(2026, 11, 28, 12, tzinfo=timezone.utc)
+    remaining = apex_staging.time_remaining("2026-11-28T16:30:00+03:30", now)
+    assert remaining == 3600
+    for invalid in ("2026-11-28T13:00:00", "2026-11-28T14:00Z", "2026-11-28T12:00Z"):
+        with pytest.raises(ValueError):
+            apex_staging.time_remaining(invalid, now)
