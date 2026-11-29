@@ -1428,13 +1428,18 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
   Future<void> importEncryptedBackup() async {
     try {
       final result = await FilePicker.platform.pickFiles(
-        withData: true,
+        withData: false,
+        withReadStream: true,
         allowMultiple: false,
       );
       if (result == null || !mounted) return;
-      final bytes = result.files.single.bytes;
-      if (bytes == null || bytes.length > 8000000)
+      final file = result.files.single;
+      final stream = file.readStream;
+      if (stream == null || file.size > EncryptedBackup.maxEnvelopeBytes) {
         throw const FormatException();
+      }
+      final bytes = await EncryptedBackup.readEnvelope(stream);
+      if (!mounted) return;
       final password = await backupPassword(false);
       if (password == null || !mounted) return;
       final plain = await EncryptedBackup.decode(bytes, password);
@@ -1495,7 +1500,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
     if (!mounted) return;
     try {
       final raw = suppliedRaw ?? clip?.text ?? '';
-      if (raw.length > 5000000) throw const FormatException();
+      if (raw.length > EncryptedBackup.maxPayloadCharacters) throw const FormatException();
       final data = jsonDecode(raw) as Map<String, dynamic>;
       if (data['format'] != 'apex360-backup-v1') throw const FormatException();
       for (final key in ['studentName', 'studentGrade', 'studentTrack']) {

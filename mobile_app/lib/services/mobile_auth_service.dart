@@ -378,6 +378,7 @@ class MobileAuthService {
   );
 
   Future<void> openRegistration() async {
+    await checkCentralWorkflow();
     final uri = Uri.https('t.me', '/$_botUsername', {'start': 'apex360'});
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
       throw StateError('باز کردن ربات ثبت‌نام ممکن نشد.');

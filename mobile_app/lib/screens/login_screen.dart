@@ -135,8 +135,8 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                   ApexSection(
-                    _local ? 'ورود آزمایشی همایش' : 'ورود به حساب دانش‌آموز',
-                    detail: _local ? 'کد حساب ساختگی را وارد کن.' : 'ورود از طریق همان حساب تلگرام که با آن ثبت‌نام کردی.',
+                    _local ? 'ورود آزمایشی همایش' : 'ورود به فضای دانش‌آموز',
+                    detail: _local ? 'کد حساب ساختگی را وارد کن.' : 'با حساب تلگرام آزمایشی وارد شو تا برنامهٔ مشاورت را ببینی.',
                   ),
                   if (!connected)
                     Padding(
@@ -191,7 +191,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     child: ListTile(
                       leading: const Icon(Icons.phone_android_rounded),
                       title: const Text('باز کردن داشبورد آفلاین'),
-                      subtitle: const Text('برنامه و گزارش شخصی روی همین گوشی'),
+                      subtitle: const Text('بدون اینترنت برنامه بچین و مطالعهٔ امروزت را ثبت کن.'),
                       trailing: const Icon(Icons.chevron_left),
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
