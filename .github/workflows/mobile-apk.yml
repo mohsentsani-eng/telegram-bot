@@ -19,11 +19,8 @@ permissions:
   contents: read
 
 jobs:
-  android-apk:
+  test:
     if: github.ref == 'refs/heads/feature/mobile-app-foundation' || github.ref == 'refs/heads/build/apex360-v22'
-    environment:
-      name: apex360-android-signing
-      deployment: false
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -55,6 +52,33 @@ jobs:
         run: |
           python3 -m pip install 'fastapi>=0.115' uvicorn pytest httpx python-multipart itsdangerous
           python3 -m pytest -q tests/test_mobile_auth.py
+  android-apk:
+    needs: test
+    if: github.ref == 'refs/heads/feature/mobile-app-foundation' || github.ref == 'refs/heads/build/apex360-v22'
+    environment:
+      name: apex360-android-signing
+      deployment: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate missing Android platform scaffold
+        working-directory: mobile_app
+        run: flutter create --platforms=android --project-name=taranom_hamdeli --org=ir.taranomhamdeli .
+      - name: Remove generated example test
+        working-directory: mobile_app
+        run: rm -f test/widget_test.dart
+      - name: Install dependencies
+        working-directory: mobile_app
+        run: flutter pub get
       - name: Configure stable debug signing
         env:
           APEX_KEYSTORE: ${{ secrets.APEX360_DEBUG_KEYSTORE_BASE64 }}
