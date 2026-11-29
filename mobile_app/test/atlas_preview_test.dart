@@ -44,6 +44,7 @@ void main() {
         const boundary = ValueKey('atlas-capture');
         Future<void> open(Widget page) async {
           await tester.pumpWidget(RepaintBoundary(key: boundary, child: MaterialApp(
+            debugShowCheckedModeBanner: false,
             theme: dark ? AppTheme.dark : AppTheme.light,
             locale: const Locale('fa'), supportedLocales: const [Locale('fa')],
             localizationsDelegates: GlobalMaterialLocalizations.delegates, home: page,

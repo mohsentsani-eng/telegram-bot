@@ -279,6 +279,8 @@ class MissionBoard extends StatelessWidget {
                         child: ListTile(
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
                           tileColor: bg,
+                          textColor: fg,
+                          iconColor: fg,
                           contentPadding: const EdgeInsets.symmetric(horizontal: 10),
                           onTap: action,
                           leading: CircleAvatar(
@@ -289,9 +291,9 @@ class MissionBoard extends StatelessWidget {
                           ),
                           title: Text(
                             title,
-                            style: theme.textTheme.titleMedium,
+                            style: theme.textTheme.titleMedium?.copyWith(color: fg),
                           ),
-                          subtitle: Text(detail),
+                          subtitle: Text(detail, style: TextStyle(color: fg)),
                           trailing: const Icon(Icons.chevron_left_rounded),
                         ),
                       ),
