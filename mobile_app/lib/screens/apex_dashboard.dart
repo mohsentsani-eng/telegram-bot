@@ -37,7 +37,14 @@ class ApexDashboard extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ApexSection('سلام، $studentName', detail: fa(dateLabel)),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Row(children: [
+            Expanded(child: Text('سلام، $studentName', style: Theme.of(context).textTheme.headlineSmall)),
+            const SizedBox(width: 8),
+            Text(fa(dateLabel), textDirection: TextDirection.ltr, style: Theme.of(context).textTheme.labelMedium),
+          ]),
+        ),
         AvaHero(
           title: allDone ? 'همه کارهای امروز تیک خوردن!' : 'قدم بعدی',
           guidance: allDone
@@ -51,7 +58,6 @@ class ApexDashboard extends StatelessWidget {
           onFocus: onFocus,
         ),
         JourneyActions(onMood: onMood, onProgress: onProgress),
-        MissionBoard(momentum: momentum, onFocus: onFocus, onReport: onReport),
         ApexSection(
           'هدف‌های امروز',
           detail: tasks.isEmpty
@@ -73,6 +79,8 @@ class ApexDashboard extends StatelessWidget {
           icon: const Icon(Icons.calendar_today_outlined),
           label: const Text('برنامه‌ریزی امروز'),
         ),
+        const SizedBox(height: 14),
+        MissionBoard(momentum: momentum, onFocus: onFocus, onReport: onReport),
       ],
     );
   }
@@ -701,8 +709,11 @@ class _ApexWeekChartState extends State<ApexWeekChart> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(widget.title, style: theme.textTheme.titleMedium),
-            Text('مجموع هفت روز · ${fa(total)} ${widget.unit}'),
+            Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12, runSpacing: 4, children: [
+                Text(widget.title, style: theme.textTheme.titleMedium),
+                Chip(label: Text('${fa(total)} ${widget.unit}'), avatar: const Icon(Icons.insights_rounded, size: 18)),
+              ]),
             const SizedBox(height: 6),
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,
@@ -729,18 +740,19 @@ class _ApexWeekChartState extends State<ApexWeekChart> {
                                   height: 80,
                                   child: Align(
                                     alignment: Alignment.bottomCenter,
-                                    child: Container(
+                                    child: AnimatedContainer(
+                                      duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 180),
                                       height:
                                           4 +
                                           76 *
                                               (day.value / maximum)
                                                   .clamp(0.0, 1.0)
                                                   .toDouble(),
-                                      width: 18,
+                                      width: 24,
                                       decoration: BoxDecoration(
                                         color: index == selected
                                             ? colors.primary
-                                            : colors.secondaryContainer,
+                                            : colors.secondary,
                                         border: index == selected
                                             ? Border.all(
                                                 color:
