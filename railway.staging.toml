@@ -1,0 +1,7 @@
+[build]
+builder = "DOCKERFILE"
+
+[deploy]
+startCommand = "python -m tools.apex_staging"
+healthcheckPath = "/api/v1/mobile/health"
+restartPolicyType = "NEVER"
