@@ -61,6 +61,10 @@ void main() {
         await check('login');
         await open(const ApexDemoScreen());
         await check('home');
+        final mission = find.text('نقشهٔ مأموریت‌های امروز');
+        await Scrollable.ensureVisible(tester.element(mission), alignment: .04);
+        await tester.pumpAndSettle();
+        await check('mission');
         for (final (label, key) in [('برنامه شخصی','plan'), ('گزارش','report'), ('پیشرفت','progress'), ('حساب','account')]) {
           await tester.tap(find.descendant(of: find.byKey(const ValueKey('apex-offline-navigation')), matching: find.text(label)));
           await tester.pumpAndSettle();

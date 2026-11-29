@@ -198,7 +198,7 @@ void main() {
     expect(stored['studentTrack'], legacyData['studentTrack']);
     final originalTask = (legacyData['tasks'] as List).single as Map;
     expect((stored['tasks'] as List).single, {...originalTask, 'done': true});
-    await tester.drag(find.byType(ListView), const Offset(0, 650));
+    await tester.ensureVisible(find.byType(AvaHero));
     await tester.pumpAndSettle();
     expect(find.textContaining('همه کارهای امروز تیک خوردن'), findsOneWidget);
   });
@@ -230,7 +230,9 @@ void main() {
       final done = find.text('این تکلیف را کامل انجام دادم');
       await tapInList(tester, done);
       final save = find.text('ذخیره گزارش روی گوشی');
-      await tapInList(tester, save);
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
 
       final prefs = await SharedPreferences.getInstance();
       final stored =

@@ -203,7 +203,7 @@ class _WellbeingScreenState extends State<WellbeingScreen> {
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 child: Card(
                   child: ListTile(
-                    leading: AvaCompanion(celebrating: index >= 3, focused: index < 2, size: 46),
+                    leading: AvaCompanion(celebrating: index >= 3, mood: index + 1, size: 46),
                     title: Text(_moods[index].$3),
                   ),
                 ),

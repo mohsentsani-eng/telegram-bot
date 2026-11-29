@@ -12,7 +12,7 @@ adb shell "run-as $pkg sh -c 'cat > $prefs'" <<'XML'
 XML
 before=$(adb exec-out run-as "$pkg" cat "$prefs" | sha256sum)
 adb install -r current/app-debug.apk
-adb shell dumpsys package "$pkg" | grep -F 'versionName=0.23.0'
+adb shell dumpsys package "$pkg" | grep -F 'versionName=0.24.0'
 adb shell am start -W -n "$pkg/.MainActivity"
 sleep 4
 adb shell pidof "$pkg"

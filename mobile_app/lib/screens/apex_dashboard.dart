@@ -1,3 +1,4 @@
+import '../theme/expedition.dart';
 import '../theme/atlas.dart';
 import 'dart:math' as math;
 
@@ -14,6 +15,7 @@ class ApexDashboard extends StatelessWidget {
     super.key,
     required this.studentName,
     required this.dateLabel,
+    this.recentMood,
     required this.tasks,
     required this.momentum,
     required this.onPlan,
@@ -25,6 +27,7 @@ class ApexDashboard extends StatelessWidget {
   });
 
   final String studentName, dateLabel;
+  final int? recentMood;
   final List<Map<String, dynamic>> tasks;
   final StudyMomentum momentum;
   final VoidCallback onPlan, onReport, onFocus, onMood, onProgress;
@@ -47,7 +50,8 @@ class ApexDashboard extends StatelessWidget {
         ),
         AvaHero(
           title: allDone ? 'همه کارهای امروز تیک خوردن!' : 'قدم بعدی',
-          guidance: allDone
+          mood: recentMood,
+          guidance: (recentMood ?? 3) <= 2 ? 'اگر دوست داری، امروز یک قدم کوچک بردار یا کمی مکث کن.' : allDone
               ? 'وقت یک استراحت کوتاهه.'
               : tasks.isEmpty
               ? 'یک مرور کوتاه برای شروع کافیه.'
@@ -57,6 +61,7 @@ class ApexDashboard extends StatelessWidget {
           onReport: onReport,
           onFocus: onFocus,
         ),
+        MissionBoard(momentum: momentum, onFocus: onFocus, onReport: onReport),
         JourneyActions(onMood: onMood, onProgress: onProgress),
         ApexSection(
           'هدف‌های امروز',
@@ -80,7 +85,6 @@ class ApexDashboard extends StatelessWidget {
           label: const Text('برنامه‌ریزی امروز'),
         ),
         const SizedBox(height: 14),
-        MissionBoard(momentum: momentum, onFocus: onFocus, onReport: onReport),
       ],
     );
   }
@@ -155,6 +159,7 @@ class AvaHero extends StatelessWidget {
   const AvaHero({
     super.key,
     required this.title,
+    this.mood,
     required this.guidance,
     required this.celebrating,
     required this.onPlan,
@@ -162,6 +167,7 @@ class AvaHero extends StatelessWidget {
     required this.onFocus,
   });
   final String title, guidance;
+  final int? mood;
   final bool celebrating;
   final VoidCallback onPlan, onReport, onFocus;
 
@@ -169,12 +175,12 @@ class AvaHero extends StatelessWidget {
   Widget build(BuildContext context) {
     return AtlasPanel(
       title: title,
-      badge: 'دفتر سفر آوا  /  Apex360',
+      badge: 'Apex360  ·  همراه من، آوا',
       detail: guidance,
       companion: IconButton(
         tooltip: 'از آوا کمک بگیر',
         onPressed: () => showAva(context, guidance: guidance, onPlan: onPlan, onReport: onReport),
-        icon: AvaCompanion(celebrating: celebrating, size: 78),
+        icon: AvaCompanion(celebrating: celebrating, mood: mood, size: 78),
       ),
       actions: Wrap(spacing: 8, runSpacing: 4, children: [
         FilledButton.icon(
@@ -263,43 +269,22 @@ class MissionBoard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 10),
-            CustomPaint(
-              painter: TrailPainter(
-                c.outline,
-                Directionality.of(context) == TextDirection.rtl,
-              ),
-              child: Column(
-                children: [
-                  for (final (title, detail, icon, done, bg, fg, action)
-                      in steps)
-                    Padding(
-                      padding: EdgeInsetsDirectional.only(start: title == steps[1].$1 ? 24 : 0, end: title == steps[1].$1 ? 0 : 24, top: 4, bottom: 4),
-                      child: Semantics(
-                        label: done ? '$title، انجام شد' : null,
-                        child: ListTile(
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                          tileColor: bg,
-                          textColor: fg,
-                          iconColor: fg,
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 10),
-                          onTap: action,
-                          leading: CircleAvatar(
-                            radius: 25,
-                            backgroundColor: bg,
-                            foregroundColor: fg,
-                            child: Icon(done ? Icons.check_rounded : icon),
-                          ),
-                          title: Text(
-                            title,
-                            style: theme.textTheme.titleMedium?.copyWith(color: fg),
-                          ),
-                          subtitle: Text(detail, style: TextStyle(color: fg)),
-                          trailing: const Icon(Icons.chevron_left_rounded),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
+            ExpeditionMap(
+              completed: [for (final step in steps) step.$4],
+              onVisit: (index) {
+                final step = steps[index];
+                showModalBottomSheet<void>(context: context, showDragHandle: true,
+                  builder: (sheet) => SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      ExpeditionSeal(stage: index, earned: step.$4, size: 66),
+                      Text(ExpeditionMap.names[index], style: theme.textTheme.titleLarge),
+                      Text(step.$2),
+                      if (step.$4) const Text('این نشان امروز ثبت شده است.'),
+                      const SizedBox(height: 12),
+                      FilledButton(onPressed: () { Navigator.pop(sheet); step.$7(); },
+                        child: Text(index == 1 ? 'باز کردن زمان‌سنج' : 'باز کردن گزارش')),
+                    ]))));
+              },
             ),
             const Divider(height: 20),
             if (count == steps.length)
@@ -386,12 +371,16 @@ class StudyAchievements extends StatelessWidget {
             Text(
               '${fa(momentum.points)} امتیاز تلاش · ${fa(momentum.activeDays)} روز مطالعه',
             ),
-            if (momentum.activeDays > 0)
-              Wrap(spacing: 6, children: [
-                const Chip(avatar: Icon(Icons.eco_outlined), label: Text('جوانه')),
-                if (momentum.activeDays >= 3) const Chip(avatar: Icon(Icons.forest_outlined), label: Text('بیشه')),
-                if (momentum.activeDays >= 7) const Chip(avatar: Icon(Icons.landscape_outlined), label: Text('کوهستان')),
-              ]),
+            Wrap(spacing: 18, runSpacing: 8, children: [
+              for (final (index, item) in [(1,'ره‌جو'),(3,'راه‌بلد'),(7,'کاوشگر')].indexed)
+                Semantics(label: '${item.$2}، ${fa(item.$1)} روز فعالیت',
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    ExpeditionSeal(stage: index, earned: momentum.activeDays >= item.$1),
+                    Text(item.$2), Text('${fa(item.$1)} روز', style: Theme.of(context).textTheme.labelSmall),
+                  ])),
+            ]),
+            Text('بیشترین مطالعه در یک روز: ${fa(momentum.bestMinutes)} دقیقه'),
+            Text('طولانی‌ترین پیوستگی شخصی: ${fa(momentum.bestStreak)} روز'),
             if (jalali != null)
               Text(
                 'تا ${fa(jalali.day)}/${fa(jalali.month)}، ${fa(momentum.streak)} روز پیوسته',
@@ -553,10 +542,12 @@ class AvaCompanion extends StatelessWidget {
     super.key,
     required this.celebrating,
     this.focused = false,
+    this.mood,
     this.size = 72,
   });
   final bool celebrating, focused;
   final double size;
+  final int? mood;
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
@@ -569,16 +560,17 @@ class AvaCompanion extends StatelessWidget {
         child: FadeTransition(opacity: animation, child: child),
       ),
       child: CustomPaint(
-        key: ValueKey((celebrating, focused)),
+        key: ValueKey((celebrating, focused, mood)),
         size: Size.square(size),
-        painter: _AvaPainter(celebrating, focused),
+        painter: _AvaPainter(celebrating, focused, mood),
       ),
     ),
   );
 }
 
 class _AvaPainter extends CustomPainter {
-  const _AvaPainter(this.celebrating, this.focused);
+  const _AvaPainter(this.celebrating, this.focused, this.mood);
+  final int? mood;
   final bool celebrating, focused;
 
   @override
@@ -650,10 +642,10 @@ class _AvaPainter extends CustomPainter {
       ..strokeWidth = 2.4
       ..strokeCap = StrokeCap.round;
     for (final x in [34.0, 55.0]) {
-      if (celebrating || focused) {
+      if (mood == 1 || mood == 2 || mood == 4 || mood == 5 || celebrating || focused) {
         canvas.drawArc(
           Rect.fromCenter(center: Offset(x, 54), width: 9, height: 8),
-          celebrating ? math.pi : 0,
+          (mood == 5 || mood == 4 || (celebrating && mood == null)) ? math.pi : 0,
           math.pi,
           false,
           line,
@@ -665,12 +657,20 @@ class _AvaPainter extends CustomPainter {
         );
       }
     }
-    canvas.drawArc(const Rect.fromLTWH(41, 55, 8, 9), 0, math.pi, false, line);
+    if (mood == 1 || mood == 2) {
+      canvas.drawLine(const Offset(41,62), const Offset(49,61), line);
+      canvas.drawLine(const Offset(31,47), Offset(38,mood == 1 ? 44 : 49), line);
+      canvas.drawLine(const Offset(52,46), const Offset(59,47), line);
+    } else if (mood == 5) {
+      canvas.drawOval(const Rect.fromLTWH(40,58,11,8),paint);
+    } else {
+      canvas.drawArc(const Rect.fromLTWH(41, 55, 8, 9), 0, math.pi, false, line);
+    }
   }
 
   @override
   bool shouldRepaint(_AvaPainter oldDelegate) =>
-      oldDelegate.celebrating != celebrating || oldDelegate.focused != focused;
+      oldDelegate.celebrating != celebrating || oldDelegate.focused != focused || oldDelegate.mood != mood;
 }
 
 class ApexWeekChart extends StatefulWidget {
@@ -717,6 +717,14 @@ class _ApexWeekChartState extends State<ApexWeekChart> {
                 Chip(label: Text('${fa(total)} ${widget.unit}'), avatar: const Icon(Icons.insights_rounded, size: 18)),
               ]),
             const SizedBox(height: 6),
+            LayoutBuilder(builder: (context, box) {
+              void inspect(DragUpdateDetails event) {
+                if (days.isEmpty || box.maxWidth <= 0) return;
+                final slot = (event.localPosition.dx / box.maxWidth * days.length).floor().clamp(0, days.length - 1);
+                final index = Directionality.of(context) == TextDirection.rtl ? days.length - 1 - slot : slot;
+                if (_selection != index) setState(() => _selection = index);
+              }
+              return GestureDetector(onHorizontalDragUpdate: inspect, child:
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
@@ -782,7 +790,10 @@ class _ApexWeekChartState extends State<ApexWeekChart> {
                     ),
                   ),
               ],
-            ),
+            ));
+            }),
+            if (days.any((day) => day.value > 0))
+              Text('بیشترین مقدار این هفته: ${fa(maximum)} ${widget.unit}', style: theme.textTheme.labelMedium),
             if (days.isNotEmpty)
               Text(
                 'روز ${fa(days[selected].label)} · ${fa(days[selected].value)} ${widget.unit}',

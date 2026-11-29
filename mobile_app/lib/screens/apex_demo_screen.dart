@@ -125,7 +125,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
     }
   }
 
-  Future<void> save() async {
+  Future<bool> save() async {
     final prefs = await SharedPreferences.getInstance();
     final success = await prefs.setString(
       storageKey,
@@ -141,6 +141,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('ذخیره اطلاعات ناموفق بود.')),
       );
+    return success;
   }
 
   Future<void> addTask() async {
@@ -209,6 +210,8 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
       );
       return;
     }
+    final isNew = editingReportIndex == null;
+    final savedMood = mood;
     final linked = linkedTaskIndex == null ? null : tasks[linkedTaskIndex!];
     setState(() {
       if (linked != null && completeLinkedTask) linked['done'] = true;
@@ -237,7 +240,17 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
     subjectController.clear();
     noteController.clear();
     setState(resetReport);
-    await save();
+    final stored = await save();
+    if (mounted && stored && isNew) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(duration: const Duration(seconds: 2),
+        content: Row(children: [
+          TweenAnimationBuilder<double>(tween: Tween(begin: .7,end: 1),
+            duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 340),
+            curve: Curves.easeOutBack, builder: (_, v, child) => Transform.scale(scale:v,child:child),
+            child: AvaCompanion(celebrating: true,mood:savedMood,size:40)),
+          const SizedBox(width: 10), const Expanded(child: Text('یک قدم برای خودت ثبت کردی.')),
+        ])));
+    }
   }
 
   @override
@@ -331,6 +344,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
 
   Widget home() => ApexDashboard(
         studentName: studentName,
+        recentMood: reports.where((r) => r['date'] == today).firstOrNull?['mood'] as int?,
         dateLabel: persianDate(today),
         tasks: tasks.where((task) => task['date'] == today).toList(),
         momentum: momentum,
@@ -957,6 +971,29 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
               ),
             ],
           ),
+          Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('موقع مطالعه چه حسی داشتی؟', style: Theme.of(context).textTheme.titleMedium),
+              Wrap(spacing: 4, runSpacing: 4, children: [
+                for (final (i, label) in ['دل‌گرفته','خسته','معمولی','آرام','پرانرژی'].indexed)
+                  Tooltip(message: label, child: Semantics(button:true, selected:mood==i+1,label:label,
+                    child: InkWell(onTap:()=>setState(()=>mood=i+1), borderRadius: BorderRadius.circular(14),
+                      child: DecoratedBox(decoration:BoxDecoration(
+                        color: mood==i+1 ? Theme.of(context).colorScheme.secondaryContainer : Colors.transparent,
+                        borderRadius:BorderRadius.circular(14)),child:Padding(padding:const EdgeInsets.all(4),
+                        child:Column(mainAxisSize:MainAxisSize.min,children:[
+                          AvaCompanion(celebrating:i>=3,mood:i+1,size:40),
+                          Text(label,style:Theme.of(context).textTheme.labelSmall)])))))),
+              ]),
+            ])),
+          FilledButton(
+            onPressed: addReport,
+            child: Text(
+              editingReportIndex == null
+                  ? 'ذخیره گزارش روی گوشی'
+                  : 'ذخیره اصلاحات گزارش',
+            ),
+          ),
           if (tasks.isNotEmpty)
             ExpansionTile(
               key: ValueKey('link-$reportFormVersion'),
@@ -1019,14 +1056,6 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                 onChanged: (value) =>
                     setState(() => satisfaction = value.round()),
               ),
-              Text('خلق امروز: ' + mood.toString() + ' از ۵'),
-              Slider(
-                value: mood.toDouble(),
-                min: 1,
-                max: 5,
-                divisions: 4,
-                onChanged: (value) => setState(() => mood = value.round()),
-              ),
               Text('استرس امروز: ' + stress.toString() + ' از ۵'),
               Slider(
                 value: stress.toDouble(),
@@ -1044,14 +1073,6 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                 ),
               ),
             ],
-          ),
-          FilledButton(
-            onPressed: addReport,
-            child: Text(
-              editingReportIndex == null
-                  ? 'ذخیره گزارش روی گوشی'
-                  : 'ذخیره اصلاحات گزارش',
-            ),
           ),
           if (editingReportIndex != null)
             TextButton(

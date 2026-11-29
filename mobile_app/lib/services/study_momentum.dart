@@ -27,6 +27,7 @@ class StudyMomentum {
     DateTime? previous;
     for (final day in active) {
       final (minutes, tests) = daily[day]!;
+      bestMinutes = math.max(bestMinutes, minutes);
       points += math.min(minutes ~/ 5, 6) + (tests > 0 ? 2 : 0);
       streak = previous != null && day.difference(previous).inDays == 1
           ? streak + 1
@@ -40,6 +41,7 @@ class StudyMomentum {
   int get pointsToday =>
       math.min(todayMinutes ~/ 5, 6) + (todayTests > 0 ? 2 : 0);
   int points = 0, todayMinutes = 0, todayTests = 0;
+  int bestMinutes = 0;
   int activeDays = 0, streak = 0, bestStreak = 0;
   DateTime? lastActiveDay;
 

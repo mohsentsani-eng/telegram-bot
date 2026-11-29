@@ -53,14 +53,14 @@ jobs:
         run: |
           python3 -m pip install 'fastapi>=0.115' uvicorn pytest httpx python-multipart itsdangerous
           python3 -m pytest -q tests/test_mobile_auth.py
-      - name: Render version 23 screens with synthetic profile
+      - name: Render version 24 screens with synthetic profile
         working-directory: mobile_app
         run: flutter test test/atlas_preview_test.dart --update-goldens --dart-define=CAPTURE_ATLAS=true --dart-define=API_BASE_URL=https://apex.test
       - uses: actions/checkout@v4
         with:
-          ref: dbde0af4c15f3c9dee9b7c60634cfbc3c21cfb89
+          ref: 6db22a201914471dbfe521b21151abbde652012b
           path: baseline
-      - name: Render signed version 22 source using the same fixture
+      - name: Render signed version 23 source using the same fixture
         working-directory: baseline/mobile_app
         run: |
           cp ../../mobile_app/test/atlas_preview_test.dart test/
@@ -78,15 +78,15 @@ jobs:
           for after in Path("mobile_app/test/captures").glob("*.png"):
               pair = Image.new("RGB", (800, 894), "#173b37")
               draw = ImageDraw.Draw(pair)
-              for x, label, path in [(0, "v22", Path("baseline/mobile_app/test/captures") / after.name), (410, "v23", after)]:
+              for x, label, path in [(0, "v23", Path("baseline/mobile_app/test/captures") / after.name), (410, "v24", after)]:
                   pair.paste(Image.open(path).convert("RGB"), (x, 50))
                   draw.text((x+14, 12), label, fill="white", font=font)
               pair.save(out / after.name)
-          assert len(list(out.glob("*.png"))) == 12
+          assert len(list(out.glob("*.png"))) == 14
           PYTHON
       - uses: actions/upload-artifact@v4
         with:
-          name: apex360-v22-v23-comparison
+          name: apex360-v23-v24-comparison
           path: comparison/*.png
   android-apk:
     needs: test
@@ -138,7 +138,7 @@ jobs:
         run: |
           AAPT="$(find "${ANDROID_HOME}/build-tools" -name aapt -type f | sort -V | tail -1)"
           metadata="$("$AAPT" dump badging build/app/outputs/flutter-apk/app-debug.apk)"
-          grep -F "package: name='ir.taranomhamdeli.taranom_hamdeli' versionCode='51' versionName='0.23.0'" <<< "$metadata"
+          grep -F "package: name='ir.taranomhamdeli.taranom_hamdeli' versionCode='52' versionName='0.24.0'" <<< "$metadata"
       - name: Verify APK signature
         working-directory: mobile_app
         env:
@@ -160,7 +160,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: apex360-0.23.0-51-staging
+          name: apex360-0.24.0-52-staging
           path: mobile_app/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 14
@@ -172,13 +172,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: apex360-0.22.0-50-staging
-          run-id: 46270301796
+          name: apex360-0.23.0-51-staging
+          run-id: 46294574059
           github-token: ${{ github.token }}
           path: previous
       - uses: actions/download-artifact@v4
         with:
-          name: apex360-0.23.0-51-staging
+          name: apex360-0.24.0-52-staging
           path: current
       - name: Enable Android emulator acceleration
         run: |
