@@ -1,10 +1,9 @@
+import '../theme/atlas.dart';
 import 'package:flutter/material.dart';
 
 import '../services/mobile_auth_service.dart';
-import '../theme/app_theme.dart';
 import '../theme/apex_components.dart';
 import 'apex_dashboard.dart';
-import '../theme/journey_art.dart';
 import 'apex_demo_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -100,39 +99,11 @@ class _LoginScreenState extends State<LoginScreen> {
                 shrinkWrap: true,
                 padding: const EdgeInsets.all(20),
                 children: [
-                  const ClipRRect(
-                    borderRadius: BorderRadius.all(Radius.circular(22)),
-                    child: ColoredBox(
-                      color: AppColors.night,
-                      child: CustomPaint(
-                        painter: NightLandscape(),
-                        child: Padding(
-                          padding: EdgeInsets.fromLTRB(16, 12, 16, 14),
-                          child: Column(
-                            children: [
-                              TaranomBrand(light: true),
-                              AvaCompanion(celebrating: false, size: 78),
-                              Text(
-                                'Apex360',
-                                textDirection: TextDirection.ltr,
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 30,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              Text(
-                                'با آوا وارد مسیر مطالعه شو',
-                                style: TextStyle(
-                                  color: AppColors.mint,
-                                  fontSize: 14,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
+                  const AtlasPanel(
+                    title: 'Apex360',
+                    badge: 'ترنم همدلی',
+                    detail: 'امروز از کجا شروع کنیم؟',
+                    companion: AvaCompanion(celebrating: false, size: 92),
                   ),
                   ApexSection(
                     _local ? 'ورود آزمایشی همایش' : 'ورود به فضای دانش‌آموز',

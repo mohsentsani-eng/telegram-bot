@@ -1,3 +1,4 @@
+import '../theme/atlas.dart';
 import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
@@ -757,10 +758,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
   Widget plan() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const ApexSection(
-            'برنامه شخصی روزانه',
-            detail: 'یک روز را انتخاب کن و قدم‌های همان روز را ببین.',
-          ),
+          const AtlasPanel(title: 'برنامه شخصی روزانه', detail: 'یک روز را انتخاب کن و قدم‌های همان روز را ببین.', terrain: 1),
           weekCalendar(),
           Wrap(
             spacing: 8,
@@ -920,10 +918,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
   Widget report() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const ApexSection(
-            'ثبت گزارش روزانه',
-            detail: 'درس و زمان مطالعه را انتخاب کن.',
-          ),
+          const AtlasPanel(title: 'ثبت گزارش روزانه', detail: 'درس و زمان مطالعه را انتخاب کن.', terrain: 2),
           subjectSuggestions(subjectController),
           TextField(
             controller: subjectController,
@@ -1198,10 +1193,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const ApexSection(
-          'پیشرفت هفت روز گذشته',
-          detail: 'زمان و تمرین‌های خودت را دنبال کن.',
-        ),
+        const AtlasPanel(title: 'پیشرفت هفت روز گذشته', detail: 'زمان و تمرین‌های خودت را دنبال کن.', terrain: 3),
         ApexWeekChart(
           title: 'زمان مطالعه',
           unit: 'دقیقه',
@@ -1663,10 +1655,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
   Widget account() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const ApexSection(
-            'حساب محلی',
-            detail: 'برنامه و گزارش‌های شخصی روی همین گوشی ذخیره می‌شوند.',
-          ),
+          const AtlasPanel(title: 'حساب محلی', detail: 'برنامه و گزارش‌های شخصی روی همین گوشی ذخیره می‌شوند.', terrain: 3),
           Card(
             child: ListTile(
               leading: const Icon(Icons.person_rounded),

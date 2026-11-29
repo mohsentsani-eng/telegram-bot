@@ -1,3 +1,4 @@
+import '../theme/atlas.dart';
 import 'dart:async';
 
 import '../services/mobile_auth_service.dart';
@@ -126,7 +127,7 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const ApexSection('مسیر پیشنهادی مشاور'),
+          const AtlasPanel(title: 'مسیر پیشنهادی مشاور', terrain: 1),
           if (widget.onPersonal != null)
             OutlinedButton.icon(
               onPressed: widget.onPersonal,
@@ -450,10 +451,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
     body: ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
       children: [
-        const ApexSection(
-          'چه چیزی مطالعه کردی؟',
-          detail: 'درس و زمان را انتخاب کن. گزارش ابتدا روی گوشی ذخیره می‌شود.',
-        ),
+        const AtlasPanel(title: 'چه چیزی مطالعه کردی؟', detail: 'درس و زمان را انتخاب کن. گزارش ابتدا روی گوشی ذخیره می‌شود.', terrain: 3),
         Wrap(
           spacing: 8,
           children: [
@@ -809,7 +807,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
         return ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            const ApexSection('پروفایل دانش‌آموز'),
+            const AtlasPanel(title: 'پروفایل دانش‌آموز', terrain: 1),
             Card(
               child: ListTile(
                 leading: SubjectMark(fullName),

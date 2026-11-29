@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../theme/apex_components.dart';
+import 'apex_dashboard.dart';
 
 class WellbeingScreen extends StatefulWidget {
   const WellbeingScreen({super.key, required this.scope});
@@ -202,7 +203,7 @@ class _WellbeingScreenState extends State<WellbeingScreen> {
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 child: Card(
                   child: ListTile(
-                    leading: const Icon(Icons.favorite_border),
+                    leading: AvaCompanion(celebrating: index >= 3, focused: index < 2, size: 46),
                     title: Text(_moods[index].$3),
                   ),
                 ),

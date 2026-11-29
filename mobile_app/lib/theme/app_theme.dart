@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
 abstract final class AppColors {
-  static const primary = Color(0xFF245FB5);
+  static const primary = Color(0xFF136757);
   static const muted = Color(0xFF465A57);
   static const success = Color(0xFF18724C);
-  static const mint = Color(0xFFBDF6E3);
-  static const night = Color(0xFF102443);
+  static const mint = Color(0xFFD8F3A8);
+  static const night = Color(0xFF143731);
 }
 
 abstract final class AppTheme {
@@ -15,7 +15,7 @@ abstract final class AppTheme {
   static ThemeData build(Brightness brightness) {
     final dark = brightness == Brightness.dark;
     final violet = ColorScheme.fromSeed(
-      seedColor: const Color(0xFF6549A7),
+      seedColor: const Color(0xFF865266),
       brightness: brightness,
     );
     final scheme =
@@ -32,7 +32,7 @@ abstract final class AppTheme {
     return ThemeData(
       colorScheme: scheme,
       fontFamily: 'Vazirmatn',
-      scaffoldBackgroundColor: scheme.surface,
+      scaffoldBackgroundColor: dark ? const Color(0xff11201e) : const Color(0xfff6f5ec),
       appBarTheme: AppBarTheme(
         backgroundColor: scheme.surface,
         foregroundColor: scheme.onSurface,
@@ -56,7 +56,7 @@ abstract final class AppTheme {
         labelSmall: TextStyle(fontSize: 12),
       ),
       cardTheme: CardThemeData(
-        color: scheme.surfaceContainerLow,
+        color: scheme.surfaceContainerLowest,
         elevation: 0,
         margin: const EdgeInsets.only(bottom: 8),
         shape: RoundedRectangleBorder(

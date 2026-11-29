@@ -17,6 +17,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   test:
@@ -52,6 +53,41 @@ jobs:
         run: |
           python3 -m pip install 'fastapi>=0.115' uvicorn pytest httpx python-multipart itsdangerous
           python3 -m pytest -q tests/test_mobile_auth.py
+      - name: Render version 23 screens with synthetic profile
+        working-directory: mobile_app
+        run: flutter test test/atlas_preview_test.dart --update-goldens --dart-define=CAPTURE_ATLAS=true --dart-define=API_BASE_URL=https://apex.test
+      - uses: actions/checkout@v4
+        with:
+          ref: dbde0af4c15f3c9dee9b7c60634cfbc3c21cfb89
+          path: baseline
+      - name: Render signed version 22 source using the same fixture
+        working-directory: baseline/mobile_app
+        run: |
+          cp ../../mobile_app/test/atlas_preview_test.dart test/
+          flutter pub get
+          flutter test test/atlas_preview_test.dart --update-goldens --dart-define=CAPTURE_ATLAS=true --dart-define=BASELINE_ATLAS=true --dart-define=API_BASE_URL=https://apex.test
+      - name: Pair original application screenshots
+        run: |
+          python3 -m pip install Pillow
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          from PIL import Image, ImageDraw, ImageFont
+          out = Path("comparison")
+          out.mkdir()
+          font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 20)
+          for after in Path("mobile_app/test/captures").glob("*.png"):
+              pair = Image.new("RGB", (800, 894), "#173b37")
+              draw = ImageDraw.Draw(pair)
+              for x, label, path in [(0, "v22", Path("baseline/mobile_app/test/captures") / after.name), (410, "v23", after)]:
+                  pair.paste(Image.open(path).convert("RGB"), (x, 50))
+                  draw.text((x+14, 12), label, fill="white", font=font)
+              pair.save(out / after.name)
+          assert len(list(out.glob("*.png"))) == 12
+          PYTHON
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apex360-v22-v23-comparison
+          path: comparison/*.png
   android-apk:
     needs: test
     if: github.ref == 'refs/heads/feature/mobile-app-foundation' || github.ref == 'refs/heads/build/apex360-v22'
@@ -102,7 +138,7 @@ jobs:
         run: |
           AAPT="$(find "${ANDROID_HOME}/build-tools" -name aapt -type f | sort -V | tail -1)"
           metadata="$("$AAPT" dump badging build/app/outputs/flutter-apk/app-debug.apk)"
-          grep -F "package: name='ir.taranomhamdeli.taranom_hamdeli' versionCode='50' versionName='0.22.0'" <<< "$metadata"
+          grep -F "package: name='ir.taranomhamdeli.taranom_hamdeli' versionCode='51' versionName='0.23.0'" <<< "$metadata"
       - name: Verify APK signature
         working-directory: mobile_app
         env:
@@ -124,7 +160,33 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: apex360-0.22.0-50-staging
+          name: apex360-0.23.0-51-staging
           path: mobile_app/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+  verify-upgrade:
+    needs: android-apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: apex360-0.22.0-50-staging
+          run-id: 46270301796
+          github-token: ${{ github.token }}
+          path: previous
+      - uses: actions/download-artifact@v4
+        with:
+          name: apex360-0.23.0-51-staging
+          path: current
+      - name: Enable Android emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 32
+          arch: x86_64
+          script: bash tools/mobile_verify_upgrade.sh

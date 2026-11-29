@@ -1,3 +1,4 @@
+import '../theme/atlas.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -158,83 +159,26 @@ class AvaHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(32),
-      child: ColoredBox(
-        color: const Color(0xFF102443),
-        child: CustomPaint(
-          painter: const NightLandscape(),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            celebrating
-                                ? 'آوا · همراه قدم امروز'
-                                : 'آوا · همراه مسیر تو',
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              color: const Color(0xFFC6DCFF),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            title,
-                            style: theme.textTheme.titleLarge?.copyWith(
-                              color: Colors.white,
-                            ),
-                          ),
-                          Text(
-                            guidance,
-                            style: const TextStyle(color: Colors.white),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    IconButton(
-                      tooltip: 'از آوا کمک بگیر',
-                      onPressed: () => showAva(
-                        context,
-                        guidance: guidance,
-                        onPlan: onPlan,
-                        onReport: onReport,
-                      ),
-                      icon: AvaCompanion(celebrating: celebrating, size: 96),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFFCDE0FF),
-                    foregroundColor: const Color(0xFF102443),
-                  ),
-                  onPressed: onFocus,
-                  icon: const Icon(Icons.timer_outlined),
-                  label: const Text('زمان‌سنج تمرکز'),
-                ),
-                TextButton.icon(
-                  style: TextButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size(48, 48),
-                  ),
-                  onPressed: onReport,
-                  icon: const Icon(Icons.edit_note),
-                  label: const Text('ثبت مطالعه'),
-                ),
-              ],
-            ),
-          ),
-        ),
+    return AtlasPanel(
+      title: title,
+      badge: 'دفتر سفر آوا  /  Apex360',
+      detail: guidance,
+      companion: IconButton(
+        tooltip: 'از آوا کمک بگیر',
+        onPressed: () => showAva(context, guidance: guidance, onPlan: onPlan, onReport: onReport),
+        icon: AvaCompanion(celebrating: celebrating, size: 78),
       ),
+      actions: Wrap(spacing: 8, runSpacing: 4, children: [
+        FilledButton.icon(
+          style: FilledButton.styleFrom(backgroundColor: AppColors.mint, foregroundColor: AppColors.night),
+          onPressed: onFocus, icon: const Icon(Icons.play_arrow_rounded),
+          label: const Text('زمان‌سنج تمرکز'),
+        ),
+        TextButton.icon(
+          style: TextButton.styleFrom(foregroundColor: Colors.white),
+          onPressed: onReport, icon: const Icon(Icons.edit_note), label: const Text('ثبت مطالعه'),
+        ),
+      ]),
     );
   }
 }
@@ -321,11 +265,13 @@ class MissionBoard extends StatelessWidget {
                   for (final (title, detail, icon, done, bg, fg, action)
                       in steps)
                     Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      padding: EdgeInsetsDirectional.only(start: title == steps[1].$1 ? 24 : 0, end: title == steps[1].$1 ? 0 : 24, top: 4, bottom: 4),
                       child: Semantics(
                         label: done ? '$title، انجام شد' : null,
                         child: ListTile(
-                          contentPadding: EdgeInsets.zero,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                          tileColor: bg,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 10),
                           onTap: action,
                           leading: CircleAvatar(
                             radius: 25,
@@ -424,12 +370,18 @@ class StudyAchievements extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'جعبهٔ دستاوردها',
+              'دفتر نشان‌های من',
               style: Theme.of(context).textTheme.titleLarge,
             ),
             Text(
               '${fa(momentum.points)} امتیاز تلاش · ${fa(momentum.activeDays)} روز مطالعه',
             ),
+            if (momentum.activeDays > 0)
+              Wrap(spacing: 6, children: [
+                const Chip(avatar: Icon(Icons.eco_outlined), label: Text('جوانه')),
+                if (momentum.activeDays >= 3) const Chip(avatar: Icon(Icons.forest_outlined), label: Text('بیشه')),
+                if (momentum.activeDays >= 7) const Chip(avatar: Icon(Icons.landscape_outlined), label: Text('کوهستان')),
+              ]),
             if (jalali != null)
               Text(
                 'تا ${fa(jalali.day)}/${fa(jalali.month)}، ${fa(momentum.streak)} روز پیوسته',
@@ -653,6 +605,13 @@ class _AvaPainter extends CustomPainter {
         ..close(),
       paint,
     );
+    final scarf = Path()..moveTo(23,70)..quadraticBezierTo(43,85,69,68)
+      ..lineTo(60,80)..lineTo(67,90)..lineTo(55,87)..lineTo(49,79)
+      ..quadraticBezierTo(29,82,23,70)..close();
+    canvas.drawPath(scarf, paint..color = const Color(0xffffa267));
+    canvas.drawPath(Path()..moveTo(24,36)..quadraticBezierTo(32,12,53,21)
+      ..lineTo(61,30)..lineTo(77,30)..quadraticBezierTo(68,39,49,35)..close(),
+      paint..color = const Color(0xffffd692));
     paint.color = const Color(0xFFFCC66E);
     for (final (x, y) in [
       (21.0, 26.0),
