@@ -230,7 +230,7 @@ void main() {
       final done = find.text('این تکلیف را کامل انجام دادم');
       await tapInList(tester, done);
       final save = find.text('ذخیره گزارش روی گوشی');
-      await tester.ensureVisible(save);
+      await tester.dragUntilVisible(save.hitTestable(), find.byType(ListView), const Offset(0, 120));
       await tester.tap(save);
       await tester.pumpAndSettle();
 
