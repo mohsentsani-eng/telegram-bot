@@ -115,6 +115,7 @@ def test_seed_is_idempotent_on_its_own_database(tmp_path, monkeypatch):
 
     assert db.get_student_by_tg(123)["id"] == -21
     with closing(db.conn()) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM student_counselor_assignments WHERE student_id=-21 AND active=1").fetchone()[0] == 1
         assert conn.execute("SELECT COUNT(*) FROM counselor_accounts").fetchone()[0] == 1
         assert conn.execute("SELECT COUNT(*) FROM students").fetchone()[0] == 1
 

@@ -99,6 +99,15 @@ def seed_test_accounts(db, tester_id, counselor_password, password_hash):
                 "INSERT INTO counselor_accounts(counselor_id,username,password_hash) VALUES(?,?,?)",
                 (counselor_id, "apex-staging-counselor", password_hash(counselor_password)),
             )
+        else:
+            counselor_id = account[0]
+        # Populate the synthetic pair once, preserving later assignment history.
+        conn.execute(
+            """INSERT INTO student_counselor_assignments(student_id,counselor_id,active)
+               SELECT -21, ?, 1 WHERE NOT EXISTS
+               (SELECT 1 FROM student_counselor_assignments WHERE student_id=-21)""",
+            (counselor_id,),
+        )
 
 
 def telegram_router(tester_id, approve):

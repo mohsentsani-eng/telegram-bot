@@ -58,6 +58,7 @@ void main() {
       final scoped = auth.activityStore();
       expect(await scoped.read(14), isEmpty);
       await add(scoped, 'گزارش سامانه آزمایشی');
+      await expectLater(auth.syncStudyActivities(14, legacy), throwsStateError);
       final other = StudyActivityStore(origin: 'https://other.test');
       expect(await other.read(14), isEmpty);
       expect((await legacy.read(14)).single['subject'], 'گزارش محلی نسخه ۲۰');

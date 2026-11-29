@@ -8,7 +8,6 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taranom_hamdeli/main.dart';
 import 'package:taranom_hamdeli/services/mobile_auth_service.dart';
-import 'package:taranom_hamdeli/services/study_activity_store.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -79,7 +78,7 @@ void main() {
       }), 200);
     });
     final auth = MobileAuthService(client: client);
-    final store = StudyActivityStore();
+    final store = auth.activityStore();
     expect((await auth.fetchCounselor(14))['plan']['id'], 2);
     online = false;
     expect(await MobileAuthService(client: client).restoreSession(), isTrue);
@@ -89,7 +88,7 @@ void main() {
     await expectLater(auth.syncStudyActivities(14, store), throwsException);
     online = true;
     await expectLater(auth.syncStudyActivities(14, store), throwsStateError);
-    expect((await StudyActivityStore().read(14)).single['sync_state'], 'pending');
+    expect((await auth.activityStore().read(14)).single['sync_state'], 'pending');
     invalidAck = false;
     expect(await auth.syncStudyActivities(14, store), 1);
     final synced = (await store.read(14)).single;

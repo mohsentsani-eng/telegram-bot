@@ -302,8 +302,11 @@ class MobileAuthService {
   }
 
   /// Send pending activities in batches, acknowledging only IDs confirmed by server.
-  Future<int> syncStudyActivities(int studentId, StudyActivityStore store) =>
-      _activeSyncs.putIfAbsent(
+  Future<int> syncStudyActivities(int studentId, StudyActivityStore store) {
+    if (!isConfigured || store.origin != activityStore().origin) {
+      return Future.error(StateError('این صف گزارش متعلق به این سامانه نیست.'));
+    }
+    return _activeSyncs.putIfAbsent(
         studentId,
         () => _sendPending(
           studentId,
@@ -312,6 +315,8 @@ class MobileAuthService {
           _activeSyncs.remove(studentId);
         }),
       );
+
+  }
 
   Future<int> _sendPending(int studentId, StudyActivityStore store) async {
     if (await cachedStudentId() != studentId) {
@@ -394,6 +399,9 @@ class MobileAuthService {
     final response = await _get(
       Uri.parse('$_endpoint/api/v1/mobile/capabilities'),
     ).timeout(const Duration(seconds: 8));
+    if (response.statusCode == 404) {
+      throw StateError('سرویس آزمایشی یا مسیر ورود در دسترس نیست (۴۰۴). داشبورد آفلاین قابل استفاده است.');
+    }
     if (response.statusCode != 200) {
       throw StateError(
         'قرارداد اتصال در سامانه در دسترس نیست (کد ${response.statusCode}).',
