@@ -1,25 +1,38 @@
-"""Verify packaged native code for the selected Android 16 KB ABI."""
+"""Verify packaged native code and its alignment for the selected Android ABI."""
 import argparse
 import struct
 import zipfile
 
-PAGE = 16384
-MACHINES = {"arm64-v8a": 183, "x86_64": 62}
+ABIS = {
+    "armeabi-v7a": (40, 1, 4096),
+    "arm64-v8a": (183, 2, 16384),
+    "x86_64": (62, 2, 16384),
+}
 
 
-def check_elf(name, data, machine):
-    header = struct.unpack_from("<16sHHIQQQIHHHHHH", data)
+def check_elf(name, data, abi):
+    machine, elf_class, page_size = ABIS[abi]
+    is_64_bit = elf_class == 2
+    header_format = "<16sHHIQQQIHHHHHH" if is_64_bit else "<16sHHIIIIIHHHHHH"
+    header = struct.unpack_from(header_format, data)
     ident, _, actual_machine = header[:3]
-    if ident[:6] != b"\x7fELF\x02\x01" or actual_machine != machine:
+    if ident[:6] != b"\x7fELF" + bytes((elf_class, 1)) or actual_machine != machine:
         raise ValueError(f"{name}: incorrect ELF architecture")
     loads = []
     for index in range(header[10]):
-        segment = struct.unpack_from("<IIQQQQQQ", data, header[5] + index * header[9])
-        kind, _, offset, address, _, _, _, alignment = segment
+        position = header[5] + index * header[9]
+        if is_64_bit:
+            kind, _, offset, address, _, _, _, alignment = struct.unpack_from(
+                "<IIQQQQQQ", data, position
+            )
+        else:
+            kind, offset, address, _, _, _, _, alignment = struct.unpack_from(
+                "<IIIIIIII", data, position
+            )
         if kind == 1:
             loads.append(alignment)
-            if alignment < PAGE or (address - offset) % PAGE:
-                raise ValueError(f"{name}: PT_LOAD cannot map on 16 KB pages")
+            if alignment < page_size or (address - offset) % page_size:
+                raise ValueError(f"{name}: PT_LOAD cannot map on {page_size} byte pages")
     if not loads:
         raise ValueError(f"{name}: missing PT_LOAD")
     print(f"{name}: PT_LOAD alignment {loads}")
@@ -28,7 +41,7 @@ def check_elf(name, data, machine):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("apk")
-    parser.add_argument("abi", choices=MACHINES)
+    parser.add_argument("abi", choices=ABIS)
     args = parser.parse_args()
     with zipfile.ZipFile(args.apk) as apk:
         bad = apk.testzip()
@@ -44,7 +57,7 @@ def main():
         for entry in native:
             if entry.compress_type != zipfile.ZIP_DEFLATED:
                 raise ValueError(f"{entry.filename}: expected an extractable compressed library")
-            check_elf(entry.filename, apk.read(entry), MACHINES[args.abi])
+            check_elf(entry.filename, apk.read(entry), args.abi)
 
 
 if __name__ == "__main__":
