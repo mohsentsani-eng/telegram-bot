@@ -2,7 +2,7 @@ name: Apex360 Android test APK
 
 on:
   push:
-    branches: [feature/mobile-app-foundation, build/apex360-v22]
+    branches: [build/apex360-v22]
     paths:
       - 'mobile_app/**'
       - 'app/mobile_api.py'
@@ -11,7 +11,10 @@ on:
       - 'app/migrations.py'
       - 'app/counselor_portal.py'
       - 'tools/*mobile*.py'
-      - 'tests/test_mobile_auth.py'
+      - 'tools/mobile_verify_upgrade.sh'
+      - 'tools/apex_staging.py'
+      - 'tests/**'
+      - 'requirements.txt'
       - '.github/workflows/mobile-apk.yml'
   workflow_dispatch:
 
@@ -21,7 +24,7 @@ permissions:
 
 jobs:
   test:
-    if: github.ref == 'refs/heads/feature/mobile-app-foundation' || github.ref == 'refs/heads/build/apex360-v22'
+    if: github.ref == 'refs/heads/build/apex360-v22'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -51,11 +54,11 @@ jobs:
         run: flutter test --dart-define=API_BASE_URL=https://apex.test
       - name: Test the isolated mobile API
         run: |
-          python3 -m pip install 'fastapi>=0.115' uvicorn pytest httpx python-multipart itsdangerous 'aiogram>=3.22,<4'
-          python3 -m pytest -q tests/test_mobile_auth.py tests/test_apex_staging.py
+          python3 -m pip install -r requirements.txt pytest httpx
+          python3 -m pytest -q
   android-apk:
     needs: test
-    if: github.ref == 'refs/heads/feature/mobile-app-foundation' || github.ref == 'refs/heads/build/apex360-v22'
+    if: github.ref == 'refs/heads/build/apex360-v22'
     environment:
       name: apex360-android-signing
       deployment: false
@@ -80,6 +83,23 @@ jobs:
       - name: Install dependencies
         working-directory: mobile_app
         run: flutter pub get
+      - name: Configure APK packaging and signature schemes
+        working-directory: mobile_app
+        run: |
+          cat >> android/app/build.gradle.kts <<'GRADLE'
+
+          android {
+              packaging {
+                  jniLibs.useLegacyPackaging = true
+              }
+              signingConfigs.getByName("debug") {
+                  storeFile = file(System.getenv("RUNNER_TEMP") + "/apex360.keystore")
+                  enableV2Signing = true
+                  enableV3Signing = true
+              }
+          }
+          GRADLE
+          printf '\nforce-version-code-ignoring-abi=true\n' >> android/gradle.properties
       - name: Configure stable debug signing
         env:
           APEX_KEYSTORE: ${{ secrets.APEX360_DEBUG_KEYSTORE_BASE64 }}
@@ -89,44 +109,63 @@ jobs:
             exit 1
           fi
           umask 077
-          mkdir -p "$HOME/.android"
-          printf '%s' "$APEX_KEYSTORE" | base64 --decode > "$HOME/.android/debug.keystore"
-          keytool -exportcert -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -file "$RUNNER_TEMP/apex360-signer.der"
+          printf '%s' "$APEX_KEYSTORE" | base64 --decode > "$RUNNER_TEMP/apex360.keystore"
+          keytool -exportcert -keystore "$RUNNER_TEMP/apex360.keystore" -storepass android -alias androiddebugkey -file "$RUNNER_TEMP/apex360-signer.der"
       - name: Build installable APK
         working-directory: mobile_app
-        run: >
-          flutter build apk --debug
+        run: >-
+          flutter build apk --debug --split-per-abi
+          --target-platform=android-arm64,android-x64
           --dart-define=API_BASE_URL=https://apex360-staging-staging.up.railway.app
           --dart-define=APEX_TELEGRAM_BOT_USERNAME=TaranomApexTestBot
-      - name: Verify APK identity and version
-        working-directory: mobile_app
-        run: |
-          AAPT="$(find "${ANDROID_HOME}/build-tools" -name aapt -type f | sort -V | tail -1)"
-          metadata="$("$AAPT" dump badging build/app/outputs/flutter-apk/app-debug.apk)"
-          grep -F "package: name='ir.taranomhamdeli.taranom_hamdeli' versionCode='54' versionName='0.25.1'" <<< "$metadata"
-      - name: Verify APK signature
+      - name: Verify signed APKs and native library compatibility
         working-directory: mobile_app
         env:
-          # Public certificate digest from the 0.12.0 APK (Actions run 45805205510).
-          APEX_V12_CERT_SHA256: 9ac7005abeb102c31933cca8a56e05e66e486b8bf1c1ba38ae43f733a2d44527
+          APEX_CERT_SHA256: 9ac7005abeb102c31933cca8a56e05e66e486b8bf1c1ba38ae43f733a2d44527
         run: |
-          APKSIGNER="$(find "${ANDROID_HOME}/build-tools" -name apksigner -type f | sort -V | tail -1)"
-          signature="$("$APKSIGNER" verify --verbose --print-certs build/app/outputs/flutter-apk/app-debug.apk)"
-          printf '%s\n' "$signature"
+          tools="$(find "${ANDROID_HOME}/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          tools="$(dirname "$tools")"
           expected="$(sha256sum "$RUNNER_TEMP/apex360-signer.der" | cut -d ' ' -f 1)"
-          actual="$(printf '%s\n' "$signature" | sed -nE 's/^.*Signer.*certificate SHA-256 digest: ([[:xdigit:]]{64})$/\1/p' | tr '[:upper:]' '[:lower:]' | sort -u)"
-          if ! printf '%s\n' "$signature" | grep -Fxq 'Number of signers: 1' || [ "$actual" != "$expected" ] || [ "$actual" != "$APEX_V12_CERT_SHA256" ]; then
-            echo "::error::APK signer does not match the configured Apex360 certificate and the published v12 APK."
-            exit 1
-          fi
+          test "$expected" = "$APEX_CERT_SHA256"
+          for abi in arm64-v8a x86_64; do
+            apk="build/app/outputs/flutter-apk/app-$abi-debug.apk"
+            python3 ../tools/mobile_audit_apk.py "$apk" "$abi"
+            "$tools/zipalign" -c -P 16 4 "$apk"
+            metadata="$("$tools/aapt" dump badging "$apk")"
+            grep -F "package: name='ir.taranomhamdeli.taranom_hamdeli' versionCode='56' versionName='0.26.0'" <<< "$metadata"
+            grep -Fx "targetSdkVersion:'36'" <<< "$metadata"
+            manifest="$("$tools/aapt" dump xmltree "$apk" AndroidManifest.xml)"
+            grep -E 'android:extractNativeLibs.*0xffffffff$' <<< "$manifest"
+            if grep -E 'android:testOnly.*0xffffffff$' <<< "$manifest"; then
+              exit 1
+            fi
+            signature="$("$tools/apksigner" verify --verbose --print-certs "$apk")"
+            printf '%s\n' "$signature"
+            grep -Fx 'Number of signers: 1' <<< "$signature"
+            actual="$(sed -nE 's/^.*Signer.*certificate SHA-256 digest: ([[:xdigit:]]{64})$/\1/p' <<< "$signature" | tr '[:upper:]' '[:lower:]' | sort -u)"
+            if [ "$actual" != "$expected" ]; then
+              echo "::error::APK signer does not match the existing Apex360 certificate."
+              exit 1
+            fi
+            grep -Fx 'Verified using v2 scheme (APK Signature Scheme v2): true' <<< "$signature"
+            grep -Fx 'Verified using v3 scheme (APK Signature Scheme v3): true' <<< "$signature"
+            sha256sum "$apk"
+          done
       - name: Remove signing material
         if: always()
-        run: rm -f "$HOME/.android/debug.keystore" "$RUNNER_TEMP/apex360-signer.der"
-      - name: Upload APK
+        run: rm -f "$RUNNER_TEMP/apex360.keystore" "$RUNNER_TEMP/apex360-signer.der"
+      - name: Upload ARM64 handset APK
         uses: actions/upload-artifact@v4
         with:
-          name: apex360-0.25.1-54-staging
-          path: mobile_app/build/app/outputs/flutter-apk/app-debug.apk
+          name: candidate-apex360-0.26.0-56-arm64
+          path: mobile_app/build/app/outputs/flutter-apk/app-arm64-v8a-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload x86-64 emulator APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: candidate-apex360-0.26.0-56-x86_64
+          path: mobile_app/build/app/outputs/flutter-apk/app-x86_64-debug.apk
           if-no-files-found: error
           retention-days: 14
   verify-upgrade:
@@ -137,13 +176,19 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: apex360-0.25.0-53-staging
-          run-id: 46300943604
-          github-token: ${{ github.token }}
+          name: apex360-0.25.1-54-staging
           path: previous
+          run-id: 46385007220
+          github-token: ${{ github.token }}
       - uses: actions/download-artifact@v4
         with:
-          name: apex360-0.25.1-54-staging
+          name: apex360-0.22.1-55-x86_64
+          path: companion
+          run-id: 46471530749
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-apex360-0.26.0-56-x86_64
           path: current
       - name: Enable Android emulator acceleration
         run: |
@@ -152,6 +197,22 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 32
+          api-level: 36
+          target: google_apis_ps16k
           arch: x86_64
           script: bash tools/mobile_verify_upgrade.sh
+  verified-apk:
+    needs: verify-upgrade
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: candidate-apex360-0.26.0-56-*
+          path: verified
+          merge-multiple: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apex360-0.26.0-56-staging
+          path: verified/*.apk
+          if-no-files-found: error
+          retention-days: 14

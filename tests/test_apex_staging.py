@@ -22,9 +22,13 @@ def test_settings_reject_production_and_inherited_config(monkeypatch):
     with pytest.raises(RuntimeError, match="Remove inherited"):
         apex_staging.settings()
     monkeypatch.delenv("BOT_TOKEN")
-    with pytest.raises(RuntimeError, match="staging volume"):
+    with pytest.raises(RuntimeError, match="ephemeral staging"):
         apex_staging.settings()
+    monkeypatch.setenv("APEX_STAGING_EPHEMERAL", "1")
     monkeypatch.setenv("RAILWAY_VOLUME_MOUNT_PATH", "/data")
+    with pytest.raises(RuntimeError, match="no volume"):
+        apex_staging.settings()
+    monkeypatch.delenv("RAILWAY_VOLUME_MOUNT_PATH")
     monkeypatch.setenv("APEX_TELEGRAM_BOT_USERNAME", "TaranomHamDeliBot")
     with pytest.raises(RuntimeError, match="dedicated staging bot"):
         apex_staging.settings()
@@ -120,11 +124,43 @@ def test_seed_is_idempotent_on_its_own_database(tmp_path, monkeypatch):
         assert conn.execute("SELECT COUNT(*) FROM students").fetchone()[0] == 1
 
 
-def test_short_staging_cutoff_must_be_absolute_and_within_90_minutes():
+def test_short_staging_cutoff_must_be_absolute_and_within_30_minutes():
     from datetime import datetime, timezone
     now = datetime(2026, 11, 28, 12, tzinfo=timezone.utc)
-    remaining = apex_staging.time_remaining("2026-11-28T16:30:00+03:30", now)
-    assert remaining == 3600
-    for invalid in ("2026-11-28T13:00:00", "2026-11-28T14:00Z", "2026-11-28T12:00Z"):
+    remaining = apex_staging.time_remaining("2026-11-28T16:00:00+03:30", now)
+    assert remaining == 1800
+    for invalid in ("2026-11-28T13:00:00", "2026-11-28T12:30:01Z", "2026-11-28T12:00Z"):
         with pytest.raises(ValueError):
             apex_staging.time_remaining(invalid, now)
+
+
+def test_staging_watchdog_stops_a_blocked_startup():
+    import subprocess
+    import sys
+
+    result = subprocess.run(
+        [sys.executable, "-c", """
+from datetime import datetime, timedelta, timezone
+import os
+from time import sleep
+from tools import apex_staging
+
+apex_staging.settings = lambda: ('SyntheticBot', 123)
+os.environ['APEX_STAGING_STOP_AT'] = (
+    datetime.now(timezone.utc) + timedelta(seconds=0.5)
+).isoformat()
+
+def block_startup(*args):
+    print('synthetic startup blocked', flush=True)
+    sleep(20)
+    raise AssertionError('watchdog failed to stop staging')
+
+apex_staging.serve = block_startup
+apex_staging.main()
+"""],
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "synthetic startup blocked" in result.stdout

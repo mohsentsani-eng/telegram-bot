@@ -128,13 +128,15 @@ def student_page(req: Request, student_id: int):
         FROM daily_reports dr WHERE dr.student_id=? ORDER BY dr.report_date DESC LIMIT 45""", (student_id,)).fetchall()
     mobile_reports = c.execute(
         """SELECT r.event_id,r.subject,r.activity_type,r.duration_minutes,r.test_count,
-                  r.client_created_at,f.message
+                  r.client_created_at,f.message,q.topic
            FROM mobile_study_activities r
            JOIN student_counselor_assignments a
              ON a.student_id=r.student_id AND a.active=1 AND a.counselor_id=?
            LEFT JOIN mobile_report_feedback f ON f.activity_id=r.id AND f.assignment_id=a.id
+           LEFT JOIN mobile_coaching_requests q ON q.activity_id=r.id AND q.assignment_id=a.id
            WHERE r.student_id=?
-           ORDER BY r.client_created_at DESC,r.id DESC LIMIT 45""", (co["id"], student_id),
+           ORDER BY (q.topic IS NOT NULL AND f.message IS NULL) DESC,
+                    r.client_created_at DESC,r.id DESC LIMIT 45""", (co["id"], student_id),
     ).fetchall()
     notes = c.execute("SELECT note,created_at FROM counselor_notes WHERE student_id=? ORDER BY id DESC LIMIT 25", (student_id,)).fetchall()
     followups = c.execute("SELECT id,followup_type,priority,due_at,note,created_at FROM followups WHERE student_id=? AND status='open' ORDER BY id DESC LIMIT 40", (student_id,)).fetchall()
@@ -145,10 +147,14 @@ def student_page(req: Request, student_id: int):
     if not plan_token:
         plan_token = secrets.token_urlsafe(24)
         req.session["plan_csrf"] = plan_token
+    request_labels = {
+        "review": "درخواست کمک برای مرور",
+        "plan": "درخواست تنظیم برنامه",
+    }
     mrows = "".join(
         f"<tr><td>{_esc(r['client_created_at'])}</td><td>{_esc(r['subject'])}</td>"
         f"<td>{_esc(labels.get(r['activity_type']))}</td><td>{r['duration_minutes']}</td>"
-        f"<td>{r['test_count']}</td><td><form method='post' action='/counselor/student/{student_id}/feedback'>"
+        f"<td>{r['test_count']}</td><td>{_esc(request_labels.get(r['topic'], ''))}<form method='post' action='/counselor/student/{student_id}/feedback'>"
         f"<input type='hidden' name='event_id' value='{_esc(r['event_id'])}'>"
         f"<input type='hidden' name='csrf' value='{_esc(plan_token)}'>"
         f"<textarea name='message' aria-label='بازخورد برای {_esc(r['subject'])}' maxlength='1000' required>"

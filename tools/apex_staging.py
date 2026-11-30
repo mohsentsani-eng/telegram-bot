@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import sqlite3
 from tempfile import TemporaryDirectory
+from threading import Timer
 
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.filters import CommandStart
@@ -14,7 +15,6 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 import uvicorn
 
 
-STAGING_DB = Path("/data/apex360-staging.sqlite3")
 PRODUCTION_BOT = "taranomhamdelibot"
 CHALLENGE = re.compile(r"mobile_([a-f0-9]{12})_([a-f0-9]{32})")
 CALLBACK = re.compile(r"m_auth:([a-f0-9]{12}):([a-f0-9]{32})")
@@ -26,12 +26,10 @@ def settings():
     # Reject any inherited database, bot token, or production bot username.
     if os.getenv("DATABASE_PATH") or os.getenv("BOT_TOKEN"):
         raise RuntimeError("Remove inherited DATABASE_PATH and BOT_TOKEN from staging.")
-    volume_mount = os.getenv("RAILWAY_VOLUME_MOUNT_PATH")
-    ephemeral = os.getenv("APEX_STAGING_EPHEMERAL") == "1"
-    if ephemeral and volume_mount:
+    if os.getenv("RAILWAY_VOLUME_MOUNT_PATH"):
         raise RuntimeError("The short-lived staging service must have no volume.")
-    if not ephemeral and volume_mount != str(STAGING_DB.parent):
-        raise RuntimeError("Attach a dedicated staging volume at /data.")
+    if os.getenv("APEX_STAGING_EPHEMERAL") != "1":
+        raise RuntimeError("Enable ephemeral staging explicitly.")
     expected_bot = os.environ["APEX_TELEGRAM_BOT_USERNAME"]
     if expected_bot.lower() == PRODUCTION_BOT:
         raise RuntimeError("Use a dedicated staging bot.")
@@ -51,8 +49,8 @@ def time_remaining(deadline, now=None):
     if cutoff.tzinfo is None:
         raise ValueError("Use a timezone-qualified staging cutoff.")
     remaining = cutoff - (now or datetime.now(timezone.utc))
-    if not timedelta(0) < remaining <= timedelta(minutes=90):
-        raise ValueError("The cutoff must be in the next 90 minutes.")
+    if not timedelta(0) < remaining <= timedelta(minutes=30):
+        raise ValueError("The cutoff must be in the next 30 minutes.")
     return remaining.total_seconds()
 
 
@@ -141,13 +139,16 @@ def telegram_router(tester_id, approve):
 
 def main():
     expected_bot, tester_id = settings()
-    if os.getenv("APEX_STAGING_EPHEMERAL") == "1":
-        cutoff = os.environ["APEX_STAGING_STOP_AT"]
-        time_remaining(cutoff)
+    cutoff = os.environ["APEX_STAGING_STOP_AT"]
+    # Enforce the cutoff even if startup or graceful shutdown hangs.
+    watchdog = Timer(time_remaining(cutoff), os._exit, args=(0,))
+    watchdog.daemon = True
+    watchdog.start()
+    try:
         with TemporaryDirectory(prefix="apex360-staging-") as directory:
             serve(Path(directory) / "staging.sqlite3", expected_bot, tester_id, cutoff)
-    else:
-        serve(STAGING_DB, expected_bot, tester_id, None)
+    finally:
+        watchdog.cancel()
 
 
 def serve(path, expected_bot, tester_id, cutoff):
@@ -186,11 +187,8 @@ def serve(path, expected_bot, tester_id, cutoff):
     ))
 
     async def run():
-        if cutoff is None:
-            await server.serve()
-            return
         loop = asyncio.get_running_loop()
-        stop = loop.call_later(time_remaining(cutoff), setattr, server, "should_exit", True)
+        stop = loop.call_later(max(0, time_remaining(cutoff) - 6), setattr, server, "should_exit", True)
         try:
             await server.serve()
         finally:

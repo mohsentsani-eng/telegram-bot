@@ -5,6 +5,7 @@ import '../services/mobile_auth_service.dart';
 import '../theme/apex_components.dart';
 import '../services/study_momentum.dart';
 import 'student_sections.dart';
+import 'study_companion_screen.dart';
 import 'apex_demo_screen.dart';
 import 'apex_dashboard.dart';
 import 'focus_screen.dart';
@@ -56,7 +57,10 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
   int _timerRevision = 0;
   bool _openingTool = false;
 
-  Future<void> _openTool({required bool wellbeing}) async {
+  Future<void> _openTool({
+    required bool wellbeing,
+    bool challenge = false,
+  }) async {
     if (_openingTool) return;
     _openingTool = true;
     try {
@@ -79,7 +83,12 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
             textDirection: TextDirection.rtl,
             child: wellbeing
                 ? WellbeingScreen(scope: scope)
-                : FocusScreen(scope: scope),
+                : FocusScreen(
+                    scope: challenge
+                        ? "challenge_${MobileAuthService().studyToolScope(id)}"
+                        : scope,
+                    challenge: challenge,
+                  ),
           ),
         ),
       );
@@ -93,7 +102,8 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-              content: Text('باز کردن این بخش ممکن نشد. دوباره تلاش کن.')),
+            content: Text('باز کردن این بخش ممکن نشد. دوباره تلاش کن.'),
+          ),
         );
     } finally {
       _openingTool = false;
@@ -186,6 +196,28 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
         ifAbsent: () => entry.minutes,
       );
     }
+    Future<void> openCompanion() async {
+      final id = await MobileAuthService().cachedStudentId();
+      if (!mounted || id == null) return;
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (routeContext) => StudyCompanionScreen(
+            studentId: id,
+            activities: _activities,
+            momentum: momentum,
+            onChallenge: () {
+              Navigator.of(routeContext).pop();
+              _openTool(wellbeing: false, challenge: true);
+            },
+            onReport: () {
+              Navigator.of(routeContext).pop();
+              _goToTab(3);
+            },
+          ),
+        ),
+      );
+    }
+
     void openProgress() => Navigator.of(context).push(
           MaterialPageRoute<void>(
             builder: (_) => Scaffold(
@@ -258,6 +290,15 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
             onPlan: () => _goToTab(1),
             onReport: () => _goToTab(3),
             onFocus: () => _openTool(wellbeing: false),
+          ),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.auto_awesome_rounded),
+              title: const Text('همراه مطالعهٔ آوا'),
+              subtitle: const Text('چالش پنج‌دقیقه‌ای و قدم بعدی مطالعه'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: openCompanion,
+            ),
           ),
           JourneyActions(
             onMood: () => _openTool(wellbeing: true),
