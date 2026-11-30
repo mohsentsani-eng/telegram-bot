@@ -55,6 +55,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
   final topicController = TextEditingController();
   final noteController = TextEditingController();
   int plannedMinutes = 60, priority = 2;
+  bool invalidTaskDuration = false;
   int? linkedTaskIndex;
   int? editingTaskIndex;
   int planFormVersion = 0;
@@ -146,7 +147,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
 
   Future<void> addTask() async {
     final name = taskController.text.trim();
-    if (name.isEmpty) return;
+    if (name.isEmpty || invalidTaskDuration) return;
     setState(() {
       final task = <String, dynamic>{
         'title': name,
@@ -696,6 +697,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                 selected: plannedMinutes,
                 onSelect: (value) => setState(() {
                   plannedMinutes = value;
+                  invalidTaskDuration = false;
                   planFormVersion++;
                 }),
               ),
@@ -715,13 +717,16 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                     key: ValueKey(planFormVersion),
                     initialValue: plannedMinutes.toString(),
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'زمان دقیق (دقیقه)',
+                      errorText: invalidTaskDuration ? 'عدد ۰ تا ۶۰۰ وارد کن.' : null,
                     ),
                     onChanged: (value) {
                       final n = int.tryParse(latinDigits(value));
-                      if (n != null && n >= 0 && n <= 600)
-                        setState(() => plannedMinutes = n);
+                      setState(() {
+                        invalidTaskDuration = n == null || n < 0 || n > 600;
+                        if (n != null && !invalidTaskDuration) plannedMinutes = n;
+                      });
                     },
                   ),
                   Wrap(
@@ -747,7 +752,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                 label: Text('تاریخ برنامه · ${persianDate(selectedDay)}'),
               ),
               FilledButton(
-                onPressed: addTask,
+                onPressed: invalidTaskDuration ? null : addTask,
                 child: Text(
                   editingTaskIndex == null
                       ? 'افزودن به برنامه'
@@ -811,6 +816,9 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                 selectedDate =
                     DateTime.tryParse(filterDay ?? '') ?? DateTime.now();
                 plannedMinutes = 60;
+                invalidTaskDuration = false;
+                taskController.clear();
+                topicController.clear();
                 priority = 2;
                 composingTask = true;
               }),
@@ -866,6 +874,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                               setState(() {
                                 composingTask = true;
                                 editingTaskIndex = entry.key;
+                                invalidTaskDuration = false;
                                 taskController.text =
                                     entry.value['title'].toString();
                                 topicController.text =
@@ -1663,7 +1672,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
   ];
   String normalizedGrade(String value) {
     if (isNinthGrade(value)) return 'نهم';
-    final v = latinDigits(value).trim();
+    final v = latinDigits(value).trim().replaceFirst(RegExp(r'^پایه\s*'), '').trim();
     final n = int.tryParse(v);
     return n != null && n >= 1 && n <= 12 ? grades[n - 1] : v;
   }

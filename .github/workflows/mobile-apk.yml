@@ -103,7 +103,7 @@ jobs:
         run: |
           AAPT="$(find "${ANDROID_HOME}/build-tools" -name aapt -type f | sort -V | tail -1)"
           metadata="$("$AAPT" dump badging build/app/outputs/flutter-apk/app-debug.apk)"
-          grep -F "package: name='ir.taranomhamdeli.taranom_hamdeli' versionCode='53' versionName='0.25.0'" <<< "$metadata"
+          grep -F "package: name='ir.taranomhamdeli.taranom_hamdeli' versionCode='54' versionName='0.25.1'" <<< "$metadata"
       - name: Verify APK signature
         working-directory: mobile_app
         env:
@@ -125,7 +125,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: apex360-0.25.0-53-staging
+          name: apex360-0.25.1-54-staging
           path: mobile_app/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 14
@@ -137,13 +137,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: apex360-0.24.0-52-staging
-          run-id: 46298211477
+          name: apex360-0.25.0-53-staging
+          run-id: 46300943604
           github-token: ${{ github.token }}
           path: previous
       - uses: actions/download-artifact@v4
         with:
-          name: apex360-0.25.0-53-staging
+          name: apex360-0.25.1-54-staging
           path: current
       - name: Enable Android emulator acceleration
         run: |

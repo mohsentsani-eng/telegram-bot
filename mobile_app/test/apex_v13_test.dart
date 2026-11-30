@@ -78,6 +78,35 @@ void main() {
     SharedPreferences.setMockInitialValues({legacyKey: fixture});
   });
 
+  testWidgets('older prefixed Persian grades keep the offline home accessible', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      legacyKey: jsonEncode({...legacyData, 'studentGrade': 'پایه ۸'}),
+    });
+    await openApp(tester);
+    expect(find.byType(ApexDashboard), findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    expect(jsonDecode(prefs.getString(legacyKey)!)['reports'], legacyData['reports']);
+  });
+
+  testWidgets('invalid task minutes cannot save the previous duration', (tester) async {
+    await openApp(tester);
+    await tester.tap(find.text('برنامه شخصی'));
+    await tester.pumpAndSettle();
+    await tapInList(tester, find.text('تکلیف تازه'));
+    await tapInList(tester, find.textContaining('زمان دقیق، مبحث'));
+    final input = find.widgetWithText(TextFormField, 'زمان دقیق (دقیقه)');
+    await tester.ensureVisible(input);
+    await tester.enterText(input, '۶۰۱');
+    await tester.pumpAndSettle();
+    final button = find.widgetWithText(FilledButton, 'افزودن به برنامه');
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(legacyKey), fixture);
+    await tester.enterText(input, '۳۵');
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
+  });
+
   testWidgets('personal plan title fits the narrow navigation bar', (tester) async {
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;

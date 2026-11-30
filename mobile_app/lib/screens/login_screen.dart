@@ -73,8 +73,10 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _register() async {
     try {
       await _auth.openRegistration();
+    } on StateError catch (error) {
+      if (mounted) setState(() => _error = error.message);
     } catch (_) {
-      if (mounted) setState(() => _error = 'ربات ثبت‌نام باز نشد.');
+      if (mounted) setState(() => _error = 'اتصال به سامانه یا باز کردن ربات ممکن نشد.');
     }
   }
 
@@ -104,6 +106,21 @@ class _LoginScreenState extends State<LoginScreen> {
                     badge: 'ترنم همدلی',
                     detail: 'امروز از کجا شروع کنیم؟',
                     companion: AvaCompanion(celebrating: false, size: 92),
+                  ),
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.phone_android_rounded),
+                      title: const Text('باز کردن داشبورد آفلاین'),
+                      subtitle: const Text('بدون اینترنت برنامه بچین و مطالعهٔ امروزت را ثبت کن.'),
+                      trailing: const Icon(Icons.chevron_left),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => ApexDemoScreen(
+                            onThemeChanged: widget.onThemeChanged,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                   ApexSection(
                     _local ? 'ورود آزمایشی همایش' : 'ورود به فضای دانش‌آموز',
@@ -158,21 +175,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: const Text('ثبت‌نام در ربات ترنم همدلی'),
                     ),
                   const SizedBox(height: 8),
-                  Card(
-                    child: ListTile(
-                      leading: const Icon(Icons.phone_android_rounded),
-                      title: const Text('باز کردن داشبورد آفلاین'),
-                      subtitle: const Text('بدون اینترنت برنامه بچین و مطالعهٔ امروزت را ثبت کن.'),
-                      trailing: const Icon(Icons.chevron_left),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => ApexDemoScreen(
-                            onThemeChanged: widget.onThemeChanged,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+
                 ],
               ),
             ),

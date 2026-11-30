@@ -116,8 +116,13 @@ class _AuthenticationGateState extends State<_AuthenticationGate> {
   }
 
   Future<void> _restore() async {
-    final valid = await _auth.restoreSession();
-    if (mounted) setState(() => _authenticated = valid);
+    try {
+      final valid = await _auth.restoreSession();
+      if (mounted) setState(() => _authenticated = valid);
+    } on Exception {
+      // A device storage error must not block the separate offline dashboard.
+      if (mounted) setState(() => _authenticated = false);
+    }
   }
 
   void _onAuthenticated() => setState(() => _authenticated = true);
