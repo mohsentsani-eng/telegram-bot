@@ -2,11 +2,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:taranom_hamdeli/screens/adventure_screen.dart';
 import 'package:taranom_hamdeli/screens/learning_start.dart';
 import 'package:taranom_hamdeli/services/equation_lesson.dart';
 import 'package:taranom_hamdeli/services/study_coaching.dart';
 
 void main() {
+  testWidgets('adventure map opens the chosen skill offline', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(body: AdventureEntry(scope: 'map-fixture')),
+    ));
+    await tester.tap(find.text('نقشهٔ ماجراجویی آوا'));
+    await tester.pumpAndSettle();
+    expect(find.text('پل تساوی'), findsOneWidget);
+    await tester.tap(find.text('رصدخانهٔ پرانتز'));
+    await tester.pumpAndSettle();
+    expect(find.text('2(x − 4) = 12'), findsOneWidget);
+  });
+
   test('review timing and mastery use independent variants and hint use', () {
     final at = DateTime.utc(2026, 12, 1);
     Map<String, dynamic> solve(String id, int hints) => {

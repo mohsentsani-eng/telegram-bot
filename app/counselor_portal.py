@@ -3,8 +3,12 @@ import hmac
 import html
 import secrets
 import re
+from datetime import date
 
 from fastapi import APIRouter, Request, Form, HTTPException
+from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import UploadFile
+
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from . import advisor_messages, db
 
@@ -179,10 +183,16 @@ def student_page(req: Request, student_id: int):
         receipt = plan["received_at"]
         state = "دریافت توسط دانش‌آموز تأیید شده" if receipt else "در انتظار تأیید دریافت"
         plan_status = f"{_esc(plan['title'])} · {state}"
+        plan_status += "".join(
+            f"<br>{_esc(task['due'])} · {_esc(task['title'])} · "
+            + ("انجام شد" if task["completed"] else "در انتظار انجام")
+            for task in plan["tasks"]
+        )
     equations = {
         "balance-1": "3x + 5 = 20", "brackets-1": "2(x − 4) = 12",
         "balance-2": "4x − 7 = 17", "brackets-2": "3(x + 2) = 21",
         "balance-3": "5x + 6 = 1", "brackets-3": "4(x − 2) = 16",
+        "balance-4": "7x − 3 = 4x + 12", "brackets-4": "2(x + 4) = x + 13",
     }
     help_rows = "".join(
         f"<li><bdi dir='ltr'>{_esc(equations.get(h['question_id'], h['question_id']))}</bdi>"
@@ -198,17 +208,20 @@ def student_page(req: Request, student_id: int):
         kind = "دانش‌آموز" if message["author"] == "student" else "مشاور"
         audio = (f"<audio controls preload='none' src='/counselor/student/{student_id}/messages/{mid}/audio'></audio>"
                  if message["has_audio"] else "")
+        attachment = (f"<a href='/counselor/student/{student_id}/messages/{mid}/attachment'>دریافت پیوست</a>"
+                      if message["attachment_type"] else "")
         reply = ""
         if message["author"] == "student":
-            reply = f"""<form method="post" action="/counselor/student/{student_id}/messages">
+            reply = f"""<form method="post" enctype="multipart/form-data" action="/counselor/student/{student_id}/messages">
             <input type="hidden" name="csrf" value="{_esc(plan_token)}">
             <input type="hidden" name="assignment_id" value="{s['assignment_id']}">
             <input type="hidden" name="event_id" value="{secrets.token_hex(16)}">
             <input type="hidden" name="reply_to" value="{mid}">
-            <textarea name="text" aria-label="پاسخ مشاور" maxlength="1000" required></textarea>
+            <textarea name="text" aria-label="پاسخ مشاور" maxlength="1000"></textarea>
+            <label>پاسخ صوتی یا پیوست (AAC، WAV، PDF، PNG، JPEG)<input type="file" name="audio" accept=".aac,.wav,.pdf,.png,.jpg,.jpeg"></label>
             <button>ارسال پاسخ</button></form>"""
         message_rows.append(f"<li>{kind} · {_esc(message['created_at'])}"
-                            f"<p>{_esc(message['text'])}</p>{audio}{reply}</li>")
+                            f"<p>{_esc(message['text'])}</p>{audio}{attachment}{reply}</li>")
     advisor_card = (f'<div class="card"><h3>پیام‌های Apex360</h3><ul>{"".join(message_rows)}</ul></div>'
                     if message_rows else "")
     nrows = "".join(f"<li>{_esc(n['note'])} <span class='muted'>({_esc(n['created_at'])})</span></li>" for n in notes)
@@ -224,6 +237,8 @@ def student_page(req: Request, student_id: int):
 <label>عنوان برنامه<input name="title" maxlength="100" required></label>
 <label>هر فعالیت در یک خط با قالب روز | شروع | پایان | درس
 <textarea name="schedule" maxlength="4000" required placeholder="شنبه | 16:00 | 16:45 | ریاضی"></textarea></label>
+<label>تکلیف‌ها (اختیاری)، هر خط: تاریخ میلادی | شرح
+<textarea name="tasks" maxlength="4000" placeholder="2026-12-09 | حل تمرین‌های معادله"></textarea></label>
 <button>انتشار برنامه</button></form></div>
 <h3>گزارش‌های Apex360</h3><table><tr><th>زمان (UTC)</th><th>درس</th><th>فعالیت</th><th>دقیقه</th><th>تست</th><th>بازخورد دانش‌آموز</th></tr>{mrows or '<tr><td colspan="6">هنوز گزارشی دریافت نشده است.</td></tr>'}</table>
 <h3>یادداشت‌های اخیر</h3><ul>{nrows or '<li>یادداشتی ثبت نشده است.</li>'}</ul>
@@ -243,36 +258,68 @@ def advisor_audio(req: Request, student_id: int, message_id: int):
     counselor = _guard(req)
     if not counselor:
         raise HTTPException(404, "audio_unavailable")
-    c = db.conn()
-    try:
-        c.execute("BEGIN")
-        active = advisor_messages.assignment(c, student_id, counselor_id=counselor["id"])
-        row = None if not active else c.execute(
-            "SELECT audio FROM mobile_advisor_messages WHERE id=? AND assignment_id=? AND audio IS NOT NULL",
-            (message_id, active["id"]),
-        ).fetchone()
-    finally:
-        c.close()
-    if not row:
+    audio = advisor_messages.read_audio(student_id, message_id, counselor_id=counselor["id"])
+    if audio is None:
         raise HTTPException(404, "audio_unavailable")
-    return Response(row["audio"], media_type="audio/wav",
+    return Response(audio, media_type=advisor_messages.audio_mime(audio),
                     headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
 
-@router.post("/counselor/student/{student_id}/messages")
-def advisor_reply(req: Request, student_id: int, assignment_id: int = Form(...),
-                  reply_to: int = Form(...), event_id: str = Form(...),
-                  text: str = Form(..., max_length=1000), csrf: str = Form(...)):
+
+@router.get("/counselor/student/{student_id}/messages/{message_id}/attachment")
+def advisor_attachment(req: Request, student_id: int, message_id: int):
     counselor = _guard(req)
-    token = req.session.get("plan_csrf")
-    if not counselor or not token or not hmac.compare_digest(token, csrf):
-        raise HTTPException(403, "invalid_session")
-    if not text.strip() or not advisor_messages.EVENT_ID.fullmatch(event_id):
-        raise HTTPException(422, "invalid_message")
-    outcome = advisor_messages.save(
-        student_id, assignment_id, event_id, "counselor", text.strip(),
-        counselor_id=counselor["id"], reply_to=reply_to,
+    row = None if not counselor else advisor_messages.read_attachment(
+        student_id, message_id, counselor_id=counselor["id"],
     )
+    if row is None:
+        raise HTTPException(404, "attachment_unavailable")
+    name = advisor_messages.attachment_filename(row["media_type"])
+    return Response(row["payload"], media_type="application/octet-stream", headers={
+        "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": f'attachment; filename="{name}"',
+    })
+
+
+@router.post("/counselor/student/{student_id}/messages")
+async def advisor_reply(req: Request, student_id: int):
+    counselor = await run_in_threadpool(_guard, req)
+    if not counselor:
+        raise HTTPException(403, "invalid_session")
+    body = bytearray()
+    async for chunk in req.stream():
+        if len(body) + len(chunk) > advisor_messages.MAX_AUDIO_BYTES + 16_384:
+            raise HTTPException(413, "message_too_large")
+        body.extend(chunk)
+
+    async def receive():
+        return {"type": "http.request", "body": bytes(body), "more_body": False}
+
+    async with Request(req.scope, receive).form(max_files=1, max_fields=5) as form:
+        token = req.session.get("plan_csrf")
+        csrf = form.get("csrf")
+        if not token or not isinstance(csrf, str) or not secrets.compare_digest(token.encode(), csrf.encode()):
+            raise HTTPException(403, "invalid_session")
+        event_id = form.get("event_id")
+        text = form.get("text", "")
+        if (not isinstance(text, str) or len(text) > 1000 or not isinstance(event_id, str)
+                or not advisor_messages.EVENT_ID.fullmatch(event_id)):
+            raise HTTPException(422, "invalid_message")
+        try:
+            assignment_id = int(form["assignment_id"])
+            reply_to = int(form["reply_to"])
+        except (ValueError, KeyError, TypeError):
+            raise HTTPException(422, "invalid_message")
+        upload = form.get("audio")
+        media = await upload.read(advisor_messages.MAX_AUDIO_BYTES + 1) if isinstance(upload, UploadFile) and upload.filename else None
+        audio = media if media is not None and advisor_messages.valid_audio(media) else None
+        attachment = media if media is not None and advisor_messages.attachment_type(media) else None
+        if (media is not None and audio is None and attachment is None) or (media is None and not text.strip()):
+            raise HTTPException(422, "invalid_message")
+        outcome = await run_in_threadpool(
+            advisor_messages.save, student_id, assignment_id, event_id, "counselor", text.strip(),
+            audio, counselor_id=counselor["id"], reply_to=reply_to, attachment=attachment,
+        )
     if outcome != "saved":
         raise HTTPException({"unavailable": 404, "conflict": 409, "full": 429}[outcome], outcome)
     return RedirectResponse(f"/counselor/student/{student_id}", status_code=303)
@@ -280,7 +327,8 @@ def advisor_reply(req: Request, student_id: int, assignment_id: int = Form(...),
 
 @router.post("/counselor/student/{student_id}/plan")
 def publish_plan(req: Request, student_id: int, title: str = Form(..., max_length=100),
-                 schedule: str = Form(..., max_length=4000), csrf: str = Form(...)):
+                 schedule: str = Form(..., max_length=4000), csrf: str = Form(...),
+                 tasks: str = Form("", max_length=4000)):
     counselor = _guard(req)
     if not counselor:
         return RedirectResponse("/counselor/login", status_code=303)
@@ -305,7 +353,24 @@ def publish_plan(req: Request, student_id: int, title: str = Form(..., max_lengt
         blocks.append([day, 60 * start_hour + start_minute, 60 * end_hour + end_minute, subject])
     if not title.strip() or not 1 <= len(blocks) <= 60:
         raise HTTPException(422, "invalid_plan")
-    if not db.publish_counselor_plan(student_id, counselor["id"], title.strip(), blocks):
+    dated = []
+    for line in tasks.splitlines():
+        if not line.strip():
+            continue
+        due, sep, label = (part.strip() for part in line.partition("|"))
+        try:
+            if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", due):
+                raise ValueError()
+            date.fromisoformat(due)
+        except ValueError:
+            raise HTTPException(422, "invalid_task_date")
+        if not sep or not 1 <= len(label) <= 150:
+            raise HTTPException(422, "invalid_task")
+        dated.append({"due": due, "title": label})
+    if len(dated) > 30:
+        raise HTTPException(422, "too_many_tasks")
+    dated.sort(key=lambda task: task["due"])
+    if not db.publish_counselor_plan(student_id, counselor["id"], title.strip(), blocks, dated):
         raise HTTPException(403, "student_not_assigned")
     return RedirectResponse(f"/counselor/student/{student_id}", status_code=303)
 

@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:record/record.dart';
@@ -13,8 +13,12 @@ import '../services/mobile_auth_service.dart';
 import '../theme/apex_components.dart';
 
 class AdvisorScreen extends StatefulWidget {
-  const AdvisorScreen(
-      {super.key, required this.studentId, required this.onPlan, this.auth});
+  const AdvisorScreen({
+    super.key,
+    required this.studentId,
+    required this.onPlan,
+    this.auth,
+  });
 
   final int studentId;
   final VoidCallback onPlan;
@@ -34,8 +38,10 @@ class _AdvisorScreenState extends State<AdvisorScreen>
   StreamSubscription<Uint8List>? _audioSubscription;
   Timer? _recordingLimit;
   Timer? _retry;
-  final _pcm = BytesBuilder(copy: false);
+  final _encoded = BytesBuilder(copy: false);
   Uint8List? _draft;
+  Uint8List? _attachment;
+  String? _attachmentName;
   Map<String, dynamic> _data = {};
   Map<String, dynamic>? _assignment;
   bool _busy = false;
@@ -120,13 +126,20 @@ class _AdvisorScreenState extends State<AdvisorScreen>
       await _save({
         ..._data,
         'assignment_id': assignmentId,
-        'messages': thread['messages']
+        'messages': thread['messages'],
       });
       final eligible = _rows('queue')
           .where((row) => row['assignment_id'] == assignmentId)
           .toList();
       for (final message in eligible) {
         if (!mounted) return;
+        if (message['attachment'] != null && thread['attachments'] != true) {
+          setState(
+            () => _notice =
+                'پیوست تا فعال شدن این قابلیت در سامانه در صف می‌ماند.',
+          );
+          continue;
+        }
         await _auth.sendAdvisorMessage(id, message);
         final queue = _rows('queue')
             .where((row) => row['event_id'] != message['event_id'])
@@ -136,13 +149,17 @@ class _AdvisorScreenState extends State<AdvisorScreen>
             'author': 'student',
             'text': message['text'],
             'has_audio': message['audio'] != null,
-            'event_id': message['event_id']
+            'attachment_type': message['attachment'] != null ? 'sent' : null,
+            'event_id': message['event_id'],
           },
           ..._rows('messages')
               .where((row) => row['event_id'] != message['event_id']),
         ];
-        await _save(
-            {..._data, 'queue': queue, 'messages': messages.take(60).toList()});
+        await _save({
+          ..._data,
+          'queue': queue,
+          'messages': messages.take(60).toList(),
+        });
       }
       if (mounted) setState(() => _offline = false);
     } catch (_) {
@@ -159,7 +176,8 @@ class _AdvisorScreenState extends State<AdvisorScreen>
         _audioBusy ||
         _recording ||
         assignmentId == null ||
-        (text.isEmpty && _draft == null)) return;
+        (text.isEmpty && _draft == null && _attachment == null))
+      return;
     if (_rows('queue').length >= 3) {
       setState(() => _notice = 'صف پر است. ابتدا یک پیام را ارسال یا حذف کن.');
       return;
@@ -174,27 +192,37 @@ class _AdvisorScreenState extends State<AdvisorScreen>
         builder: (dialog) => AlertDialog(
           title: const Text('اجازهٔ ارسال به مشاور'),
           content: Text(
-              'این پیام برای ${_assignment?['name']} ثبت شود؟ اگر آفلاین باشی، پس از اتصال ارسال می‌شود.'),
+            'این پیام برای ${_assignment?['name']} ثبت شود؟ اگر آفلاین باشی، پس از اتصال ارسال می‌شود.',
+          ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(dialog),
-                child: const Text('انصراف')),
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('انصراف'),
+            ),
             FilledButton(
-                onPressed: () => Navigator.pop(dialog, true),
-                child: const Text('تأیید ارسال')),
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('تأیید ارسال'),
+            ),
           ],
         ),
       );
       if (!mounted || approved != true) return;
       setState(() => _confirming = false);
-      final message = AdvisorInbox.draft(assignmentId, text, _draft);
+      final message = AdvisorInbox.draft(
+        assignmentId,
+        text,
+        _draft,
+        attachment: _attachment,
+      );
       await _save({
         ..._data,
-        'queue': [..._rows('queue'), message]
+        'queue': [..._rows('queue'), message],
       });
       if (!mounted) return;
       _text.clear();
       setState(() {
+        _attachment = null;
+        _attachmentName = null;
         _draft = null;
         _notice = null;
       });
@@ -218,8 +246,9 @@ class _AdvisorScreenState extends State<AdvisorScreen>
     try {
       await _save({
         ..._data,
-        'queue':
-            _rows('queue').where((row) => row['event_id'] != eventId).toList(),
+        'queue': _rows('queue')
+            .where((row) => row['event_id'] != eventId)
+            .toList(),
       });
     } catch (_) {
       if (mounted) setState(() => _notice = 'حذف پیام ممکن نشد.');
@@ -229,7 +258,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
   }
 
   Future<void> _startRecording() async {
-    if (_recording || _audioBusy) return;
+    if (_recording || _audioBusy || _attachment != null) return;
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
       setState(() => _notice = 'ضبط خصوصی صدا در نسخهٔ اندروید در دسترس است.');
       return;
@@ -244,12 +273,15 @@ class _AdvisorScreenState extends State<AdvisorScreen>
       }
       if (!mounted) return;
       await _player?.release();
-      _pcm.clear();
-      final stream = await recorder.startStream(const RecordConfig(
-        encoder: AudioEncoder.pcm16bits,
-        sampleRate: voiceSampleRate,
-        numChannels: 1,
-      ));
+      _encoded.clear();
+      final stream = await recorder.startStream(
+        const RecordConfig(
+          encoder: AudioEncoder.aacLc,
+          bitRate: 24000,
+          sampleRate: voiceSampleRate,
+          numChannels: 1,
+        ),
+      );
       if (!mounted) return;
       setState(() {
         _draft = null;
@@ -257,12 +289,16 @@ class _AdvisorScreenState extends State<AdvisorScreen>
         _recording = true;
       });
       _audioSubscription = stream.listen((bytes) {
-        final count = min(maxVoicePcmBytes - _pcm.length, bytes.length);
-        if (count > 0) _pcm.add(Uint8List.sublistView(bytes, 0, count));
-        if (_pcm.length == maxVoicePcmBytes) unawaited(_stopRecording());
+        if (_encoded.length + bytes.length <= maxAdvisorAudioBytes) {
+          _encoded.add(bytes);
+        } else {
+          unawaited(_stopRecording());
+        }
       }, onError: (Object _) => unawaited(_stopRecording()));
-      _recordingLimit =
-          Timer(const Duration(seconds: voiceSeconds), _stopRecording);
+      _recordingLimit = Timer(
+        const Duration(seconds: voiceSeconds),
+        _stopRecording,
+      );
     } catch (_) {
       if (mounted) setState(() => _notice = 'میکروفون برای ضبط آماده نیست.');
     } finally {
@@ -276,13 +312,10 @@ class _AdvisorScreenState extends State<AdvisorScreen>
     _recordingLimit?.cancel();
     try {
       await _recorder?.stop();
-      final bytes = _pcm.takeBytes();
-      final usable = bytes.length - bytes.length % 2;
+      final bytes = _encoded.takeBytes();
       if (!mounted) return;
       setState(() {
-        _draft = usable == 0
-            ? null
-            : advisorWave(Uint8List.sublistView(bytes, 0, usable));
+        _draft = bytes.isEmpty ? null : bytes;
         if (_draft == null) _notice = 'صدایی ثبت نشد. دوباره تلاش کن.';
       });
     } catch (_) {
@@ -301,15 +334,117 @@ class _AdvisorScreenState extends State<AdvisorScreen>
   Future<void> _play(Uint8List wave) async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
       setState(
-          () => _notice = 'پیش‌نمایش خصوصی صدا در نسخهٔ اندروید در دسترس است.');
+        () => _notice = 'پیش‌نمایش خصوصی صدا در نسخهٔ اندروید در دسترس است.',
+      );
       return;
     }
     try {
       final player = _player ??= AudioPlayer();
       await player.stop();
-      await player.play(BytesSource(wave, mimeType: 'audio/wav'));
+      await player.play(BytesSource(wave, mimeType: advisorAudioMime(wave)));
     } catch (_) {
       if (mounted) setState(() => _notice = 'پخش پیش‌نمایش ممکن نشد.');
+    }
+  }
+
+  Future<void> _pickAttachment() async {
+    if (_audioBusy || _recording || _draft != null) return;
+    setState(() => _audioBusy = true);
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['png', 'jpg', 'jpeg', 'pdf'],
+        withData: false,
+        withReadStream: true,
+      );
+      final file = result?.files.single;
+      if (file == null || !mounted) return;
+      final stream = file.readStream;
+      if (stream == null || file.size > maxAdvisorAudioBytes) {
+        throw const FormatException('Attachment size');
+      }
+      final bytes = BytesBuilder(copy: false);
+      await for (final chunk in stream) {
+        if (bytes.length + chunk.length > maxAdvisorAudioBytes) {
+          throw const FormatException('Attachment size');
+        }
+        bytes.add(chunk);
+      }
+      if (bytes.isEmpty) throw const FormatException('Empty attachment');
+      if (mounted)
+        setState(() {
+          _attachment = bytes.takeBytes();
+          _attachmentName = file.name;
+          _notice = null;
+        });
+    } catch (_) {
+      if (mounted)
+        setState(() => _notice = 'یک تصویر یا PDF تا ۶۴۰ کیلوبایت انتخاب کن.');
+    } finally {
+      if (mounted) setState(() => _audioBusy = false);
+    }
+  }
+
+  Future<void> _downloadAttachment(int id, String type) async {
+    if (_audioBusy || _recording) return;
+    setState(() => _audioBusy = true);
+    try {
+      final bytes = await _auth.fetchAdvisorMedia(
+        widget.studentId,
+        id,
+        attachment: true,
+      );
+      const extensions = {
+        'image/png': 'png',
+        'image/jpeg': 'jpg',
+        'application/pdf': 'pdf',
+      };
+      final extension = extensions[type];
+      if (!mounted || extension == null) return;
+      await FilePicker.platform.saveFile(
+        fileName: 'apex360.$extension',
+        bytes: bytes,
+      );
+    } catch (_) {
+      if (mounted) setState(() => _notice = 'دریافت یا ذخیرهٔ پیوست ممکن نشد.');
+    } finally {
+      if (mounted) setState(() => _audioBusy = false);
+    }
+  }
+
+  Widget? _mediaAction(Map<String, dynamic> item) {
+    final id = item['id'];
+    if (id is! int) return null;
+    final type = item['attachment_type'];
+    if (type is String) {
+      return IconButton(
+        tooltip: 'دریافت پیوست',
+        onPressed: _audioBusy || _recording
+            ? null
+            : () => _downloadAttachment(id, type),
+        icon: const Icon(Icons.download),
+      );
+    }
+    if (item['has_audio'] == true || item['has_audio'] == 1) {
+      return IconButton(
+        tooltip: 'پخش پیام صوتی',
+        onPressed: _audioBusy || _recording ? null : () => _playMessage(id),
+        icon: const Icon(Icons.play_arrow),
+      );
+    }
+    return null;
+  }
+
+  Future<void> _playMessage(int messageId) async {
+    if (_audioBusy || _recording) return;
+    setState(() => _audioBusy = true);
+    try {
+      final audio = await _auth.fetchAdvisorMedia(widget.studentId, messageId);
+      if (mounted) await _play(audio);
+    } catch (_) {
+      if (mounted) setState(() => _notice = 'دریافت صدا به اتصال نیاز دارد.');
+    } finally {
+      if (mounted) setState(() => _audioBusy = false);
     }
   }
 
@@ -329,8 +464,8 @@ class _AdvisorScreenState extends State<AdvisorScreen>
             onPressed: _busy
                 ? null
                 : _ready
-                    ? _refresh
-                    : _load,
+                ? _refresh
+                : _load,
             icon: const Icon(Icons.refresh),
           ),
         ],
@@ -342,9 +477,11 @@ class _AdvisorScreenState extends State<AdvisorScreen>
             contentPadding: EdgeInsets.zero,
             leading: const CircleAvatar(child: Icon(Icons.support_agent)),
             title: Text(_assignment?['name']?.toString() ?? 'مشاور من'),
-            subtitle: Text(_offline
-                ? 'نمایش اطلاعات ذخیره‌شده'
-                : 'ارتباط با مشاور تخصیص‌یافته'),
+            subtitle: Text(
+              _offline
+                  ? 'نمایش اطلاعات ذخیره‌شده'
+                  : 'ارتباط با مشاور تخصیص‌یافته',
+            ),
           ),
           FilledButton.tonalIcon(
             onPressed: _recording || _audioBusy ? null : widget.onPlan,
@@ -355,7 +492,8 @@ class _AdvisorScreenState extends State<AdvisorScreen>
           if (_notice != null) Text(_notice!),
           if (_ready && assignmentId == null)
             const Text(
-                'برای ارسال پیام، حساب باید مشاور تخصیص‌یافته داشته باشد.'),
+              'برای ارسال پیام، حساب باید مشاور تخصیص‌یافته داشته باشد.',
+            ),
           if (assignmentId != null) ...[
             const ApexSection('پیام تازه'),
             TextField(
@@ -369,20 +507,25 @@ class _AdvisorScreenState extends State<AdvisorScreen>
             Wrap(
               spacing: 8,
               children: [
-                if (_draft == null)
+                if (_draft == null && _attachment == null)
                   OutlinedButton.icon(
                     onPressed: _audioBusy || _busy
                         ? null
                         : _recording
-                            ? _stopRecording
-                            : _startRecording,
-                    icon: Icon(_recording
-                        ? Icons.stop_circle_outlined
-                        : Icons.mic_none),
-                    label:
-                        Text(_recording ? 'پایان ضبط' : 'ضبط صدا، تا ۲۰ ثانیه'),
+                        ? _stopRecording
+                        : _startRecording,
+                    icon: Icon(
+                      _recording ? Icons.stop_circle_outlined : Icons.mic_none,
+                    ),
+                    label: Text(
+                      _recording ? 'پایان ضبط' : 'ضبط صدا، تا ۳ دقیقه',
+                    ),
                   ),
                 if (_draft case final Uint8List audio) ...[
+                  TextButton(
+                    onPressed: _busy || _audioBusy ? null : _startRecording,
+                    child: const Text('ضبط مجدد'),
+                  ),
                   OutlinedButton.icon(
                     onPressed: _busy ? null : () => _play(audio),
                     icon: const Icon(Icons.play_arrow),
@@ -398,9 +541,30 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                     child: const Text('حذف ضبط'),
                   ),
                 ],
+                if (_draft == null && !_recording)
+                  OutlinedButton.icon(
+                    onPressed: _busy || _audioBusy ? null : _pickAttachment,
+                    icon: const Icon(Icons.attach_file),
+                    label: const Text('تصویر یا PDF'),
+                  ),
+                if (_attachmentName case final String name)
+                  InputChip(
+                    label: Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    onDeleted: _busy
+                        ? null
+                        : () => setState(() {
+                            _attachment = null;
+                            _attachmentName = null;
+                          }),
+                  ),
                 FilledButton(
-                  onPressed:
-                      _busy || _audioBusy || _recording ? null : _enqueue,
+                  onPressed: _busy || _audioBusy || _recording
+                      ? null
+                      : _enqueue,
                   child: const Text('ارسال به مشاور'),
                 ),
               ],
@@ -410,12 +574,18 @@ class _AdvisorScreenState extends State<AdvisorScreen>
           for (final item in queue)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              title: Text(item['audio'] == null
-                  ? item['text'] as String
-                  : 'گزارش صوتی'),
-              subtitle: Text(item['assignment_id'] == assignmentId
-                  ? 'روی گوشی ذخیره شده'
-                  : 'متعلق به تخصیص قبلی مشاور'),
+              title: Text(
+                item['audio'] == null
+                    ? (item['attachment'] != null
+                          ? 'پیوست'
+                          : item['text'] as String)
+                    : 'گزارش صوتی',
+              ),
+              subtitle: Text(
+                item['assignment_id'] == assignmentId
+                    ? 'روی گوشی ذخیره شده'
+                    : 'متعلق به تخصیص قبلی مشاور',
+              ),
               leading: item['audio'] == null
                   ? null
                   : IconButton(
@@ -437,13 +607,20 @@ class _AdvisorScreenState extends State<AdvisorScreen>
           for (final item in messages)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: Icon(item['author'] == 'student'
-                  ? Icons.person_outline
-                  : Icons.support_agent),
-              title: Text(item['text'] == ''
-                  ? 'گزارش صوتی ارسال‌شده'
-                  : item['text'] as String),
+              leading: Icon(
+                item['author'] == 'student'
+                    ? Icons.person_outline
+                    : Icons.support_agent,
+              ),
+              title: Text(
+                item['text'] == ''
+                    ? (item['attachment_type'] != null
+                          ? 'پیوست'
+                          : 'گزارش صوتی ارسال‌شده')
+                    : item['text'] as String,
+              ),
               subtitle: Text(item['author'] == 'student' ? 'شما' : 'مشاور'),
+              trailing: _mediaAction(item),
             ),
         ],
       ),

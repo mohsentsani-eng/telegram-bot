@@ -5,6 +5,7 @@ import '../services/mobile_auth_service.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shamsi_date/shamsi_date.dart';
 
 import '../theme/apex_components.dart';
 import '../theme/education_profile.dart';
@@ -35,7 +36,7 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
     if (widget.active && !oldWidget.active) unawaited(_load());
   }
 
-  Future<void> _confirm(int planId) async {
+  Future<void> _confirm(int planId, {int? task}) async {
     if (_confirming || _loading) return;
     setState(() {
       _confirming = true;
@@ -44,13 +45,17 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
     try {
       final id = await _auth.cachedStudentId();
       if (id == null) throw StateError('Student session unavailable');
-      final context = await _auth.confirmPlan(id, planId);
+      final context = task == null
+          ? await _auth.confirmPlan(id, planId)
+          : await _auth.completePlanTask(id, planId, task);
       if (mounted) setState(() => _counselor = context);
     } catch (_) {
       if (mounted)
         setState(() {
           _receiptError =
-              'تأیید دریافت انجام نشد. برنامه را تازه‌سازی و دوباره تلاش کن.';
+              task == null
+                  ? 'تأیید دریافت انجام نشد. برنامه را تازه‌سازی و دوباره تلاش کن.'
+                  : 'ثبت انجام تکلیف ممکن نشد. پس از تازه‌سازی دوباره تلاش کن.';
         });
     } finally {
       if (mounted) setState(() => _confirming = false);
@@ -108,11 +113,19 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
   String _time(int minutes) =>
       '${(minutes ~/ 60).toString().padLeft(2, '0')}:${(minutes % 60).toString().padLeft(2, '0')}';
 
+  String _taskDate(String value) {
+    final parsed = DateTime.tryParse(value);
+    if (parsed == null) return fa(value);
+    final jalali = Jalali.fromDateTime(parsed);
+    return fa('${jalali.year}/${jalali.month}/${jalali.day}');
+  }
+
   @override
   Widget build(BuildContext context) {
     final assignment = _counselor?['assignment'] as Map<String, dynamic>?;
     final plan = _counselor?['plan'] as Map<String, dynamic>?;
     final schedule = plan?['schedule'] as List<dynamic>? ?? [];
+    final tasks = plan?['tasks'] as List<dynamic>? ?? [];
     return Scaffold(
       appBar: AppBar(
         title: const Text('برنامه مشاور'),
@@ -193,6 +206,19 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
                   '${block[0]} · ${fa(_time(block[1] as int))} تا ${fa(_time(block[2] as int))}',
                 ),
               ),
+            ),
+          if (tasks.isNotEmpty) const ApexSection('تقویم تکالیف مشاور'),
+          for (final task in tasks.cast<Map<String, dynamic>>())
+            ListTile(
+              title: Text(task['title'] as String),
+              subtitle: Text(_taskDate(task['due'] as String)),
+              trailing: task['completed'] == true
+                  ? const Icon(Icons.check_circle_outline, semanticLabel: 'انجام شد')
+                  : TextButton(
+                      onPressed: _loading || _confirming || _offline ? null
+                          : () => _confirm(plan!['id'] as int, task: task['index'] as int),
+                      child: const Text('انجام شد'),
+                    ),
             ),
           if (plan != null)
             if (plan['received_at'] != null)

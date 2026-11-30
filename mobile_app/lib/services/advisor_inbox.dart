@@ -5,8 +5,9 @@ import 'dart:typed_data';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 const voiceSampleRate = 16000;
-const voiceSeconds = 20;
-const maxVoicePcmBytes = voiceSeconds * voiceSampleRate * 2;
+const voiceSeconds = 180;
+const maxAdvisorAudioBytes = 640044;
+const maxVoicePcmBytes = 20 * voiceSampleRate * 2;
 
 Uint8List advisorWave(Uint8List pcm) {
   if (pcm.isEmpty || pcm.length.isOdd || pcm.length > maxVoicePcmBytes) {
@@ -45,15 +46,26 @@ class AdvisorInbox {
       _storage.write(key: _key, value: jsonEncode(data));
 
   static Map<String, dynamic> draft(
-      int assignmentId, String text, Uint8List? wave) {
+    int assignmentId,
+    String text,
+    Uint8List? wave, {
+    Uint8List? attachment,
+  }) {
     final random = Random.secure();
     return {
       'assignment_id': assignmentId,
       'event_id': List.generate(
-              16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'))
-          .join(),
+        16,
+        (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+      ).join(),
       'text': text,
       if (wave != null) 'audio': base64Encode(wave),
+      if (attachment != null) 'attachment': base64Encode(attachment),
     };
   }
 }
+
+String advisorAudioMime(Uint8List bytes) =>
+    bytes.length > 1 && bytes[0] == 0xff && (bytes[1] & 0xf6) == 0xf0
+    ? 'audio/aac'
+    : 'audio/wav';

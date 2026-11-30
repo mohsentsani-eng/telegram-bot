@@ -96,6 +96,8 @@ def mobile_capabilities():
         "coaching_requests": True,
         "equation_help": True,
         "advisor_messages": True,
+        "advisor_aac": True,
+        "plan_tasks": True,
         "authentication": "telegram-deep-link-approval",
         "telegram_bot_username": BOT_USERNAME,
         "offline": {
@@ -333,9 +335,32 @@ def read_advisor_messages(authorization: str | None = Header(default=None)):
         if active is None:
             return {"assignment_id": None, "messages": []}
         return {"assignment_id": active["id"],
-                "messages": advisor_messages.messages(c, active["id"])}
+                "messages": advisor_messages.messages(c, active["id"]), "attachments": True}
     finally:
         c.close()
+
+
+@router.get("/student/counselor/messages/{message_id}/audio")
+def student_advisor_audio(message_id: int, authorization: str | None = Header(default=None)):
+    student = _authenticated_student(authorization)
+    audio = advisor_messages.read_audio(student["id"], message_id)
+    if audio is None:
+        raise HTTPException(404, "audio_unavailable")
+    return Response(audio, media_type=advisor_messages.audio_mime(audio),
+                    headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+
+
+@router.get("/student/counselor/messages/{message_id}/attachment")
+def student_advisor_attachment(message_id: int, authorization: str | None = Header(default=None)):
+    student = _authenticated_student(authorization)
+    row = advisor_messages.read_attachment(student["id"], message_id)
+    if row is None:
+        raise HTTPException(404, "attachment_unavailable")
+    name = advisor_messages.attachment_filename(row["media_type"])
+    return Response(row["payload"], media_type="application/octet-stream", headers={
+        "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": f'attachment; filename="{name}"',
+    })
 
 
 class AdvisorMessage(BaseModel):
@@ -343,6 +368,7 @@ class AdvisorMessage(BaseModel):
     event_id: str = Field(pattern=r"^[a-f0-9]{32}$")
     text: str = Field(default="", max_length=1000)
     audio: str | None = Field(default=None, max_length=853392)
+    attachment: str | None = Field(default=None, max_length=853392)
 
 
 @router.post("/student/counselor/messages")
@@ -356,13 +382,16 @@ async def post_advisor_message(request: Request, authorization: str | None = Hea
     try:
         payload = AdvisorMessage.model_validate_json(body)
         audio = None if payload.audio is None else base64.b64decode(payload.audio, validate=True)
+        attachment = None if payload.attachment is None else base64.b64decode(payload.attachment, validate=True)
     except (ValidationError, binascii.Error, ValueError):
         raise HTTPException(422, "invalid_message")
     text = payload.text.strip()
-    if (audio is None and not text) or (audio is not None and not advisor_messages.valid_audio(audio)):
+    if ((audio is None and attachment is None and not text)
+            or (audio is not None and (attachment is not None or not advisor_messages.valid_audio(audio)))
+            or (attachment is not None and not advisor_messages.attachment_type(attachment))):
         raise HTTPException(422, "invalid_message")
     outcome = await run_in_threadpool(
-        advisor_messages.save, student["id"], payload.assignment_id, payload.event_id, "student", text, audio,
+        advisor_messages.save, student["id"], payload.assignment_id, payload.event_id, "student", text, audio, attachment=attachment,
     )
     if outcome != "saved":
         raise HTTPException({"unavailable": 404, "conflict": 409, "full": 429}[outcome], outcome)
@@ -373,7 +402,7 @@ class EquationHelp(BaseModel):
     event_id: str = Field(pattern=r"^[a-f0-9]{32}$")
     assignment_id: int = Field(gt=0)
     question_id: Literal["balance-1", "balance-2", "balance-3",
-                         "brackets-1", "brackets-2", "brackets-3"]
+                         "brackets-1", "brackets-2", "brackets-3", "balance-4", "brackets-4"]
     answer: int | None = Field(default=None, ge=-9999, le=9999)
     hint_count: int = Field(ge=0, le=2)
     mistake_count: int = Field(ge=0)
@@ -411,6 +440,14 @@ def send_equation_help(payload: EquationHelp, authorization: str | None = Header
         return {"event_id": payload.event_id}
     finally:
         c.close()
+
+
+@router.post("/student/counselor/plans/{plan_id}/tasks/{task_index}/complete")
+def complete_plan_task(plan_id: int, task_index: int, authorization: str | None = Header(default=None)):
+    student = _authenticated_student(authorization)
+    if not db.complete_mobile_plan_task(student["id"], plan_id, task_index):
+        raise HTTPException(404, "task_not_available")
+    return {"plan_id": plan_id, "task_index": task_index, "completed": True}
 
 
 @router.post("/student/counselor/plans/{plan_id}/receipt")

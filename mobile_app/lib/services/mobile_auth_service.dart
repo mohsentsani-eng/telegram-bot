@@ -304,12 +304,32 @@ class MobileAuthService {
         as String;
   }
 
+  Future<Map<String, dynamic>> completePlanTask(int studentId, int planId, int index) async {
+    final response = await _authenticatedRequest(
+      (token) => _post(
+        Uri.parse('$_endpoint/api/v1/mobile/student/counselor/plans/$planId/tasks/$index/complete'),
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 8)),
+      studentId: studentId,
+    );
+    if (response.statusCode != 200) throw StateError('ثبت تکلیف ممکن نشد.');
+    return fetchCounselor(studentId);
+  }
+
   Future<Map<String, dynamic>> fetchAdvisorMessages(int studentId) async {
     final response = await _studentGet('counselor/messages', studentId: studentId);
     if (response.statusCode != 200) {
       throw StateError('دریافت پیام‌ها ممکن نشد.');
     }
     return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  Future<Uint8List> fetchAdvisorMedia(int studentId, int messageId, {bool attachment = false}) async {
+    final response = await _studentGet('counselor/messages/$messageId/${attachment ? 'attachment' : 'audio'}', studentId: studentId);
+    if (response.statusCode != 200 || response.bodyBytes.length > 640044) {
+      throw StateError('دریافت صدا ممکن نشد.');
+    }
+    return response.bodyBytes;
   }
 
   Future<void> sendAdvisorMessage(int studentId, Map<String, dynamic> message) async {

@@ -7,9 +7,12 @@ import '../services/study_momentum.dart';
 import 'student_sections.dart';
 import 'study_companion_screen.dart';
 import 'advisor_screen.dart';
+import 'adventure_screen.dart';
 import 'equation_screen.dart';
 import 'learning_start.dart';
+
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'apex_demo_screen.dart';
 import 'apex_dashboard.dart';
 import 'focus_screen.dart';
@@ -92,17 +95,20 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
         'پنجشنبه',
         'جمعه',
         'شنبه',
-        'یکشنبه'
+        'یکشنبه',
       ][DateTime.now().weekday - 1];
       final subjects = (plan?['schedule'] as List? ?? [])
           .whereType<List>()
-          .where((block) =>
-              block.length > 3 &&
-              block[0].toString().replaceAll(RegExp(r'[‌ ]'), '') == day)
+          .where(
+            (block) =>
+                block.length > 3 &&
+                block[0].toString().replaceAll(RegExp(r'[‌ ]'), '') == day,
+          )
           .map((block) => block[3].toString())
           .toList();
       final mood = await WellbeingScreen.savedMood(
-          '${MobileAuthService.isLocalTest ? "demo" : "student"}_$id');
+        '${MobileAuthService.isLocalTest ? "demo" : "student"}_$id',
+      );
       if (!mounted || await auth.cachedStudentId() != id || !mounted) return;
       setState(() {
         _studentId = id;
@@ -121,16 +127,18 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
     final scope = MobileAuthService().studyToolScope(id);
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
-    await Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: EquationScreen(
-          scope: scope,
-          studentId: id,
-          avatar: (prefs.getInt('apex360_avatar_v1_$scope') ?? 0).clamp(0, 2),
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: EquationScreen(
+            scope: scope,
+            studentId: id,
+            avatar: (prefs.getInt('apex360_avatar_v1_$scope') ?? 0).clamp(0, 2),
+          ),
         ),
       ),
-    ));
+    );
     if (mounted) setState(() => _learningRevision++);
   }
 
@@ -248,28 +256,35 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
   Future<void> _openAdvisor() async {
     final id = await MobileAuthService().cachedStudentId();
     if (!mounted || id == null) return;
-    await Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (context) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AdvisorScreen(
-          studentId: id,
-          onPlan: () => Navigator.of(context).push(MaterialPageRoute<void>(
-            builder: (_) => Directionality(
-              textDirection: TextDirection.rtl,
-              child: StudyPlanScreen(active: true, onPersonal: _openPersonal),
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AdvisorScreen(
+            studentId: id,
+            onPlan: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => Directionality(
+                  textDirection: TextDirection.rtl,
+                  child: StudyPlanScreen(
+                    active: true,
+                    onPersonal: _openPersonal,
+                  ),
+                ),
+              ),
             ),
-          )),
+          ),
         ),
       ),
-    ));
+    );
     if (mounted) await _loadLearningContext();
   }
 
   void _openPersonal() => Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => ApexDemoScreen(onThemeChanged: widget.onThemeChanged),
-        ),
-      );
+    MaterialPageRoute<void>(
+      builder: (_) => ApexDemoScreen(onThemeChanged: widget.onThemeChanged),
+    ),
+  );
 
   Widget _homePage() {
     final now = DateTime.now();
@@ -320,53 +335,53 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
     }
 
     void openProgress() => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => Scaffold(
-              appBar: AppBar(title: const Text('پیشرفت مطالعه')),
-              body: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  if (_learningScope case final String scope)
-                    SavedEquationSkillMap(scope: scope),
-                  StudyAchievements(momentum: momentum),
-                  ApexWeekChart(
-                    title: 'مطالعه در هفت روز گذشته',
-                    unit: 'دقیقه',
-                    days: List.generate(7, (index) {
-                      final day = DateTime(
-                        now.year,
-                        now.month,
-                        now.day - 6 + index,
-                      );
-                      return (
-                        label: Jalali.fromDateTime(day).day.toString(),
-                        value: minutesByDay[day] ?? 0,
-                      );
-                    }),
-                  ),
-                  ApexWeekChart(
-                    title: 'تمرین در هفت روز گذشته',
-                    unit: 'تست',
-                    days: List.generate(7, (index) {
-                      final day = DateTime(
-                        now.year,
-                        now.month,
-                        now.day - 6 + index,
-                      );
-                      final tests = entries
-                          .where((row) => DateUtils.isSameDay(row.day, day))
-                          .fold(0, (n, row) => n + row.tests);
-                      return (
-                        label: Jalali.fromDateTime(day).day.toString(),
-                        value: tests,
-                      );
-                    }),
-                  ),
-                ],
+      MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: const Text('پیشرفت مطالعه')),
+          body: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              if (_learningScope case final String scope)
+                SavedEquationSkillMap(scope: scope),
+              StudyAchievements(momentum: momentum),
+              ApexWeekChart(
+                title: 'مطالعه در هفت روز گذشته',
+                unit: 'دقیقه',
+                days: List.generate(7, (index) {
+                  final day = DateTime(
+                    now.year,
+                    now.month,
+                    now.day - 6 + index,
+                  );
+                  return (
+                    label: Jalali.fromDateTime(day).day.toString(),
+                    value: minutesByDay[day] ?? 0,
+                  );
+                }),
               ),
-            ),
+              ApexWeekChart(
+                title: 'تمرین در هفت روز گذشته',
+                unit: 'تست',
+                days: List.generate(7, (index) {
+                  final day = DateTime(
+                    now.year,
+                    now.month,
+                    now.day - 6 + index,
+                  );
+                  final tests = entries
+                      .where((row) => DateUtils.isSameDay(row.day, day))
+                      .fold(0, (n, row) => n + row.tests);
+                  return (
+                    label: Jalali.fromDateTime(day).day.toString(),
+                    value: tests,
+                  );
+                }),
+              ),
+            ],
           ),
-        );
+        ),
+      ),
+    );
     return SafeArea(
       bottom: false,
       child: ListView(
@@ -384,23 +399,21 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
             detail: fa('${jalali.year}/${jalali.month}/${jalali.day}'),
           ),
           const SizedBox(height: 8),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: FilledButton.tonalIcon(
-              onPressed: _openAdvisor,
-              icon: const Icon(Icons.support_agent),
-              label: const Text('مشاور من'),
-            ),
-          ),
-          AvaHero(
-            title: active ? 'قدم امروز ثبت شد' : 'آماده‌ای شروع کنیم؟',
-            guidance: active
-                ? 'اگر انرژی داری، یک مرور کوتاه کافیه.'
-                : 'یک درس آشنا بردار و از یک مرور کوتاه شروع کن.',
-            celebrating: active,
-            onPlan: () => _goToTab(1),
-            onReport: () => _goToTab(3),
-            onFocus: () => _openTool(wellbeing: false),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              FilledButton.tonalIcon(
+                onPressed: _openAdvisor,
+                icon: const Icon(Icons.support_agent),
+                label: const Text('مشاور من'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => _goToTab(1),
+                icon: const Icon(Icons.calendar_today_outlined),
+                label: const Text('برنامه و تکالیف'),
+              ),
+            ],
           ),
           if (_learningScope case final String scope)
             LearningStart(
@@ -418,6 +431,18 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                 initialMinutes: minutes,
               ),
             ),
+          if (_learningScope case final String scope)
+            AdventureEntry(scope: scope, studentId: _studentId),
+          AvaHero(
+            title: active ? 'قدم امروز ثبت شد' : 'آماده‌ای شروع کنیم؟',
+            guidance: active
+                ? 'اگر انرژی داری، یک مرور کوتاه کافیه.'
+                : 'یک درس آشنا بردار و از یک مرور کوتاه شروع کن.',
+            celebrating: active,
+            onPlan: () => _goToTab(1),
+            onReport: () => _goToTab(3),
+            onFocus: () => _openTool(wellbeing: false),
+          ),
           Card(
             child: ListTile(
               leading: const Icon(Icons.auto_awesome_rounded),
@@ -444,15 +469,6 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                 onTap: () => _goToTab(3),
               ),
             ),
-          const ApexSection('ادامهٔ مسیر'),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.event_available_rounded),
-              title: const Text('برنامه مشاور'),
-              trailing: const Icon(Icons.chevron_left),
-              onTap: () => _goToTab(1),
-            ),
-          ),
           Card(
             child: ListTile(
               leading: const Icon(Icons.phone_android_rounded),

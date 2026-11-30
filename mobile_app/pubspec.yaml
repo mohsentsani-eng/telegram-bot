@@ -1,7 +1,7 @@
 name: taranom_hamdeli
 description: Student-first offline-ready mobile app for Taranom Hamdeli.
 publish_to: "none"
-version: 0.28.0+58
+version: 0.29.0+59
 environment:
   sdk: ">=3.3.0 <4.0.0"
 dependencies:
@@ -27,6 +27,8 @@ dev_dependencies:
   record_platform_interface: ^1.6.0
 flutter:
   uses-material-design: true
+  assets:
+    - assets/illustrations/observatory.webp
   fonts:
     - family: Vazirmatn
       fonts:

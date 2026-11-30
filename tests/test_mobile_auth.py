@@ -398,6 +398,7 @@ def test_v18_central_https_with_synthetic_accounts(tmp_path, monkeypatch, https_
     csrf = re.search(r'name="csrf" value="([^"]+)"', counselor_web.get(portal).text)[1]
     assert counselor_web.post(f"{portal}/plan", data={
         "csrf": csrf, "title": "مرور", "schedule": "شنبه | 16:00 | 16:45 | زیست",
+        "tasks": "2026-12-09 | مرور نمودار",
     }, follow_redirects=False).status_code == 303
     # Repeating the same assignment must preserve the published plan and its assignment ID.
     assert manager.post(assignment_url, data={
@@ -418,6 +419,14 @@ def test_v18_central_https_with_synthetic_accounts(tmp_path, monkeypatch, https_
     other_token = central.post(f"{challenge_path}/{other_id}", json={"secret": other_secret}).json()["access_token"]
     other_headers = {"Authorization": f"Bearer {other_token}"}
     assert central.post(receipt_path, headers=other_headers).status_code == 404
+    task_path = f"{context}/plans/{plan['id']}/tasks/0/complete"
+    assert plan["tasks"][0]["title"] == "مرور نمودار"
+    assert central.post(task_path, headers=other_headers).status_code == 404
+    assert central.post(task_path.replace("/0/complete", "/9/complete"), headers=headers).status_code == 404
+    for _ in range(2):
+        assert central.post(task_path, headers=headers).json()["completed"] is True
+    assert central.get(context, headers=headers).json()["plan"]["tasks"][0]["completed"] is True
+    assert "مرور نمودار" in counselor_web.get(portal).text
     receipt = central.post(receipt_path, headers=headers).json()
     assert receipt["received_at"]
     assert central.post(receipt_path, headers=headers).json() == receipt
@@ -441,6 +450,7 @@ def test_v18_central_https_with_synthetic_accounts(tmp_path, monkeypatch, https_
         connection.execute("PRAGMA journal_mode=WAL")
         connection.execute("DROP TABLE mobile_coaching_requests")
         connection.execute("DROP TABLE mobile_equation_help")
+        connection.execute("DROP TABLE mobile_advisor_attachments")
         connection.execute("DROP TABLE mobile_advisor_messages")
         connection.execute("DELETE FROM schema_migrations WHERE version>=9")
         connection.execute("INSERT OR IGNORE INTO schema_migrations(version) VALUES(8)")
@@ -509,6 +519,35 @@ def test_v18_central_https_with_synthetic_accounts(tmp_path, monkeypatch, https_
     thread = central.get(messages_path, headers=headers).json()["messages"]
     assert len(thread) == 2 and thread[0]["text"] == reply["text"]
     assert thread[0]["reply_to"] == message_id
+    from app import advisor_messages
+
+    # Three-minute ADTS envelope made from an actual synthetic AAC silence frame.
+    aac_frame = base64.b64decode("//FgQAOf/N4CAExhdmM2MS4xOS4xMDEAAjBADg==")
+    aac = aac_frame * 2813
+    assert advisor_messages.valid_audio(aac)
+    assert not advisor_messages.valid_audio(aac + b"x")
+    assert not advisor_messages.valid_audio(aac_frame * 2816)
+    voice_reply = {**reply, "event_id": "aa" * 16, "text": ""}
+    response = counselor_web.post(f"{portal}/messages", data=voice_reply,
+        files={"audio": ("sample.aac", aac, "audio/aac")}, follow_redirects=False)
+    assert response.status_code == 303
+    item = central.get(messages_path, headers=headers).json()["messages"][0]
+    download = f"{messages_path}/{item['id']}/audio"
+    assert central.get(download, headers=other_headers).status_code == 404
+    voice = central.get(download, headers=headers)
+    assert voice.content == aac and voice.headers["content-type"] == "audio/aac"
+
+    pdf = b"%PDF-1.4\n%%EOF\n"
+    attachment = {"assignment_id": assigned["id"], "event_id": "af" * 16,
+                  "attachment": base64.b64encode(pdf).decode("ascii")}
+    assert central.post(messages_path, json=attachment, headers=headers).status_code == 200
+    assert central.post(messages_path, json=attachment, headers=headers).status_code == 200
+    item = central.get(messages_path, headers=headers).json()["messages"][0]
+    assert item["attachment_type"] == "application/pdf"
+    file_path = f"{portal}/messages/{item['id']}/attachment"
+    assert anonymous.get(file_path).status_code == 404
+    download = counselor_web.get(file_path)
+    assert download.content == pdf and download.headers["content-disposition"].startswith("attachment")
     admin_reports = f"/admin/student/{student}/reports"
     assert anonymous.get(admin_reports, follow_redirects=False).headers["location"] == "/admin/login"
     assert counselor_web.get(admin_reports, follow_redirects=False).headers["location"] == "/admin/login"
@@ -537,6 +576,8 @@ def test_v18_central_https_with_synthetic_accounts(tmp_path, monkeypatch, https_
     assert '<td>45</td><td>12</td><td>ثبت شده</td>' in manager.get(admin_reports).text
 
     db.assign_counselor(student, db.add_counselor("مشاور دوم"))
+    assert central.post(task_path, headers=headers).status_code == 404
+    assert counselor_web.get(file_path).status_code == 404
     assert counselor_web.get(audio_path).status_code == 404
     assert central.post(messages_path, json=message_payload, headers=headers).status_code == 404
     assert central.get(messages_path, headers=headers).json()["messages"] == []

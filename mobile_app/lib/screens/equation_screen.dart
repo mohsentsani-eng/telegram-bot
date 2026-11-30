@@ -16,6 +16,7 @@ class EquationScreen extends StatefulWidget {
     this.minutes = 5,
     this.gentle = false,
     this.avatar = 0,
+    this.startingSkill,
   });
 
   final String scope;
@@ -23,6 +24,7 @@ class EquationScreen extends StatefulWidget {
   final int minutes;
   final bool gentle;
   final int avatar;
+  final EquationSkill? startingSkill;
 
   @override
   State<EquationScreen> createState() => _EquationScreenState();
@@ -81,7 +83,7 @@ class _EquationScreenState extends State<EquationScreen> {
     try {
       final progress = await _store.load();
       if (!mounted) return;
-      final question = progress.next(DateTime.now());
+      final question = progress.next(DateTime.now(), similarTo: widget.startingSkill);
       final last = progress.attempts.lastOrNull;
       final wrong = last != null && last['solved'] == false
           ? (last['last_wrong'] as int?)

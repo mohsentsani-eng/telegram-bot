@@ -814,7 +814,7 @@ def active_counselor(student_id):
                    WHERE a.student_id=? AND a.active=1 ORDER BY a.id DESC LIMIT 1""",(student_id,)).fetchone()
     c.close(); return r
 
-def publish_counselor_plan(student_id, counselor_id, title, schedule):
+def publish_counselor_plan(student_id, counselor_id, title, schedule, tasks=()):
     """Publish against the current assignment while preserving all prior plans."""
     c = conn()
     try:
@@ -827,7 +827,7 @@ def publish_counselor_plan(student_id, counselor_id, title, schedule):
         if assignment is None or assignment["counselor_id"] != counselor_id:
             return False
         content = json.dumps({
-            "source": "counselor", "assignment_id": assignment["id"], "schedule": schedule,
+            "source": "counselor", "assignment_id": assignment["id"], "schedule": schedule, "tasks": tasks,
         }, ensure_ascii=False)
         change = c.execute(
             """INSERT INTO plans(student_id,title,content_json)
@@ -872,7 +872,43 @@ def mobile_counselor_plan(student_id):
             "schedule": json.loads(row["content_json"])["schedule"],
             "received_at": row["received_at"],
         }
+        if plan is not None:
+            completed = {task["task_index"] for task in c.execute(
+                "SELECT task_index FROM mobile_plan_task_completion WHERE plan_id=?", (row["id"],),
+            )}
+            plan["tasks"] = [
+                {**task, "index": index, "completed": index in completed}
+                for index, task in enumerate(json.loads(row["content_json"]).get("tasks", []))
+            ]
         return {"assignment": dict(assignment), "plan": plan}
+    finally:
+        c.close()
+
+
+def complete_mobile_plan_task(student_id, plan_id, task_index):
+    c = conn()
+    try:
+        c.execute("BEGIN IMMEDIATE")
+        row = c.execute(
+            """SELECT p.id,p.content_json FROM plans p
+               JOIN student_counselor_assignments a ON a.student_id=p.student_id AND a.active=1
+               JOIN counselors co ON co.id=a.counselor_id AND co.active=1
+               WHERE p.student_id=? AND p.status='active'
+                 AND CASE WHEN json_valid(p.content_json) THEN
+                     json_extract(p.content_json,'$.source')='counselor'
+                     AND json_extract(p.content_json,'$.assignment_id')=a.id
+                 ELSE 0 END
+               ORDER BY p.id DESC LIMIT 1""", (student_id,),
+        ).fetchone()
+        if (row is None or row["id"] != plan_id
+                or not 0 <= task_index < len(json.loads(row["content_json"]).get("tasks", []))):
+            return False
+        c.execute(
+            """INSERT INTO mobile_plan_task_completion(plan_id,task_index)
+               VALUES(?,?) ON CONFLICT(plan_id,task_index) DO NOTHING""", (plan_id, task_index),
+        )
+        c.commit()
+        return True
     finally:
         c.close()
 

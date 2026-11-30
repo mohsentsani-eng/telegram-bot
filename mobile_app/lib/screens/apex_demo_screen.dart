@@ -1,4 +1,5 @@
 import 'learning_start.dart';
+import 'adventure_screen.dart';
 import '../theme/atlas.dart';
 import 'dart:convert';
 
@@ -354,7 +355,9 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
         dateLabel: persianDate(today),
         tasks: tasks.where((task) => task['date'] == today).toList(),
         momentum: momentum,
-        learningStart: LearningStart(
+        learningStart: Column(children: [
+          const AdventureEntry(scope: 'personal'),
+          LearningStart(
           scope: 'personal',
           grade: studentGrade,
           track: studentTrack,
@@ -371,6 +374,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
           lowEnergy: ((reports.where((r) => r['date'] == today).firstOrNull?['mood'] as int?) ?? 3) <= 2,
           onFocus: (minutes) => openFocus(initialMinutes: minutes),
         ),
+        ]),
         onPlan: openTodayPlan,
         onFocus: openFocus,
         onMood: openMood,

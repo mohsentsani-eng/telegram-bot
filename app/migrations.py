@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 from . import db
 
-TARGET_VERSION = 11
+TARGET_VERSION = 12
 
 
 def backup_before_migration():
@@ -495,6 +495,21 @@ def migrate():
         );
         CREATE INDEX IF NOT EXISTS idx_mobile_advisor_thread
             ON mobile_advisor_messages(assignment_id, id DESC);
+        """)
+
+    if current < 12:
+        c.executescript("""
+        CREATE TABLE IF NOT EXISTS mobile_advisor_attachments (
+            message_id INTEGER PRIMARY KEY REFERENCES mobile_advisor_messages(id),
+            payload BLOB NOT NULL,
+            media_type TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS mobile_plan_task_completion (
+            plan_id INTEGER NOT NULL REFERENCES plans(id),
+            task_index INTEGER NOT NULL,
+            completed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (plan_id, task_index)
+        );
         """)
 
     c.execute("INSERT OR REPLACE INTO schema_migrations(version, applied_at) VALUES(?,CURRENT_TIMESTAMP)", (TARGET_VERSION,))
