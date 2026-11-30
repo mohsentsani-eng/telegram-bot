@@ -1,6 +1,28 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
 pkg=ir.taranomhamdeli.taranom_hamdeli
+
+report_failure() {
+  echo "Upgrade check failed at line $1: $2" >&2
+  adb logcat -d -b crash -t 150 >&2
+  adb logcat -d -t 2500 'ActivityManager:I' 'ActivityTaskManager:I' 'flutter:V' '*:S' | tail -150 >&2
+}
+trap 'report_failure "$LINENO" "$BASH_COMMAND"' ERR
+
+check_app_started() {
+  adb shell am start -W -n "$pkg/.MainActivity"
+  # Allow the emulator to finish cold startup before checking that the app remains running.
+  for _ in {1..10}; do
+    if adb shell pidof "$pkg"; then
+      sleep 4
+      adb shell pidof "$pkg"
+      return
+    fi
+    sleep 2
+  done
+  return 1
+}
+
 test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 36
 test "$(adb shell getconf PAGE_SIZE | tr -d '\r')" = 16384
 adb shell cmd connectivity airplane-mode enable
@@ -29,16 +51,18 @@ XML
   package_info=$(adb shell dumpsys package "$pkg")
   grep -E '^[[:space:]]*versionCode=56([[:space:]]|$)' <<< "$package_info"
   grep -E '^[[:space:]]*versionName=0\.26\.0[[:space:]]*$' <<< "$package_info"
-  adb shell am start -W -n "$pkg/.MainActivity"
-  sleep 4
-  adb shell pidof "$pkg"
+  check_app_started
   after=$(adb exec-out run-as "$pkg" cat "$prefs" | sha256sum)
   test "$before" = "$after"
-  downgrade=$(adb install -r "$apk" 2>&1) && exit 1
+  echo "Upgrade from code $code preserved the synthetic offline record."
+  if downgrade=$(adb install -r "$apk" 2>&1); then
+    echo "Android unexpectedly installed build $code over build 56." >&2
+    exit 1
+  fi
+  printf "%s\n" "$downgrade"
   grep -Fq 'INSTALL_FAILED_VERSION_DOWNGRADE' <<< "$downgrade"
   adb uninstall "$pkg"
 done
 adb install current/app-x86_64-debug.apk
-adb shell am start -W -n "$pkg/.MainActivity"
-sleep 4
-adb shell pidof "$pkg"
+check_app_started
+echo "Clean installation and offline launch succeeded."
