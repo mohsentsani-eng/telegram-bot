@@ -5,8 +5,8 @@ import secrets
 import re
 
 from fastapi import APIRouter, Request, Form, HTTPException
-from fastapi.responses import HTMLResponse, RedirectResponse
-from . import db
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from . import advisor_messages, db
 
 router = APIRouter()
 ITERATIONS = 310000
@@ -146,6 +146,7 @@ def student_page(req: Request, student_id: int):
            WHERE a.student_id=? AND a.counselor_id=? AND a.active=1 AND co.active=1
            ORDER BY h.created_at DESC,h.rowid DESC LIMIT 45""", (student_id, co["id"]),
     ).fetchall()
+    thread = advisor_messages.messages(c, s["assignment_id"])
     notes = c.execute("SELECT note,created_at FROM counselor_notes WHERE student_id=? ORDER BY id DESC LIMIT 25", (student_id,)).fetchall()
     followups = c.execute("SELECT id,followup_type,priority,due_at,note,created_at FROM followups WHERE student_id=? AND status='open' ORDER BY id DESC LIMIT 40", (student_id,)).fetchall()
     c.close()
@@ -191,10 +192,30 @@ def student_page(req: Request, student_id: int):
         for h in equation_help
     )
     help_card = f'<div class="card"><h3>محل توقف در تمرین معادله</h3><ul>{help_rows}</ul></div>' if help_rows else ""
+    message_rows = []
+    for message in thread:
+        mid = message["id"]
+        kind = "دانش‌آموز" if message["author"] == "student" else "مشاور"
+        audio = (f"<audio controls preload='none' src='/counselor/student/{student_id}/messages/{mid}/audio'></audio>"
+                 if message["has_audio"] else "")
+        reply = ""
+        if message["author"] == "student":
+            reply = f"""<form method="post" action="/counselor/student/{student_id}/messages">
+            <input type="hidden" name="csrf" value="{_esc(plan_token)}">
+            <input type="hidden" name="assignment_id" value="{s['assignment_id']}">
+            <input type="hidden" name="event_id" value="{secrets.token_hex(16)}">
+            <input type="hidden" name="reply_to" value="{mid}">
+            <textarea name="text" aria-label="پاسخ مشاور" maxlength="1000" required></textarea>
+            <button>ارسال پاسخ</button></form>"""
+        message_rows.append(f"<li>{kind} · {_esc(message['created_at'])}"
+                            f"<p>{_esc(message['text'])}</p>{audio}{reply}</li>")
+    advisor_card = (f'<div class="card"><h3>پیام‌های Apex360</h3><ul>{"".join(message_rows)}</ul></div>'
+                    if message_rows else "")
     nrows = "".join(f"<li>{_esc(n['note'])} <span class='muted'>({_esc(n['created_at'])})</span></li>" for n in notes)
     furows = "".join(f"<tr><td>{_esc(f['followup_type'])}</td><td>{_esc(f['priority'])}</td><td>{_esc(f['due_at'] or '—')}</td><td>{_esc(f['note'])}</td><td><form method='post' action='/counselor/followup/{f['id']}/complete'><input type='hidden' name='student_id' value='{student_id}'><button>تکمیل شد</button></form></td></tr>" for f in followups)
     body = f"""<h2>پرونده {_esc(s['first_name'])} {_esc(s['last_name'])}</h2><p>پایه: {_esc(s['grade'])} | رشته: {_esc(s['track'])}</p>
 {help_card}
+{advisor_card}
 <div class="card"><h3>ثبت یادداشت مشاور</h3><form method="post" action="/counselor/student/{student_id}/note"><textarea name="note" required maxlength="4000" placeholder="خلاصه جلسه، نکته مهم، اقدام بعدی..."></textarea><button>ثبت یادداشت</button></form></div>
 <div class="card"><h3>ثبت پیگیری جدید</h3><form method="post" action="/counselor/student/{student_id}/followup"><label>نوع پیگیری</label><select name="followup_type"><option value="general">عمومی</option><option value="study_plan">برنامه درسی</option><option value="parent_contact">تماس با والدین</option><option value="daily_report_followup">گزارش روزانه</option></select><label>اولویت</label><select name="priority"><option value="normal">عادی</option><option value="high">بالا</option><option value="urgent">فوری</option></select><label>زمان پیگیری (اختیاری)</label><input name="due_at" placeholder="2026-10-12 16:00"><label>یادداشت</label><textarea name="note" maxlength="2000"></textarea><button>ثبت پیگیری</button></form></div>
 <div class="card"><h3>انتشار برنامه مشاور در Apex360</h3><p>{plan_status}</p>
@@ -216,6 +237,46 @@ def _owns(counselor_id, student_id):
     row = c.execute("SELECT 1 FROM student_counselor_assignments WHERE counselor_id=? AND student_id=? AND active=1 LIMIT 1", (counselor_id, student_id)).fetchone()
     c.close()
     return bool(row)
+
+@router.get("/counselor/student/{student_id}/messages/{message_id}/audio")
+def advisor_audio(req: Request, student_id: int, message_id: int):
+    counselor = _guard(req)
+    if not counselor:
+        raise HTTPException(404, "audio_unavailable")
+    c = db.conn()
+    try:
+        c.execute("BEGIN")
+        active = advisor_messages.assignment(c, student_id, counselor_id=counselor["id"])
+        row = None if not active else c.execute(
+            "SELECT audio FROM mobile_advisor_messages WHERE id=? AND assignment_id=? AND audio IS NOT NULL",
+            (message_id, active["id"]),
+        ).fetchone()
+    finally:
+        c.close()
+    if not row:
+        raise HTTPException(404, "audio_unavailable")
+    return Response(row["audio"], media_type="audio/wav",
+                    headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+
+
+@router.post("/counselor/student/{student_id}/messages")
+def advisor_reply(req: Request, student_id: int, assignment_id: int = Form(...),
+                  reply_to: int = Form(...), event_id: str = Form(...),
+                  text: str = Form(..., max_length=1000), csrf: str = Form(...)):
+    counselor = _guard(req)
+    token = req.session.get("plan_csrf")
+    if not counselor or not token or not hmac.compare_digest(token, csrf):
+        raise HTTPException(403, "invalid_session")
+    if not text.strip() or not advisor_messages.EVENT_ID.fullmatch(event_id):
+        raise HTTPException(422, "invalid_message")
+    outcome = advisor_messages.save(
+        student_id, assignment_id, event_id, "counselor", text.strip(),
+        counselor_id=counselor["id"], reply_to=reply_to,
+    )
+    if outcome != "saved":
+        raise HTTPException({"unavailable": 404, "conflict": 409, "full": 429}[outcome], outcome)
+    return RedirectResponse(f"/counselor/student/{student_id}", status_code=303)
+
 
 @router.post("/counselor/student/{student_id}/plan")
 def publish_plan(req: Request, student_id: int, title: str = Form(..., max_length=100),

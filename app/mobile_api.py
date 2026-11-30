@@ -3,6 +3,8 @@
 Only already-registered student Telegram accounts can approve a login.
 Student endpoints derive ownership from the authenticated session.
 """
+import base64
+import binascii
 import hashlib
 import json
 import os
@@ -11,10 +13,11 @@ import secrets
 from typing import Literal
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Header, Response
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, HTTPException, Header, Request, Response
+from pydantic import BaseModel, Field, ValidationError
+from starlette.concurrency import run_in_threadpool
 
-from . import db
+from . import advisor_messages, db
 
 def _disable_caching(response: Response):
     response.headers["Cache-Control"] = "no-store"
@@ -92,6 +95,7 @@ def mobile_capabilities():
         "report_feedback": True,
         "coaching_requests": True,
         "equation_help": True,
+        "advisor_messages": True,
         "authentication": "telegram-deep-link-approval",
         "telegram_bot_username": BOT_USERNAME,
         "offline": {
@@ -317,6 +321,52 @@ def request_coaching(payload: CoachingRequest, authorization: str | None = Heade
         return {"topic": saved["topic"]}
     finally:
         c.close()
+
+
+@router.get("/student/counselor/messages")
+def read_advisor_messages(authorization: str | None = Header(default=None)):
+    student = _authenticated_student(authorization)
+    c = db.conn()
+    try:
+        c.execute("BEGIN")
+        active = advisor_messages.assignment(c, student["id"])
+        if active is None:
+            return {"assignment_id": None, "messages": []}
+        return {"assignment_id": active["id"],
+                "messages": advisor_messages.messages(c, active["id"])}
+    finally:
+        c.close()
+
+
+class AdvisorMessage(BaseModel):
+    assignment_id: int = Field(gt=0)
+    event_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+    text: str = Field(default="", max_length=1000)
+    audio: str | None = Field(default=None, max_length=853392)
+
+
+@router.post("/student/counselor/messages")
+async def post_advisor_message(request: Request, authorization: str | None = Header(default=None)):
+    student = await run_in_threadpool(_authenticated_student, authorization)
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > 864_000:
+            raise HTTPException(413, "message_too_large")
+        body.extend(chunk)
+    try:
+        payload = AdvisorMessage.model_validate_json(body)
+        audio = None if payload.audio is None else base64.b64decode(payload.audio, validate=True)
+    except (ValidationError, binascii.Error, ValueError):
+        raise HTTPException(422, "invalid_message")
+    text = payload.text.strip()
+    if (audio is None and not text) or (audio is not None and not advisor_messages.valid_audio(audio)):
+        raise HTTPException(422, "invalid_message")
+    outcome = await run_in_threadpool(
+        advisor_messages.save, student["id"], payload.assignment_id, payload.event_id, "student", text, audio,
+    )
+    if outcome != "saved":
+        raise HTTPException({"unavailable": 404, "conflict": 409, "full": 429}[outcome], outcome)
+    return {"event_id": payload.event_id}
 
 
 class EquationHelp(BaseModel):

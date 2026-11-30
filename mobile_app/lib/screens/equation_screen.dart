@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../services/equation_lesson.dart';
 import '../services/mobile_auth_service.dart';
 import '../theme/apex_components.dart';
+import 'apex_dashboard.dart';
 
 class EquationScreen extends StatefulWidget {
   const EquationScreen({
@@ -37,6 +38,7 @@ class _EquationScreenState extends State<EquationScreen> {
   int _completed = 0;
   bool _summary = false;
   bool _solved = false;
+  int _avaMood = 3;
   late int _avatar = widget.avatar;
 
   int get _goal => widget.gentle
@@ -100,6 +102,11 @@ class _EquationScreenState extends State<EquationScreen> {
     rows.add(row);
     await _save(EquationProgress({..._progress!.data, 'attempts': rows}), () {
       _feedback = message;
+      _avaMood = row['solved'] == true
+          ? 5
+          : row['last_wrong'] != null
+              ? 2
+              : 4;
       if (row['solved'] == true) {
         _completed++;
         _solved = true;
@@ -275,6 +282,13 @@ class _EquationScreenState extends State<EquationScreen> {
                   ? 'همین یک سؤال کافی است. هر وقت خواستی توقف کن.'
                   : 'تمرین ${fa(solved ? _completed : _completed + 1)} از ${fa(_goal)}'),
             ),
+            Center(
+              child: AvaCompanion(
+                size: 62,
+                mood: _avaMood,
+                celebrating: solved,
+              ),
+            ),
             Card(
                 child: Padding(
               padding: const EdgeInsets.all(16),
@@ -323,6 +337,7 @@ class _EquationScreenState extends State<EquationScreen> {
                   : () => setState(() {
                         _feedback = null;
                         _solved = false;
+                        _avaMood = 3;
                         if (_completed >= _goal) {
                           _summary = true;
                         } else {

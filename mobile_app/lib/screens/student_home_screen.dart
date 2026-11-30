@@ -6,6 +6,7 @@ import '../theme/apex_components.dart';
 import '../services/study_momentum.dart';
 import 'student_sections.dart';
 import 'study_companion_screen.dart';
+import 'advisor_screen.dart';
 import 'equation_screen.dart';
 import 'learning_start.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -126,8 +127,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
         child: EquationScreen(
           scope: scope,
           studentId: id,
-          avatar: (prefs.getInt('apex360_avatar_v1_$scope') ?? 0)
-              .clamp(0, 2),
+          avatar: (prefs.getInt('apex360_avatar_v1_$scope') ?? 0).clamp(0, 2),
         ),
       ),
     ));
@@ -243,6 +243,26 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _openAdvisor() async {
+    final id = await MobileAuthService().cachedStudentId();
+    if (!mounted || id == null) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (context) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AdvisorScreen(
+          studentId: id,
+          onPlan: () => Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => Directionality(
+              textDirection: TextDirection.rtl,
+              child: StudyPlanScreen(active: true, onPersonal: _openPersonal),
+            ),
+          )),
+        ),
+      ),
+    ));
+    if (mounted) await _loadLearningContext();
   }
 
   void _openPersonal() => Navigator.of(context).push(
@@ -364,6 +384,14 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
             detail: fa('${jalali.year}/${jalali.month}/${jalali.day}'),
           ),
           const SizedBox(height: 8),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: FilledButton.tonalIcon(
+              onPressed: _openAdvisor,
+              icon: const Icon(Icons.support_agent),
+              label: const Text('مشاور من'),
+            ),
+          ),
           AvaHero(
             title: active ? 'قدم امروز ثبت شد' : 'آماده‌ای شروع کنیم؟',
             guidance: active

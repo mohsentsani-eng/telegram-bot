@@ -441,6 +441,7 @@ def test_v18_central_https_with_synthetic_accounts(tmp_path, monkeypatch, https_
         connection.execute("PRAGMA journal_mode=WAL")
         connection.execute("DROP TABLE mobile_coaching_requests")
         connection.execute("DROP TABLE mobile_equation_help")
+        connection.execute("DROP TABLE mobile_advisor_messages")
         connection.execute("DELETE FROM schema_migrations WHERE version>=9")
         connection.execute("INSERT OR IGNORE INTO schema_migrations(version) VALUES(8)")
         connection.commit()
@@ -472,6 +473,42 @@ def test_v18_central_https_with_synthetic_accounts(tmp_path, monkeypatch, https_
     assert "پاسخ: 8 · سرنخ: 1 · خطا: 2" in help_portal
     assert "درخواست کمک برای مرور" in counselor_web.get(portal).text
     assert "زیست" in counselor_web.get(portal).text
+    # Send a small synthetic PCM/WAV report over the real TLS fixture.
+    import base64
+    import struct
+    wav = struct.pack("<4sI4s4sIHHIIHH4sIh", b"RIFF", 38, b"WAVE", b"fmt ",
+                      16, 1, 1, 16000, 32000, 2, 16, b"data", 2, 0)
+    messages_path = f"{context}/messages"
+    message_payload = {
+        "assignment_id": assigned["id"], "event_id": "ce" * 16,
+        "audio": base64.b64encode(wav).decode("ascii"),
+        "text": "گزارش صوتی ساختگی",
+    }
+    assert central.post(messages_path, json=message_payload).status_code == 401
+    assert central.post(messages_path, json=message_payload, headers=other_headers).status_code == 404
+    assert central.post(messages_path, json={**message_payload, "audio": "AA=="}, headers=headers).status_code == 422
+    assert central.post(messages_path, content=b"x" * 864_001, headers=headers).status_code == 413
+    for _ in range(2):
+        response = central.post(messages_path, json=message_payload, headers=headers)
+        assert response.status_code == 200 and response.json()["event_id"] == message_payload["event_id"]
+    assert central.post(messages_path, json={**message_payload, "text": "changed"}, headers=headers).status_code == 409
+    thread = central.get(messages_path, headers=headers).json()["messages"]
+    assert len(thread) == 1 and thread[0]["has_audio"] and "audio" not in thread[0]
+    message_id = thread[0]["id"]
+    audio_path = f"{portal}/messages/{message_id}/audio"
+    assert anonymous.get(audio_path).status_code == 404
+    voice = counselor_web.get(audio_path)
+    assert voice.content == wav and voice.headers["cache-control"] == "no-store"
+    assert f"messages/{message_id}/audio" in counselor_web.get(portal).text
+    assert central.get(messages_path, headers=other_headers).json()["messages"] == []
+    reply = {"assignment_id": assigned["id"], "reply_to": message_id, "event_id": "de" * 16,
+             "text": "گزارش را شنیدم", "csrf": csrf}
+    assert counselor_web.post(f"{portal}/messages", data={**reply, "csrf": "invalid"}).status_code == 403
+    for _ in range(2):
+        assert counselor_web.post(f"{portal}/messages", data=reply, follow_redirects=False).status_code == 303
+    thread = central.get(messages_path, headers=headers).json()["messages"]
+    assert len(thread) == 2 and thread[0]["text"] == reply["text"]
+    assert thread[0]["reply_to"] == message_id
     admin_reports = f"/admin/student/{student}/reports"
     assert anonymous.get(admin_reports, follow_redirects=False).headers["location"] == "/admin/login"
     assert counselor_web.get(admin_reports, follow_redirects=False).headers["location"] == "/admin/login"
@@ -500,6 +537,9 @@ def test_v18_central_https_with_synthetic_accounts(tmp_path, monkeypatch, https_
     assert '<td>45</td><td>12</td><td>ثبت شده</td>' in manager.get(admin_reports).text
 
     db.assign_counselor(student, db.add_counselor("مشاور دوم"))
+    assert counselor_web.get(audio_path).status_code == 404
+    assert central.post(messages_path, json=message_payload, headers=headers).status_code == 404
+    assert central.get(messages_path, headers=headers).json()["messages"] == []
     assert central.post(help_path, json=help_request, headers=headers).status_code == 404
     assert "2(x − 4) = 12" not in counselor_web.get(portal).text
     assert central.post(coaching_path, json=coaching, headers=headers).status_code == 404
