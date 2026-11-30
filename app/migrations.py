@@ -1,31 +1,37 @@
-import os, shutil, sqlite3
-from datetime import datetime
-from pathlib import Path
+import sqlite3
+from contextlib import closing
+from datetime import datetime, timezone
+
 from . import db
 
-TARGET_VERSION = 8
+TARGET_VERSION = 9
 
-def _backup_path():
-    stamp = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
-    return db.DB.parent / f"{db.DB.name}.pre_migration_{stamp}.bak"
 
 def backup_before_migration():
     if not db.DB.exists() or db.DB.stat().st_size == 0:
         return None
-    # Only create a pre-migration backup when the target schema is not already applied.
-    try:
-        check = sqlite3.connect(db.DB)
-        row = check.execute("SELECT MAX(version) FROM schema_migrations").fetchone()
-        check.close()
-        if (row and (row[0] or 0) >= TARGET_VERSION):
-            return None
-    except sqlite3.Error:
-        # Old database without schema_migrations: backup before first migration.
-        pass
-    dest = _backup_path()
-    shutil.copy2(db.DB, dest)
+    with closing(sqlite3.connect(db.DB.resolve().as_uri() + "?mode=ro", uri=True)) as source:
+        try:
+            row = source.execute("SELECT MAX(version) FROM schema_migrations").fetchone()
+            if row and (row[0] or 0) >= TARGET_VERSION:
+                return None
+        except sqlite3.OperationalError as error:
+            if "no such table: schema_migrations" not in str(error):
+                raise
+
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_%f")
+        dest = db.DB.with_name(f"{db.DB.name}.pre_migration_{stamp}.bak")
+        pending = dest.with_suffix(".tmp")
+        try:
+            pending.touch(mode=0o600, exist_ok=False)
+            with closing(sqlite3.connect(pending)) as backup:
+                source.backup(backup)
+            pending.replace(dest)
+        finally:
+            pending.unlink(missing_ok=True)
     print(f"[MIGRATION] database backup: {dest}", flush=True)
     return dest
+
 
 def _column_exists(c, table, column):
     return any(r[1] == column for r in c.execute(f"PRAGMA table_info({table})").fetchall())
@@ -445,6 +451,17 @@ def migrate():
             assignment_id INTEGER NOT NULL REFERENCES student_counselor_assignments(id),
             message TEXT NOT NULL,
             updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY(activity_id, assignment_id)
+        );
+        """)
+
+    if current < 9:
+        c.executescript("""
+        CREATE TABLE IF NOT EXISTS mobile_coaching_requests (
+            activity_id INTEGER NOT NULL REFERENCES mobile_study_activities(id),
+            assignment_id INTEGER NOT NULL REFERENCES student_counselor_assignments(id),
+            topic TEXT NOT NULL CHECK(topic IN ('review', 'plan')),
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY(activity_id, assignment_id)
         );
         """)

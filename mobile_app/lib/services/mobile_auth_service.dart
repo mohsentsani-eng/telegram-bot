@@ -38,6 +38,9 @@ class MobileAuthService {
         ? 'counselor_context_v1_$id'
         : 'counselor_context_v1_${Uri.encodeComponent(_origin)}_$id',
   );
+  String studyToolScope(int id) =>
+      isLocalTest ? 'demo_$id' : 'student_${Uri.encodeComponent(_origin)}_$id';
+
   bool get isConfigured {
     final uri = Uri.tryParse(_endpoint);
     return isLocalTest ||
@@ -271,6 +274,36 @@ class MobileAuthService {
     return fetchCounselor(studentId);
   }
 
+  Future<String> requestCoaching({
+    required int studentId,
+    required int assignmentId,
+    required String eventId,
+    required String topic,
+  }) async {
+    final response = await _authenticatedRequest(
+      (token) => _post(
+        Uri.parse(
+          '$_endpoint/api/v1/mobile/student/counselor/coaching-requests',
+        ),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({
+          'assignment_id': assignmentId,
+          'event_id': eventId,
+          'topic': topic,
+        }),
+      ).timeout(const Duration(seconds: 8)),
+      studentId: studentId,
+    );
+    if (response.statusCode != 200) {
+      throw StateError('درخواست برای این گزارش یا مشاور در دسترس نیست.');
+    }
+    return (jsonDecode(response.body) as Map<String, dynamic>)['topic']
+        as String;
+  }
+
   Future<List<Map<String, dynamic>>> fetchReportFeedback(int studentId) async {
     final response = await _studentGet(
       'study-activities/feedback',
@@ -401,7 +434,8 @@ class MobileAuthService {
     final data = jsonDecode(response.body);
     if (data is! Map ||
         data['api_version'] != 1 ||
-        data['student_workflow_version'] != 17 ||
+        data['student_workflow_version'] is! int ||
+        (data['student_workflow_version'] as int) < 17 ||
         data['authentication'] != 'telegram-deep-link-approval' ||
         (data['telegram_bot_username'] ?? _officialBotUsername) !=
             _botUsername ||

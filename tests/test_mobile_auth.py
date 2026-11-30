@@ -436,6 +436,24 @@ def test_v18_central_https_with_synthetic_accounts(tmp_path, monkeypatch, https_
     replay = reconnected.post(submit, json={"activities": [event]}, headers=headers)
     assert replay.status_code == 200
     assert replay.json() == {"accepted_event_ids": [event["event_id"]]}
+    # Rehearse the version 8 upgrade with an existing synced report in WAL.
+    with db.conn() as connection:
+        connection.execute("PRAGMA journal_mode=WAL")
+        connection.execute("DROP TABLE mobile_coaching_requests")
+        connection.execute("DELETE FROM schema_migrations WHERE version=9")
+        connection.execute("INSERT OR IGNORE INTO schema_migrations(version) VALUES(8)")
+        connection.commit()
+        backup = migrations.backup_before_migration()
+        with sqlite3.connect(backup) as snapshot:
+            assert snapshot.execute("SELECT event_id FROM mobile_study_activities").fetchone()[0] == event["event_id"]
+        assert migrations.migrate()
+    coaching_path = f"{context}/coaching-requests"
+    coaching = {"event_id": event["event_id"], "assignment_id": assigned["id"], "topic": "review"}
+    assert central.post(coaching_path, json=coaching).status_code == 401
+    assert central.post(coaching_path, json=coaching, headers=other_headers).status_code == 404
+    assert central.post(coaching_path, json=coaching, headers=headers).json() == {"topic": "review"}
+    assert central.post(coaching_path, json={**coaching, "topic": "plan"}, headers=headers).json() == {"topic": "review"}
+    assert "درخواست کمک برای مرور" in counselor_web.get(portal).text
     assert "زیست" in counselor_web.get(portal).text
     admin_reports = f"/admin/student/{student}/reports"
     assert anonymous.get(admin_reports, follow_redirects=False).headers["location"] == "/admin/login"
@@ -465,6 +483,7 @@ def test_v18_central_https_with_synthetic_accounts(tmp_path, monkeypatch, https_
     assert '<td>45</td><td>12</td><td>ثبت شده</td>' in manager.get(admin_reports).text
 
     db.assign_counselor(student, db.add_counselor("مشاور دوم"))
+    assert central.post(coaching_path, json=coaching, headers=headers).status_code == 404
     assert counselor_web.post(f"{portal}/feedback", data=message).status_code == 404
     assert central.post(receipt_path, headers=headers).status_code == 404
     assert central.get("/api/v1/mobile/student/study-plan", headers=headers).json() == {"plan": None}

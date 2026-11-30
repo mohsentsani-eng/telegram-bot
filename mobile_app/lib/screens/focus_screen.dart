@@ -9,9 +9,10 @@ import '../theme/apex_components.dart';
 import 'apex_dashboard.dart';
 
 class FocusScreen extends StatefulWidget {
-  const FocusScreen({super.key, required this.scope});
+  const FocusScreen({super.key, required this.scope, this.challenge = false});
 
   final String scope;
+  final bool challenge;
 
   @override
   State<FocusScreen> createState() => _FocusScreenState();
@@ -21,7 +22,7 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
   late final Future<SharedPreferences> _prefs;
   FocusSession? _session;
   Timer? _ticker;
-  int _minutes = 25;
+  late int _minutes = widget.challenge ? 5 : 25;
   bool _busy = true;
   bool _loadFailed = false;
 
@@ -142,7 +143,9 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
     );
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('زمان‌سنج مطالعه')),
+      appBar: AppBar(
+        title: Text(widget.challenge ? 'چالش پنج‌دقیقه‌ای' : 'زمان‌سنج مطالعه'),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -219,10 +222,11 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
             ),
             const SizedBox(height: 26),
             if (session == null) ...[
-              MinuteChoices(
-                selected: _minutes,
-                onSelect: (minutes) => setState(() => _minutes = minutes),
-              ),
+              if (!widget.challenge)
+                MinuteChoices(
+                  selected: _minutes,
+                  onSelect: (minutes) => setState(() => _minutes = minutes),
+                ),
               const SizedBox(height: 12),
               FilledButton.icon(
                 onPressed: _busy

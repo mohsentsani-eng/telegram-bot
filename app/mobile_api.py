@@ -8,6 +8,7 @@ import json
 import os
 import re
 import secrets
+from typing import Literal
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Header, Response
@@ -89,6 +90,7 @@ def mobile_capabilities():
         "counselor_assignment": True,
         "plan_receipts": True,
         "report_feedback": True,
+        "coaching_requests": True,
         "authentication": "telegram-deep-link-approval",
         "telegram_bot_username": BOT_USERNAME,
         "offline": {
@@ -278,6 +280,42 @@ def sync_study_activities(
 def mobile_counselor(authorization: str | None = Header(default=None)):
     student = _authenticated_student(authorization)
     return db.mobile_counselor_plan(student["id"])
+
+
+class CoachingRequest(BaseModel):
+    event_id: str = Field(min_length=16, max_length=100, pattern=r"^[a-zA-Z0-9_-]+$")
+    assignment_id: int = Field(gt=0)
+    topic: Literal["review", "plan"]
+
+
+@router.post("/student/counselor/coaching-requests")
+def request_coaching(payload: CoachingRequest, authorization: str | None = Header(default=None)):
+    student = _authenticated_student(authorization)
+    c = db.conn()
+    try:
+        c.execute("BEGIN IMMEDIATE")
+        row = c.execute(
+            """SELECT r.id FROM mobile_study_activities r
+               JOIN student_counselor_assignments a ON a.student_id=r.student_id
+               JOIN counselors co ON co.id=a.counselor_id
+               WHERE r.student_id=? AND r.event_id=? AND a.id=? AND a.active=1 AND co.active=1""",
+            (student["id"], payload.event_id, payload.assignment_id),
+        ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="activity_or_assignment_unavailable")
+        c.execute(
+            """INSERT INTO mobile_coaching_requests(activity_id, assignment_id, topic)
+               VALUES(?,?,?) ON CONFLICT(activity_id, assignment_id) DO NOTHING""",
+            (row["id"], payload.assignment_id, payload.topic),
+        )
+        saved = c.execute(
+            """SELECT topic FROM mobile_coaching_requests WHERE activity_id=? AND assignment_id=?""",
+            (row["id"], payload.assignment_id),
+        ).fetchone()
+        c.commit()
+        return {"topic": saved["topic"]}
+    finally:
+        c.close()
 
 
 @router.post("/student/counselor/plans/{plan_id}/receipt")
