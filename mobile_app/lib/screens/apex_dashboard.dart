@@ -16,6 +16,7 @@ class ApexDashboard extends StatelessWidget {
     required this.studentName,
     required this.dateLabel,
     this.recentMood,
+    this.learningStart,
     required this.tasks,
     required this.momentum,
     required this.onPlan,
@@ -28,6 +29,7 @@ class ApexDashboard extends StatelessWidget {
 
   final String studentName, dateLabel;
   final int? recentMood;
+  final Widget? learningStart;
   final List<Map<String, dynamic>> tasks;
   final StudyMomentum momentum;
   final VoidCallback onPlan, onReport, onFocus, onMood, onProgress;
@@ -61,6 +63,7 @@ class ApexDashboard extends StatelessWidget {
           onReport: onReport,
           onFocus: onFocus,
         ),
+        if (learningStart != null) learningStart!,
         MissionBoard(momentum: momentum, onFocus: onFocus, onReport: onReport),
         JourneyActions(onMood: onMood, onProgress: onProgress),
         ApexSection(

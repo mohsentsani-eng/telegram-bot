@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 from . import db
 
-TARGET_VERSION = 9
+TARGET_VERSION = 10
 
 
 def backup_before_migration():
@@ -463,6 +463,20 @@ def migrate():
             topic TEXT NOT NULL CHECK(topic IN ('review', 'plan')),
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY(activity_id, assignment_id)
+        );
+        """)
+
+    if current < 10:
+        c.executescript("""
+        CREATE TABLE IF NOT EXISTS mobile_equation_help (
+            assignment_id INTEGER NOT NULL REFERENCES student_counselor_assignments(id),
+            event_id TEXT NOT NULL,
+            question_id TEXT NOT NULL,
+            answer INTEGER,
+            hint_count INTEGER NOT NULL,
+            mistake_count INTEGER NOT NULL,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY(assignment_id, event_id)
         );
         """)
 

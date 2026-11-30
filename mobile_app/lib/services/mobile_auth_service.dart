@@ -304,6 +304,33 @@ class MobileAuthService {
         as String;
   }
 
+  Future<void> sendEquationHelp(
+    int studentId, int assignmentId, Map<String, dynamic> request,
+  ) async {
+    final response = await _authenticatedRequest(
+      (token) => _post(
+        Uri.parse('$_endpoint/api/v1/mobile/student/counselor/equation-help'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({...request, 'assignment_id': assignmentId}),
+      ).timeout(const Duration(seconds: 8)),
+      studentId: studentId,
+    );
+    if (response.statusCode != 200 ||
+        (jsonDecode(response.body) as Map)['event_id'] != request['event_id']) {
+      throw StateError('ارسال محل توقف ممکن نشد.');
+    }
+  }
+
+  String _learningProfileKey(int id) => 'apex_learning_profile_${studyToolScope(id)}';
+
+  Future<Map<String, dynamic>?> cachedLearningProfile(int id) async {
+    final raw = await _storage.read(key: _learningProfileKey(id));
+    return raw == null ? null : jsonDecode(raw) as Map<String, dynamic>;
+  }
+
   Future<List<Map<String, dynamic>>> fetchReportFeedback(int studentId) async {
     final response = await _studentGet(
       'study-activities/feedback',
@@ -331,6 +358,10 @@ class MobileAuthService {
     final profile = jsonDecode(response.body) as Map<String, dynamic>;
     final id = (profile['student_id'] as num).toInt();
     await _storage.write(key: _key('cached_student_id'), value: id.toString());
+    await _storage.write(
+      key: _learningProfileKey(id),
+      value: jsonEncode({'grade': profile['grade'], 'track': profile['track']}),
+    );
     return profile;
   }
 
@@ -433,7 +464,7 @@ class MobileAuthService {
       Uri.parse('$_endpoint/api/v1/mobile/capabilities'),
     ).timeout(const Duration(seconds: 8));
     if (response.statusCode == 404) {
-      throw StateError('سرویس آزمایشی یا مسیر ورود در دسترس نیست (۴۰۴). داشبورد آفلاین قابل استفاده است.');
+      throw StateError('مسیر /api/v1/mobile/capabilities روی نشانی این ساخت پاسخ ۴۰۴ داد. می‌توانی از داشبورد آفلاین استفاده کنی.');
     }
     if (response.statusCode != 200) {
       throw StateError(

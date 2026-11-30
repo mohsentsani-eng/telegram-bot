@@ -9,10 +9,11 @@ import '../theme/apex_components.dart';
 import 'apex_dashboard.dart';
 
 class FocusScreen extends StatefulWidget {
-  const FocusScreen({super.key, required this.scope, this.challenge = false});
+  const FocusScreen({super.key, required this.scope, this.challenge = false, this.initialMinutes});
 
   final String scope;
   final bool challenge;
+  final int? initialMinutes;
 
   @override
   State<FocusScreen> createState() => _FocusScreenState();
@@ -22,7 +23,7 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
   late final Future<SharedPreferences> _prefs;
   FocusSession? _session;
   Timer? _ticker;
-  late int _minutes = widget.challenge ? 5 : 25;
+  late int _minutes = widget.challenge ? 5 : widget.initialMinutes ?? 25;
   bool _busy = true;
   bool _loadFailed = false;
 

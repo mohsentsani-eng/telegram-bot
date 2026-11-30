@@ -9,6 +9,14 @@ class WellbeingScreen extends StatefulWidget {
 
   final String scope;
 
+  static String moodKey(String scope) {
+    final day = DateTime.now().toIso8601String().substring(0, 10);
+    return 'apex360_wellbeing_v1_${scope}_$day';
+  }
+
+  static Future<int?> savedMood(String scope) async =>
+      int.tryParse(await const FlutterSecureStorage().read(key: moodKey(scope)) ?? '');
+
   @override
   State<WellbeingScreen> createState() => _WellbeingScreenState();
 }
@@ -57,8 +65,7 @@ class _WellbeingScreenState extends State<WellbeingScreen> {
   }
 
   void _updateDate() {
-    final day = DateTime.now().toIso8601String().substring(0, 10);
-    _key = 'apex360_wellbeing_v1_${widget.scope}_$day';
+    _key = WellbeingScreen.moodKey(widget.scope);
   }
 
   Future<void> _load() async {

@@ -91,6 +91,7 @@ def mobile_capabilities():
         "plan_receipts": True,
         "report_feedback": True,
         "coaching_requests": True,
+        "equation_help": True,
         "authentication": "telegram-deep-link-approval",
         "telegram_bot_username": BOT_USERNAME,
         "offline": {
@@ -314,6 +315,50 @@ def request_coaching(payload: CoachingRequest, authorization: str | None = Heade
         ).fetchone()
         c.commit()
         return {"topic": saved["topic"]}
+    finally:
+        c.close()
+
+
+class EquationHelp(BaseModel):
+    event_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+    assignment_id: int = Field(gt=0)
+    question_id: Literal["balance-1", "balance-2", "balance-3",
+                         "brackets-1", "brackets-2", "brackets-3"]
+    answer: int | None = Field(default=None, ge=-9999, le=9999)
+    hint_count: int = Field(ge=0, le=2)
+    mistake_count: int = Field(ge=0)
+
+
+@router.post("/student/counselor/equation-help")
+def send_equation_help(payload: EquationHelp, authorization: str | None = Header(default=None)):
+    student = _authenticated_student(authorization)
+    c = db.conn()
+    try:
+        c.execute("BEGIN IMMEDIATE")
+        assignment = c.execute(
+            """SELECT a.id FROM student_counselor_assignments a
+               JOIN counselors co ON co.id=a.counselor_id
+               WHERE a.id=? AND a.student_id=? AND a.active=1 AND co.active=1""",
+            (payload.assignment_id, student["id"]),
+        ).fetchone()
+        if assignment is None:
+            raise HTTPException(404, "assignment_not_available")
+        details = (payload.question_id, payload.answer, payload.hint_count, payload.mistake_count)
+        key = (payload.assignment_id, payload.event_id)
+        c.execute(
+            """INSERT INTO mobile_equation_help
+               (assignment_id,event_id,question_id,answer,hint_count,mistake_count)
+               VALUES(?,?,?,?,?,?) ON CONFLICT(assignment_id,event_id) DO NOTHING""",
+            (*key, *details),
+        )
+        saved = c.execute(
+            """SELECT question_id,answer,hint_count,mistake_count FROM mobile_equation_help
+               WHERE assignment_id=? AND event_id=?""", key,
+        ).fetchone()
+        if tuple(saved) != details:
+            raise HTTPException(409, "event_id_conflict")
+        c.commit()
+        return {"event_id": payload.event_id}
     finally:
         c.close()
 

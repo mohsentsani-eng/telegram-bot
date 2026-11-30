@@ -138,6 +138,14 @@ def student_page(req: Request, student_id: int):
            ORDER BY (q.topic IS NOT NULL AND f.message IS NULL) DESC,
                     r.client_created_at DESC,r.id DESC LIMIT 45""", (co["id"], student_id),
     ).fetchall()
+    equation_help = c.execute(
+        """SELECT h.question_id,h.answer,h.hint_count,h.mistake_count,h.created_at
+           FROM mobile_equation_help h
+           JOIN student_counselor_assignments a ON a.id=h.assignment_id
+           JOIN counselors co ON co.id=a.counselor_id
+           WHERE a.student_id=? AND a.counselor_id=? AND a.active=1 AND co.active=1
+           ORDER BY h.created_at DESC,h.rowid DESC LIMIT 45""", (student_id, co["id"]),
+    ).fetchall()
     notes = c.execute("SELECT note,created_at FROM counselor_notes WHERE student_id=? ORDER BY id DESC LIMIT 25", (student_id,)).fetchall()
     followups = c.execute("SELECT id,followup_type,priority,due_at,note,created_at FROM followups WHERE student_id=? AND status='open' ORDER BY id DESC LIMIT 40", (student_id,)).fetchall()
     c.close()
@@ -170,9 +178,23 @@ def student_page(req: Request, student_id: int):
         receipt = plan["received_at"]
         state = "دریافت توسط دانش‌آموز تأیید شده" if receipt else "در انتظار تأیید دریافت"
         plan_status = f"{_esc(plan['title'])} · {state}"
+    equations = {
+        "balance-1": "3x + 5 = 20", "brackets-1": "2(x − 4) = 12",
+        "balance-2": "4x − 7 = 17", "brackets-2": "3(x + 2) = 21",
+        "balance-3": "5x + 6 = 1", "brackets-3": "4(x − 2) = 16",
+    }
+    help_rows = "".join(
+        f"<li><bdi dir='ltr'>{_esc(equations.get(h['question_id'], h['question_id']))}</bdi>"
+        f" · پاسخ: {_esc(h['answer'] if h['answer'] is not None else '—')}"
+        f" · سرنخ: {h['hint_count']} · خطا: {h['mistake_count']}"
+        f" · <span class='muted'>{_esc(h['created_at'])}</span></li>"
+        for h in equation_help
+    )
+    help_card = f'<div class="card"><h3>محل توقف در تمرین معادله</h3><ul>{help_rows}</ul></div>' if help_rows else ""
     nrows = "".join(f"<li>{_esc(n['note'])} <span class='muted'>({_esc(n['created_at'])})</span></li>" for n in notes)
     furows = "".join(f"<tr><td>{_esc(f['followup_type'])}</td><td>{_esc(f['priority'])}</td><td>{_esc(f['due_at'] or '—')}</td><td>{_esc(f['note'])}</td><td><form method='post' action='/counselor/followup/{f['id']}/complete'><input type='hidden' name='student_id' value='{student_id}'><button>تکمیل شد</button></form></td></tr>" for f in followups)
     body = f"""<h2>پرونده {_esc(s['first_name'])} {_esc(s['last_name'])}</h2><p>پایه: {_esc(s['grade'])} | رشته: {_esc(s['track'])}</p>
+{help_card}
 <div class="card"><h3>ثبت یادداشت مشاور</h3><form method="post" action="/counselor/student/{student_id}/note"><textarea name="note" required maxlength="4000" placeholder="خلاصه جلسه، نکته مهم، اقدام بعدی..."></textarea><button>ثبت یادداشت</button></form></div>
 <div class="card"><h3>ثبت پیگیری جدید</h3><form method="post" action="/counselor/student/{student_id}/followup"><label>نوع پیگیری</label><select name="followup_type"><option value="general">عمومی</option><option value="study_plan">برنامه درسی</option><option value="parent_contact">تماس با والدین</option><option value="daily_report_followup">گزارش روزانه</option></select><label>اولویت</label><select name="priority"><option value="normal">عادی</option><option value="high">بالا</option><option value="urgent">فوری</option></select><label>زمان پیگیری (اختیاری)</label><input name="due_at" placeholder="2026-10-12 16:00"><label>یادداشت</label><textarea name="note" maxlength="2000"></textarea><button>ثبت پیگیری</button></form></div>
 <div class="card"><h3>انتشار برنامه مشاور در Apex360</h3><p>{plan_status}</p>

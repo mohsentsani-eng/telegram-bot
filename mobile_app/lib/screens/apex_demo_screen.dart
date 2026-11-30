@@ -1,3 +1,4 @@
+import 'learning_start.dart';
 import '../theme/atlas.dart';
 import 'dart:convert';
 
@@ -299,7 +300,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
         tab = 3;
       });
 
-  Future<void> openFocus() async {
+  Future<void> openFocus({int initialMinutes = 25}) async {
     if (editingReportIndex != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -315,9 +316,13 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
       MaterialPageRoute<int>(
         builder: (_) => Theme(
           data: offlineTheme,
-          child: const Directionality(
+          child: Directionality(
             textDirection: TextDirection.rtl,
-            child: FocusScreen(scope: 'personal'),
+            child: FocusScreen(
+              scope: initialMinutes == 5 ? 'challenge_personal' : 'personal',
+              challenge: initialMinutes == 5,
+              initialMinutes: initialMinutes,
+            ),
           ),
         ),
       ),
@@ -349,6 +354,23 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
         dateLabel: persianDate(today),
         tasks: tasks.where((task) => task['date'] == today).toList(),
         momentum: momentum,
+        learningStart: LearningStart(
+          scope: 'personal',
+          grade: studentGrade,
+          track: studentTrack,
+          plannedSubjects: tasks.where((task) => task['date'] == today && task['done'] != true)
+              .map((task) => task['title'].toString()),
+          history: [
+            for (final report in reports)
+              {
+                'subject': report['subject'],
+                'test_count': report['tests'],
+                'created_at': report['date'],
+              },
+          ],
+          lowEnergy: ((reports.where((r) => r['date'] == today).firstOrNull?['mood'] as int?) ?? 3) <= 2,
+          onFocus: (minutes) => openFocus(initialMinutes: minutes),
+        ),
         onPlan: openTodayPlan,
         onFocus: openFocus,
         onMood: openMood,
@@ -1223,6 +1245,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        const SavedEquationSkillMap(scope: 'personal'),
         const AtlasPanel(title: 'پیشرفت هفت روز گذشته', detail: 'زمان و تمرین‌های خودت را دنبال کن.', terrain: 3),
         ApexWeekChart(
           title: 'زمان مطالعه',

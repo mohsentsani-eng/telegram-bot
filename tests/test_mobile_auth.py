@@ -440,7 +440,8 @@ def test_v18_central_https_with_synthetic_accounts(tmp_path, monkeypatch, https_
     with db.conn() as connection:
         connection.execute("PRAGMA journal_mode=WAL")
         connection.execute("DROP TABLE mobile_coaching_requests")
-        connection.execute("DELETE FROM schema_migrations WHERE version=9")
+        connection.execute("DROP TABLE mobile_equation_help")
+        connection.execute("DELETE FROM schema_migrations WHERE version>=9")
         connection.execute("INSERT OR IGNORE INTO schema_migrations(version) VALUES(8)")
         connection.commit()
         backup = migrations.backup_before_migration()
@@ -453,6 +454,22 @@ def test_v18_central_https_with_synthetic_accounts(tmp_path, monkeypatch, https_
     assert central.post(coaching_path, json=coaching, headers=other_headers).status_code == 404
     assert central.post(coaching_path, json=coaching, headers=headers).json() == {"topic": "review"}
     assert central.post(coaching_path, json={**coaching, "topic": "plan"}, headers=headers).json() == {"topic": "review"}
+    help_path = f"{context}/equation-help"
+    help_request = {
+        "event_id": "ab" * 16, "assignment_id": assigned["id"],
+        "question_id": "brackets-1", "answer": 8, "hint_count": 1, "mistake_count": 2,
+    }
+    assert central.post(help_path, json=help_request).status_code == 401
+    assert central.post(help_path, json=help_request, headers=other_headers).status_code == 404
+    assert central.post(help_path, json={**help_request, "question_id": "unknown"}, headers=headers).status_code == 422
+    for _ in range(2):
+        assert central.post(help_path, json=help_request, headers=headers).json() == {
+            "event_id": help_request["event_id"],
+        }
+    assert central.post(help_path, json={**help_request, "answer": 9}, headers=headers).status_code == 409
+    help_portal = counselor_web.get(portal).text
+    assert help_portal.count("2(x − 4) = 12") == 1
+    assert "پاسخ: 8 · سرنخ: 1 · خطا: 2" in help_portal
     assert "درخواست کمک برای مرور" in counselor_web.get(portal).text
     assert "زیست" in counselor_web.get(portal).text
     admin_reports = f"/admin/student/{student}/reports"
@@ -483,6 +500,8 @@ def test_v18_central_https_with_synthetic_accounts(tmp_path, monkeypatch, https_
     assert '<td>45</td><td>12</td><td>ثبت شده</td>' in manager.get(admin_reports).text
 
     db.assign_counselor(student, db.add_counselor("مشاور دوم"))
+    assert central.post(help_path, json=help_request, headers=headers).status_code == 404
+    assert "2(x − 4) = 12" not in counselor_web.get(portal).text
     assert central.post(coaching_path, json=coaching, headers=headers).status_code == 404
     assert counselor_web.post(f"{portal}/feedback", data=message).status_code == 404
     assert central.post(receipt_path, headers=headers).status_code == 404

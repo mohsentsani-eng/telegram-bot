@@ -722,9 +722,11 @@ class StudentProfileScreen extends StatefulWidget {
     super.key,
     this.onLoggedOut,
     this.onThemeChanged,
+    this.onProfileLoaded,
   });
   final VoidCallback? onLoggedOut;
   final ValueChanged<bool>? onThemeChanged;
+  final VoidCallback? onProfileLoaded;
 
   @override
   State<StudentProfileScreen> createState() => _StudentProfileScreenState();
@@ -736,11 +738,17 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
   @override
   void initState() {
     super.initState();
-    _profile = MobileAuthService().fetchStudentProfile();
+    _profile = _fetchProfile();
+  }
+
+  Future<Map<String, dynamic>> _fetchProfile() async {
+    final profile = await MobileAuthService().fetchStudentProfile();
+    if (mounted) widget.onProfileLoaded?.call();
+    return profile;
   }
 
   void _retry() => setState(() {
-    _profile = MobileAuthService().fetchStudentProfile();
+    _profile = _fetchProfile();
   });
 
   @override
