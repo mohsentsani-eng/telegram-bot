@@ -93,6 +93,7 @@ jobs:
                   jniLibs.useLegacyPackaging = true
               }
               signingConfigs.getByName("debug") {
+                  storeFile = file(System.getenv("RUNNER_TEMP") + "/apex360.keystore")
                   enableV2Signing = true
                   enableV3Signing = true
               }
@@ -108,9 +109,8 @@ jobs:
             exit 1
           fi
           umask 077
-          mkdir -p "$HOME/.android"
-          printf '%s' "$APEX_KEYSTORE" | base64 --decode > "$HOME/.android/debug.keystore"
-          keytool -exportcert -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -file "$RUNNER_TEMP/apex360-signer.der"
+          printf '%s' "$APEX_KEYSTORE" | base64 --decode > "$RUNNER_TEMP/apex360.keystore"
+          keytool -exportcert -keystore "$RUNNER_TEMP/apex360.keystore" -storepass android -alias androiddebugkey -file "$RUNNER_TEMP/apex360-signer.der"
       - name: Build installable APK
         working-directory: mobile_app
         run: >-
@@ -139,15 +139,20 @@ jobs:
               exit 1
             fi
             signature="$("$tools/apksigner" verify --verbose --print-certs "$apk")"
+            printf '%s\n' "$signature"
             grep -Fx 'Number of signers: 1' <<< "$signature"
-            grep -Fx "Signer #1 certificate SHA-256 digest: $expected" <<< "$signature"
+            actual="$(sed -nE 's/^.*Signer.*certificate SHA-256 digest: ([[:xdigit:]]{64})$/\1/p' <<< "$signature" | tr '[:upper:]' '[:lower:]' | sort -u)"
+            if [ "$actual" != "$expected" ]; then
+              echo "::error::APK signer does not match the existing Apex360 certificate."
+              exit 1
+            fi
             grep -Fx 'Verified using v2 scheme (APK Signature Scheme v2): true' <<< "$signature"
             grep -Fx 'Verified using v3 scheme (APK Signature Scheme v3): true' <<< "$signature"
             sha256sum "$apk"
           done
       - name: Remove signing material
         if: always()
-        run: rm -f "$HOME/.android/debug.keystore" "$RUNNER_TEMP/apex360-signer.der"
+        run: rm -f "$RUNNER_TEMP/apex360.keystore" "$RUNNER_TEMP/apex360-signer.der"
       - name: Upload ARM64 handset APK
         uses: actions/upload-artifact@v4
         with:
