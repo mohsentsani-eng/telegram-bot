@@ -4,8 +4,9 @@ pkg=ir.taranomhamdeli.taranom_hamdeli
 
 report_failure() {
   echo "Upgrade check failed at line $1: $2" >&2
+  adb shell dumpsys activity exit-info "$pkg" >&2
   adb logcat -d -b crash -t 150 >&2
-  adb logcat -d -t 2500 'ActivityManager:I' 'ActivityTaskManager:I' 'flutter:V' '*:S' | tail -150 >&2
+  adb logcat -d -t 2500 'ActivityManager:I' 'ActivityTaskManager:I' 'flutter:V' 'lmkd:V' '*:S' | tail -150 >&2
 }
 trap 'report_failure "$LINENO" "$BASH_COMMAND"' ERR
 

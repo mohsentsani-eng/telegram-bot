@@ -211,6 +211,7 @@ jobs:
           api-level: 36
           target: google_apis_ps16k
           arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 6144
           script: bash tools/mobile_verify_upgrade.sh
   verified-apk:
     needs: verify-upgrade
