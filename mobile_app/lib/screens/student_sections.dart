@@ -366,10 +366,11 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
 }
 
 class TestsScreen extends StatelessWidget {
-  const TestsScreen({super.key, this.scope});
+  const TestsScreen({super.key, this.scope, this.grade = '', this.track = ''});
   final String? scope;
+  final String grade, track;
   @override
-  Widget build(BuildContext context) => LearningLab(scope: scope);
+  Widget build(BuildContext context) => LearningLab(scope: scope, initialGrade: grade, initialTrack: track);
 }
 
 class DailyReportScreen extends StatefulWidget {

@@ -35,6 +35,7 @@ class StudentHomeScreen extends StatefulWidget {
 
 class _StudentHomeScreenState extends State<StudentHomeScreen> {
   int _selectedIndex = 0;
+  bool _labOpened = false;
   bool _loggingOut = false;
   List<Map<String, dynamic>> _activities = [];
 
@@ -60,7 +61,10 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
   }
 
   void _goToTab(int index) {
-    setState(() => _selectedIndex = index);
+    setState(() {
+      _selectedIndex = index;
+      if (index == 2) _labOpened = true;
+    });
     if (index == 0) _loadLearningContext();
   }
 
@@ -211,7 +215,9 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
           if (mounted && _newPlan != available) setState(() => _newPlan = available);
         },
       ),
-      TestsScreen(scope: _learningScope),
+      _labOpened
+          ? TestsScreen(scope: _learningScope, grade: _grade, track: _track)
+          : const SizedBox.shrink(),
       DailyReportScreen(
         active: _selectedIndex == 3,
         timerMinutes: _timerMinutes,

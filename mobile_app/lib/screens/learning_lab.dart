@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -18,7 +20,7 @@ const reviewCards = <ReviewCard>[
     id: '7-negatives',
     grade: 7,
     track: null,
-    question: 'حاصل ۳− + ۷ چند است؟',
+    question: 'حاصل منفی سه به‌علاوهٔ هفت چند است؟',
     options: ['۱۰', '۴', '۴−'],
     correct: 1,
     explanation: 'از منفی ۳ هفت گام به راست برو. به ۴ می‌رسی.'
@@ -112,8 +114,10 @@ const reviewCards = <ReviewCard>[
 ];
 
 class LearningLab extends StatefulWidget {
-  const LearningLab({super.key, this.scope});
+  const LearningLab(
+      {super.key, this.scope, this.initialGrade = '', this.initialTrack = ''});
   final String? scope;
+  final String initialGrade, initialTrack;
 
   @override
   State<LearningLab> createState() => _LearningLabState();
@@ -124,15 +128,34 @@ class _LearningLabState extends State<LearningLab> {
   final _due = <String, DateTime>{};
   String _track = 'انسانی';
   int _grade = 7, _index = 0, _correct = 0;
+  bool _loading = false;
+  bool _storageFailed = false;
   bool _quiz = false, _revealed = false, _finished = false, _writing = false;
   List<ReviewCard> _deck = [];
   int? _answer;
 
-  String get _prefix => 'apex_review_v1_${widget.scope}';
+  String get _key => 'apex_review_v1_${widget.scope}';
+
+  void _applyProfile() {
+    final grade = latinDigits(widget.initialGrade)
+        .replaceFirst(RegExp(r'^پایه\s*'), '')
+        .trim();
+    _grade = switch (grade) {
+      '8' || 'هشتم' => 8,
+      '9' || 'نهم' || 'نهم متوسطه' => 9,
+      '10' || 'دهم' => 10,
+      _ => 7,
+    };
+    _track = widget.initialTrack.contains('تجربی') ||
+            widget.initialTrack.contains('ریاضی')
+        ? 'ریاضی و تجربی'
+        : 'انسانی';
+  }
 
   @override
   void initState() {
     super.initState();
+    _applyProfile();
     _reset();
     if (widget.scope != null) _load();
   }
@@ -142,30 +165,50 @@ class _LearningLabState extends State<LearningLab> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.scope != widget.scope) {
       _due.clear();
+      _loading = false;
+      _storageFailed = false;
+      _applyProfile();
       _reset();
       if (widget.scope != null) _load();
+    } else if (oldWidget.initialGrade.isEmpty &&
+        widget.initialGrade.isNotEmpty &&
+        _index == 0 &&
+        _answer == null &&
+        !_revealed &&
+        !_writing) {
+      _applyProfile();
+      _reset();
     }
   }
 
   Future<void> _load() async {
+    _loading = true;
     final scope = widget.scope;
-    final prefix = _prefix;
+    final key = _key;
     final deadlines = <String, DateTime>{};
     try {
-      for (final card in reviewCards) {
-        final saved = await _storage.read(key: '${prefix}_${card.id}');
-        final due = DateTime.tryParse(saved ?? '');
-        if (due != null) deadlines[card.id] = due;
+      final raw = await _storage.read(key: key);
+      if (raw != null) {
+        final saved = jsonDecode(raw) as Map<String, dynamic>;
+        for (final card in reviewCards) {
+          final due = DateTime.tryParse(saved[card.id]?.toString() ?? '');
+          if (due != null) deadlines[card.id] = due;
+        }
       }
     } catch (_) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('خواندن زمان مرور ممکن نشد.')),
         );
+      if (mounted && widget.scope == scope) setState(() {
+        _loading = false;
+        _storageFailed = true;
+      });
       return;
     }
     if (mounted && widget.scope == scope)
       setState(() {
+        _loading = false;
         for (final deadline in deadlines.entries) {
           _due.putIfAbsent(deadline.key, () => deadline.value);
         }
@@ -189,16 +232,23 @@ class _LearningLabState extends State<LearningLab> {
   }
 
   Future<void> _record(bool known) async {
-    if (_writing) return;
+    if (_writing || _loading) return;
     final card = _deck[_index];
+    final scope = widget.scope;
     final due = DateTime.now().add(Duration(days: known ? 4 : 1));
     setState(() => _writing = true);
     try {
-      if (widget.scope != null) {
+      if (scope != null && !_storageFailed) {
         await _storage.write(
-            key: '${_prefix}_${card.id}', value: due.toIso8601String());
+          key: _key,
+          value: jsonEncode({
+            for (final entry in _due.entries)
+              entry.key: entry.value.toIso8601String(),
+            card.id: due.toIso8601String(),
+          }),
+        );
       }
-      if (!mounted) return;
+      if (!mounted || widget.scope != scope) return;
       setState(() {
         _due[card.id] = due;
         if (_index == _deck.length - 1) {
@@ -294,7 +344,7 @@ class _LearningLabState extends State<LearningLab> {
           if (_finished) ...[
             Text(_quiz
                 ? '${fa(_correct)} پاسخ درست از ${fa(_deck.length)}'
-                : 'زمان مرور هر کارت بر اساس پاسخ تو تنظیم شد.'),
+                : (_storageFailed ? 'تمرین تمام شد. ذخیرهٔ زمان مرور در دسترس نبود.' : 'زمان مرور هر کارت بر اساس پاسخ تو تنظیم شد.')),
             TextButton(
                 onPressed: () => setState(_reset),
                 child: const Text('شروع دوباره')),
@@ -323,7 +373,7 @@ class _LearningLabState extends State<LearningLab> {
               ),
               if (_quiz)
                 FilledButton(
-                    onPressed: _writing
+                    onPressed: _writing || _loading
                         ? null
                         : () => _record(_answer == card.correct),
                     child: const Text('ادامه'))
@@ -332,10 +382,12 @@ class _LearningLabState extends State<LearningLab> {
                   spacing: 8,
                   children: [
                     FilledButton(
-                        onPressed: _writing ? null : () => _record(true),
+                        onPressed:
+                            _writing || _loading ? null : () => _record(true),
                         child: const Text('یادم بود')),
                     OutlinedButton(
-                        onPressed: _writing ? null : () => _record(false),
+                        onPressed:
+                            _writing || _loading ? null : () => _record(false),
                         child: const Text('نیاز به مرور')),
                   ],
                 ),

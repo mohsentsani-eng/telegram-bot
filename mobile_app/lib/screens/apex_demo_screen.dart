@@ -1,3 +1,4 @@
+import 'learning_lab.dart';
 import 'learning_start.dart';
 import 'adventure_screen.dart';
 import '../theme/atlas.dart';
@@ -357,6 +358,21 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
         momentum: momentum,
         learningStart: Column(children: [
           const AdventureEntry(scope: 'personal'),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.quiz_outlined),
+            title: const Text('آزمایشگاه یادگیری'),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => Theme(
+                data: offlineTheme,
+                child: Directionality(
+                  textDirection: TextDirection.rtl,
+                  child: LearningLab(scope: 'personal',
+                    initialGrade: studentGrade, initialTrack: studentTrack),
+                ),
+              ),
+            )),
+          ),
           LearningStart(
           scope: 'personal',
           grade: studentGrade,
