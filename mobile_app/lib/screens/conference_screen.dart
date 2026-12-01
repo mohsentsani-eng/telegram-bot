@@ -1,3 +1,4 @@
+import 'advisor_screen.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/apex_components.dart';
@@ -53,6 +54,19 @@ class _ConferenceScreenState extends State<ConferenceScreen> {
               onPressed: () => _open(const LearningLab()),
               icon: const Icon(Icons.auto_awesome_outlined),
               label: const Text('شروع تمرین نمونه'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (route) => Directionality(
+                  textDirection: TextDirection.rtl,
+                  child: AdvisorScreen(
+                    simulation: true,
+                    onPlan: () => Navigator.of(route).pop(),
+                  ),
+                ),
+              )),
+              icon: const Icon(Icons.support_agent),
+              label: const Text('مشاور نمونه · تمرین ضبط'),
             ),
             const ApexSection('تقویم نمونهٔ مشاور'),
             ColoredBox(

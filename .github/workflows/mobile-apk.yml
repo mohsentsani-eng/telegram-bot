@@ -231,6 +231,8 @@ jobs:
           script: bash tools/mobile_verify_upgrade.sh
   verified-apk:
     needs: verify-upgrade
+    # Set this repository variable to the exact candidate SHA after physical-device acceptance.
+    if: vars.APEX_DEVICE_ACCEPTED_COMMIT == github.sha
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

@@ -1,3 +1,4 @@
+import 'advisor_screen.dart';
 import 'learning_lab.dart';
 import 'learning_start.dart';
 import 'adventure_screen.dart';
@@ -150,7 +151,12 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
 
   Future<void> addTask() async {
     final name = taskController.text.trim();
-    if (name.isEmpty || invalidTaskDuration) return;
+    if (name.isEmpty || invalidTaskDuration) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+        name.isEmpty ? 'نام فعالیت را وارد کن.' : 'مدت فعالیت را با عدد معتبر وارد کن.',
+      )));
+      return;
+    }
     setState(() {
       final task = <String, dynamic>{
         'title': name,
@@ -357,6 +363,22 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
         tasks: tasks.where((task) => task['date'] == today).toList(),
         momentum: momentum,
         learningStart: Column(children: [
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.support_agent),
+            title: const Text('مشاور من · ضبط آفلاین'),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (route) => Directionality(
+                textDirection: TextDirection.rtl,
+                child: AdvisorScreen(
+                  onPlan: () {
+                    Navigator.of(route).pop();
+                    openTodayPlan();
+                  },
+                ),
+              ),
+            )),
+          ),
           const AdventureEntry(scope: 'personal'),
           ListTile(
             contentPadding: EdgeInsets.zero,

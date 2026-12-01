@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -11,6 +10,8 @@ import 'package:record_platform_interface/record_platform_interface.dart';
 import 'package:taranom_hamdeli/screens/advisor_screen.dart';
 import 'package:taranom_hamdeli/services/advisor_inbox.dart';
 import 'package:taranom_hamdeli/services/mobile_auth_service.dart';
+
+import 'record_fixture.dart';
 
 void main() {
   test(
@@ -34,8 +35,8 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      final origin = Uri.parse(const String.fromEnvironment('API_BASE_URL'))
-          .origin;
+      final origin =
+          Uri.parse(const String.fromEnvironment('API_BASE_URL')).origin;
       FlutterSecureStorage.setMockInitialValues({
         'mobile_access_token': 'access',
         'mobile_refresh_token': 'refresh',
@@ -81,7 +82,7 @@ void main() {
       expect(advisorAudioMime(aac), "audio/aac");
       expect(voiceSeconds, 180);
       final originalRecorder = RecordPlatform.instance;
-      final recorder = _RecorderFixture();
+      final recorder = RecorderFixture();
       RecordPlatform.instance = recorder;
       addTearDown(() => RecordPlatform.instance = originalRecorder);
       final home = MaterialApp(
@@ -159,42 +160,4 @@ void main() {
     },
     skip: const String.fromEnvironment('API_BASE_URL').isEmpty,
   );
-}
-
-class _RecorderFixture extends RecordPlatform {
-  late StreamController<Uint8List> samples;
-
-  @override
-  Future<void> create(String recorderId) async {}
-
-  @override
-  Future<bool> hasPermission(String recorderId, {bool request = true}) async =>
-      true;
-
-  @override
-  Stream<RecordState> onStateChanged(String recorderId) => const Stream.empty();
-
-  @override
-  Future<Stream<Uint8List>> startStream(
-    String recorderId,
-    RecordConfig config,
-  ) async {
-    expect(config.sampleRate, voiceSampleRate);
-    expect(config.encoder, AudioEncoder.aacLc);
-    expect(config.bitRate, 24000);
-    samples = StreamController<Uint8List>.broadcast();
-    return samples.stream;
-  }
-
-  @override
-  Future<String?> stop(String recorderId) async {
-    unawaited(samples.close());
-    return null;
-  }
-
-  @override
-  Future<void> dispose(String recorderId) async {}
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

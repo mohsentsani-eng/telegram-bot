@@ -11,16 +11,21 @@ import 'package:record/record.dart';
 import '../services/advisor_inbox.dart';
 import '../services/mobile_auth_service.dart';
 import '../theme/apex_components.dart';
+import '../theme/learning_landmark.dart';
 
 class AdvisorScreen extends StatefulWidget {
   const AdvisorScreen({
     super.key,
-    required this.studentId,
+    this.studentId,
+    this.onSignIn,
+    this.simulation = false,
     required this.onPlan,
     this.auth,
   });
 
-  final int studentId;
+  final int? studentId;
+  final VoidCallback? onSignIn;
+  final bool simulation;
   final VoidCallback onPlan;
   final MobileAuthService? auth;
 
@@ -31,7 +36,12 @@ class AdvisorScreen extends StatefulWidget {
 class _AdvisorScreenState extends State<AdvisorScreen>
     with WidgetsBindingObserver {
   late final _auth = widget.auth ?? MobileAuthService();
-  late final _inbox = AdvisorInbox(_auth.studyToolScope(widget.studentId));
+  late final _inbox = AdvisorInbox(
+    widget.studentId == null
+        ? 'personal_voice'
+        : _auth.studyToolScope(widget.studentId!),
+  );
+  bool get _local => widget.studentId == null;
   final _text = TextEditingController();
   AudioRecorder? _recorder;
   AudioPlayer? _player;
@@ -49,7 +59,10 @@ class _AdvisorScreenState extends State<AdvisorScreen>
   bool _recording = false;
   bool _audioBusy = false;
   bool _ready = false;
+  bool _storageAvailable = false;
   bool _offline = false;
+  bool _playing = false;
+  StreamSubscription<PlayerState>? _playerState;
   String? _notice;
 
   List<Map<String, dynamic>> _rows(String key) =>
@@ -80,6 +93,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
     _recordingLimit?.cancel();
     unawaited(_audioSubscription?.cancel());
     unawaited(_recorder?.dispose());
+    unawaited(_playerState?.cancel());
     unawaited(_player?.dispose());
     _text.dispose();
     super.dispose();
@@ -87,32 +101,54 @@ class _AdvisorScreenState extends State<AdvisorScreen>
 
   Future<void> _load() async {
     try {
-      final stored = await _inbox.load();
-      final cached = await _auth.cachedCounselor(widget.studentId);
+      final id = widget.studentId;
+      final stored =
+          widget.simulation ? <String, dynamic>{} : await _inbox.load();
+      final cached = id == null ? null : await _auth.cachedCounselor(id);
+      final rawDraft = stored['draft_audio'];
+      final draft = rawDraft is String ? base64Decode(rawDraft) : null;
       if (!mounted) return;
       setState(() {
         _data = stored;
         _assignment = cached?['assignment'] as Map<String, dynamic>?;
+        _draft = draft;
         _ready = true;
+        _storageAvailable = true;
         _offline = true;
       });
       await _refresh();
     } catch (_) {
-      if (mounted) setState(() => _notice = 'خواندن صندوق پیام ممکن نشد.');
+      if (mounted)
+        setState(() {
+          _ready = true;
+          _offline = true;
+          _notice =
+              'خواندن پیام‌های ذخیره‌شده ممکن نشد. می‌توانی ضبط کنی؛ برای پیام‌ها دوباره تلاش کن.';
+        });
     }
   }
 
   Future<void> _save(Map<String, dynamic> data) async {
-    await _inbox.save(data);
+    if (!widget.simulation && !_storageAvailable)
+      throw StateError('Draft storage unavailable');
+    if (!widget.simulation) await _inbox.save(data);
     if (mounted) setState(() => _data = data);
   }
 
   Future<void> _refresh() async {
-    if (!mounted || !_ready || _busy || _recording || _audioBusy) return;
+    if (!mounted ||
+        _local ||
+        !_storageAvailable ||
+        _busy ||
+        _recording ||
+        _audioBusy) return;
     if (ModalRoute.of(context)?.isCurrent != true) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _notice = null;
+    });
     try {
-      final id = widget.studentId;
+      final id = widget.studentId!;
       final context = await _auth.fetchCounselor(id);
       final assignment = context['assignment'] as Map<String, dynamic>?;
       if (!mounted) return;
@@ -131,6 +167,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
       final eligible = _rows('queue')
           .where((row) => row['assignment_id'] == assignmentId)
           .toList();
+      var sent = false;
       for (final message in eligible) {
         if (!mounted) return;
         if (message['attachment'] != null && thread['attachments'] != true) {
@@ -141,6 +178,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
           continue;
         }
         await _auth.sendAdvisorMessage(id, message);
+        sent = true;
         final queue = _rows('queue')
             .where((row) => row['event_id'] != message['event_id'])
             .toList();
@@ -161,9 +199,23 @@ class _AdvisorScreenState extends State<AdvisorScreen>
           'messages': messages.take(60).toList(),
         });
       }
+      if (sent && mounted) {
+        final delivered = await _auth.fetchAdvisorMessages(id);
+        if (!mounted) return;
+        if (delivered['assignment_id'] == assignmentId &&
+            (delivered['messages'] as List).isNotEmpty) {
+          await _save({..._data, 'messages': delivered['messages']});
+        }
+      }
       if (mounted) setState(() => _offline = false);
     } catch (_) {
-      if (mounted) setState(() => _offline = true);
+      if (mounted)
+        setState(() {
+          _offline = true;
+          _notice = _rows('queue').isEmpty
+              ? 'ارتباط با سامانه برقرار نشد. ضبط و پیش‌نمایش روی گوشی در دسترس است.'
+              : 'ارسال تأیید نشد. پیام در صف مانده است. پس از اتصال تازه‌سازی کن.';
+        });
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -172,12 +224,18 @@ class _AdvisorScreenState extends State<AdvisorScreen>
   Future<void> _enqueue() async {
     final assignmentId = _assignment?['id'] as int?;
     final text = _text.text.trim();
-    if (_busy ||
-        _audioBusy ||
-        _recording ||
-        assignmentId == null ||
-        (text.isEmpty && _draft == null && _attachment == null))
+    if (_busy || _audioBusy || _recording) return;
+    if (assignmentId == null) {
+      setState(() => _notice = _local
+          ? 'برای ارسال با حساب دانش‌آموز وارد شو و مشاور تخصیص‌یافته داشته باش.'
+          : 'مشاور تخصیص‌یافته در دسترس نیست. پس از اتصال، صفحه را تازه‌سازی کن.');
       return;
+    }
+    if (text.isEmpty && _draft == null && _attachment == null) {
+      setState(
+          () => _notice = 'پیش از ارسال، متن بنویس یا صدا و پیوست اضافه کن.');
+      return;
+    }
     if (_rows('queue').length >= 3) {
       setState(() => _notice = 'صف پر است. ابتدا یک پیام را ارسال یا حذف کن.');
       return;
@@ -217,6 +275,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
       await _save({
         ..._data,
         'queue': [..._rows('queue'), message],
+        'draft_audio': null,
       });
       if (!mounted) return;
       _text.clear();
@@ -246,9 +305,8 @@ class _AdvisorScreenState extends State<AdvisorScreen>
     try {
       await _save({
         ..._data,
-        'queue': _rows('queue')
-            .where((row) => row['event_id'] != eventId)
-            .toList(),
+        'queue':
+            _rows('queue').where((row) => row['event_id'] != eventId).toList(),
       });
     } catch (_) {
       if (mounted) setState(() => _notice = 'حذف پیام ممکن نشد.');
@@ -314,10 +372,16 @@ class _AdvisorScreenState extends State<AdvisorScreen>
       await _recorder?.stop();
       final bytes = _encoded.takeBytes();
       if (!mounted) return;
-      setState(() {
-        _draft = bytes.isEmpty ? null : bytes;
-        if (_draft == null) _notice = 'صدایی ثبت نشد. دوباره تلاش کن.';
-      });
+      if (bytes.isEmpty) {
+        setState(() => _notice = 'صدایی ثبت نشد. دوباره تلاش کن.');
+      } else {
+        setState(() => _draft = bytes);
+        await _save({..._data, 'draft_audio': base64Encode(bytes)});
+        if (mounted)
+          setState(() => _notice = widget.simulation
+              ? 'پیش‌نویس این نمایش آماده است.'
+              : 'صدا روی گوشی ذخیره شد. برای شنیدن، پیش‌نمایش را بزن.');
+      }
     } catch (_) {
       if (mounted) setState(() => _notice = 'ذخیرهٔ ضبط ممکن نشد.');
     } finally {
@@ -340,10 +404,86 @@ class _AdvisorScreenState extends State<AdvisorScreen>
     }
     try {
       final player = _player ??= AudioPlayer();
+      _playerState ??= player.onPlayerStateChanged.listen((state) {
+        if (mounted) setState(() => _playing = state == PlayerState.playing);
+      });
       await player.stop();
       await player.play(BytesSource(wave, mimeType: advisorAudioMime(wave)));
     } catch (_) {
       if (mounted) setState(() => _notice = 'پخش پیش‌نمایش ممکن نشد.');
+    }
+  }
+
+  Future<void> _stopPreview() async {
+    try {
+      await _player?.stop();
+    } catch (_) {
+      if (mounted) setState(() => _notice = 'توقف پخش ممکن نشد.');
+    }
+  }
+
+  Future<void> _importLocalDraft() async {
+    if (_audioBusy ||
+        _busy ||
+        _draft != null ||
+        _recording ||
+        _attachment != null) return;
+    final allow = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('آوردن پیش‌نویس محلی'),
+        content: const Text(
+            'فقط اگر ضبط محلی متعلق به خودت است، آن را به این حساب کپی کن. ارسال دوباره تأیید جداگانه می‌خواهد.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('انصراف')),
+          FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('کپی پیش‌نویس')),
+        ],
+      ),
+    );
+    if (!mounted || allow != true || _audioBusy || _busy || _draft != null)
+      return;
+    setState(() => _audioBusy = true);
+    try {
+      final local = await AdvisorInbox('personal_voice').load();
+      final raw = local['draft_audio'];
+      if (raw is! String) {
+        if (mounted)
+          setState(() => _notice = 'پیش‌نویس محلی روی این گوشی پیدا نشد.');
+        return;
+      }
+      final bytes = base64Decode(raw);
+      await _save({..._data, 'draft_audio': raw});
+      if (mounted)
+        setState(() {
+          _draft = bytes;
+          _notice = 'پیش‌نویس کپی شد. پیش از ارسال آن را بشنو.';
+        });
+    } catch (_) {
+      if (mounted) setState(() => _notice = 'خواندن پیش‌نویس محلی ممکن نشد.');
+    } finally {
+      if (mounted) setState(() => _audioBusy = false);
+    }
+  }
+
+  Future<void> _deleteDraft() async {
+    if (_audioBusy || _busy) return;
+    setState(() => _audioBusy = true);
+    try {
+      await _save({..._data, 'draft_audio': null});
+      if (mounted)
+        setState(() {
+          _draft = null;
+          _notice = 'ضبط پاک شد.';
+        });
+      await _player?.release();
+    } catch (_) {
+      if (mounted) setState(() => _notice = 'پاک کردن ضبط ممکن نشد.');
+    } finally {
+      if (mounted) setState(() => _audioBusy = false);
     }
   }
 
@@ -390,7 +530,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
     setState(() => _audioBusy = true);
     try {
       final bytes = await _auth.fetchAdvisorMedia(
-        widget.studentId,
+        widget.studentId!,
         id,
         attachment: true,
       );
@@ -439,10 +579,12 @@ class _AdvisorScreenState extends State<AdvisorScreen>
     if (_audioBusy || _recording) return;
     setState(() => _audioBusy = true);
     try {
-      final audio = await _auth.fetchAdvisorMedia(widget.studentId, messageId);
+      final audio = await _auth.fetchAdvisorMedia(widget.studentId!, messageId);
       if (mounted) await _play(audio);
     } catch (_) {
-      if (mounted) setState(() => _notice = 'دریافت صدا به اتصال نیاز دارد.');
+      if (mounted)
+        setState(() => _notice =
+            'صدا در دسترس نیست. پس از ورود و اتصال، صفحه را تازه‌سازی کن.');
     } finally {
       if (mounted) setState(() => _audioBusy = false);
     }
@@ -459,51 +601,69 @@ class _AdvisorScreenState extends State<AdvisorScreen>
       appBar: AppBar(
         title: const Text('مشاور من'),
         actions: [
-          IconButton(
-            tooltip: 'تازه‌سازی پیام‌ها',
-            onPressed: _busy
-                ? null
-                : _ready
-                ? _refresh
-                : _load,
-            icon: const Icon(Icons.refresh),
-          ),
+          if (!_local)
+            IconButton(
+              tooltip: 'تازه‌سازی پیام‌ها',
+              onPressed: _busy
+                  ? null
+                  : _ready
+                      ? _refresh
+                      : _load,
+              icon: const Icon(Icons.refresh),
+            ),
         ],
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const CircleAvatar(child: Icon(Icons.support_agent)),
-            title: Text(_assignment?['name']?.toString() ?? 'مشاور من'),
-            subtitle: Text(
-              _offline
-                  ? 'نمایش اطلاعات ذخیره‌شده'
-                  : 'ارتباط با مشاور تخصیص‌یافته',
-            ),
+          LearningLandmark(
+            title: _assignment?['name']?.toString() ?? 'استودیوی گزارش',
+            subtitle: widget.simulation
+                ? 'نمایش همایش · ارتباط شبیه‌سازی‌شده'
+                : _local
+                    ? 'حساب محلی · ضبط و پخش روی گوشی'
+                    : _offline
+                        ? 'انتظار اتصال · اطلاعات ذخیره‌شده'
+                        : 'ارتباط با مشاور تخصیص‌یافته',
+            celebrating: _draft != null,
           ),
+          const SizedBox(height: 8),
           FilledButton.tonalIcon(
             onPressed: _recording || _audioBusy ? null : widget.onPlan,
             icon: const Icon(Icons.calendar_today_outlined),
-            label: const Text('برنامهٔ امروز و هفته'),
+            label: Text(_local && !widget.simulation
+                ? 'برنامهٔ شخصی'
+                : 'برنامهٔ امروز و هفته'),
           ),
           if (_busy && !_confirming) const LinearProgressIndicator(),
-          if (_notice != null) Text(_notice!),
-          if (_ready && assignmentId == null)
+          if (_notice != null)
+            Semantics(liveRegion: true, child: Text(_notice!)),
+          if (_local && widget.onSignIn != null)
+            TextButton(
+                onPressed: widget.onSignIn,
+                child: const Text('رفتن به ورود دانش‌آموز')),
+          if (!_local && _ready && _draft == null && !_recording)
+            TextButton(
+              onPressed: _busy || _audioBusy || _attachment != null
+                  ? null
+                  : _importLocalDraft,
+              child: const Text('آوردن پیش‌نویس محلی'),
+            ),
+          if (_ready && assignmentId == null && !_local)
             const Text(
               'برای ارسال پیام، حساب باید مشاور تخصیص‌یافته داشته باشد.',
             ),
-          if (assignmentId != null) ...[
-            const ApexSection('پیام تازه'),
-            TextField(
-              controller: _text,
-              enabled: !_busy,
-              minLines: 2,
-              maxLines: 4,
-              maxLength: 1000,
-              decoration: const InputDecoration(hintText: 'پیامت را بنویس'),
-            ),
+          if (_ready) ...[
+            ApexSection(_local ? 'گزارش صوتی محلی' : 'پیام تازه'),
+            if (!_local)
+              TextField(
+                controller: _text,
+                enabled: !_busy,
+                minLines: 2,
+                maxLines: 4,
+                maxLength: 1000,
+                decoration: const InputDecoration(hintText: 'پیامت را بنویس'),
+              ),
             Wrap(
               spacing: 8,
               children: [
@@ -512,8 +672,8 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                     onPressed: _audioBusy || _busy
                         ? null
                         : _recording
-                        ? _stopRecording
-                        : _startRecording,
+                            ? _stopRecording
+                            : _startRecording,
                     icon: Icon(
                       _recording ? Icons.stop_circle_outlined : Icons.mic_none,
                     ),
@@ -527,21 +687,20 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                     child: const Text('ضبط مجدد'),
                   ),
                   OutlinedButton.icon(
-                    onPressed: _busy ? null : () => _play(audio),
+                    onPressed: _busy || _audioBusy
+                        ? null
+                        : _playing
+                            ? _stopPreview
+                            : () => _play(audio),
                     icon: const Icon(Icons.play_arrow),
-                    label: const Text('پیش‌نمایش'),
+                    label: Text(_playing ? 'توقف پخش' : 'پیش‌نمایش'),
                   ),
                   TextButton(
-                    onPressed: _busy
-                        ? null
-                        : () async {
-                            setState(() => _draft = null);
-                            await _player?.release();
-                          },
+                    onPressed: _busy || _audioBusy ? null : _deleteDraft,
                     child: const Text('حذف ضبط'),
                   ),
                 ],
-                if (_draft == null && !_recording)
+                if (!_local && _draft == null && !_recording)
                   OutlinedButton.icon(
                     onPressed: _busy || _audioBusy ? null : _pickAttachment,
                     icon: const Icon(Icons.attach_file),
@@ -557,15 +716,15 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                     onDeleted: _busy
                         ? null
                         : () => setState(() {
-                            _attachment = null;
-                            _attachmentName = null;
-                          }),
+                              _attachment = null;
+                              _attachmentName = null;
+                            }),
                   ),
                 FilledButton(
-                  onPressed: _busy || _audioBusy || _recording
-                      ? null
-                      : _enqueue,
-                  child: const Text('ارسال به مشاور'),
+                  onPressed:
+                      _busy || _audioBusy || _recording ? null : _enqueue,
+                  child:
+                      Text(_local ? 'شرایط ارسال به مشاور' : 'ارسال به مشاور'),
                 ),
               ],
             ),
@@ -577,13 +736,15 @@ class _AdvisorScreenState extends State<AdvisorScreen>
               title: Text(
                 item['audio'] == null
                     ? (item['attachment'] != null
-                          ? 'پیوست'
-                          : item['text'] as String)
+                        ? 'پیوست'
+                        : item['text'] as String)
                     : 'گزارش صوتی',
               ),
               subtitle: Text(
                 item['assignment_id'] == assignmentId
-                    ? 'روی گوشی ذخیره شده'
+                    ? (_offline
+                        ? 'در انتظار اتصال یا تلاش دوباره'
+                        : 'در صف ارسال')
                     : 'متعلق به تخصیص قبلی مشاور',
               ),
               leading: item['audio'] == null
@@ -615,11 +776,13 @@ class _AdvisorScreenState extends State<AdvisorScreen>
               title: Text(
                 item['text'] == ''
                     ? (item['attachment_type'] != null
-                          ? 'پیوست'
-                          : 'گزارش صوتی ارسال‌شده')
+                        ? 'پیوست'
+                        : 'گزارش صوتی ارسال‌شده')
                     : item['text'] as String,
               ),
-              subtitle: Text(item['author'] == 'student' ? 'شما' : 'مشاور'),
+              subtitle: Text(item['author'] == 'student'
+                  ? 'شما · ثبت در سامانه'
+                  : 'پاسخ مشاور'),
               trailing: _mediaAction(item),
             ),
         ],

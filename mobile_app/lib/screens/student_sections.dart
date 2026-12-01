@@ -57,7 +57,7 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
     });
     try {
       final id = await _auth.cachedStudentId();
-      if (id == null) return;
+      if (id == null) throw StateError('Student session unavailable');
       final pending = await _auth.queuePlanTask(id, (assignment: assignment, plan: plan, index: index));
       if (mounted) setState(() => _pending = pending);
     } catch (_) {
@@ -73,7 +73,7 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
     setState(() => _confirming = true);
     try {
       final id = await _auth.cachedStudentId();
-      if (id == null) return;
+      if (id == null) throw StateError('Student session unavailable');
       final pending = await _auth.discardPriorPlanTasks(id, assignment, plan);
       if (mounted) setState(() => _pending = pending);
     } catch (_) {

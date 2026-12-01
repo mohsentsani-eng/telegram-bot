@@ -1,3 +1,4 @@
+import '../theme/learning_landmark.dart';
 import 'growth_space.dart';
 import 'package:flutter/material.dart';
 import 'package:shamsi_date/shamsi_date.dart';
@@ -268,14 +269,23 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
   }
 
   Future<void> _openAdvisor() async {
-    final id = await MobileAuthService().cachedStudentId();
-    if (!mounted || id == null) return;
+    int? id;
+    try {
+      id = await MobileAuthService().cachedStudentId();
+    } catch (_) {
+      // The local voice route remains usable if session storage is unavailable.
+    }
+    if (!mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (context) => Directionality(
           textDirection: TextDirection.rtl,
           child: AdvisorScreen(
             studentId: id,
+            onSignIn: id == null ? () {
+              Navigator.of(context).pop();
+              _logout();
+            } : null,
             onPlan: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => Directionality(
@@ -327,17 +337,28 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
       );
     }
     Future<void> openCompanion() async {
-      final id = await MobileAuthService().cachedStudentId();
-      if (!mounted || id == null) return;
+      int? id;
+      try {
+        id = await MobileAuthService().cachedStudentId();
+      } catch (_) {}
+      final studentId = id;
+      if (!mounted) return;
+      if (studentId == null) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('نشست دانش‌آموز در دسترس نیست. از داشبورد آفلاین استفاده کن.'),
+        ));
+        _openPersonal();
+        return;
+      }
       Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (routeContext) => StudyCompanionScreen(
-            studentId: id,
+            studentId: studentId,
             activities: _activities,
             momentum: momentum,
             onChallenge: () {
               Navigator.of(routeContext).pop();
-              _openEquation(id);
+              _openEquation(studentId);
             },
             onReport: () {
               Navigator.of(routeContext).pop();
@@ -408,11 +429,12 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                 const Chip(label: Text('حساب آزمایشی')),
             ],
           ),
-          ApexSection(
-            'مسیر مطالعه',
-            detail: fa('${jalali.year}/${jalali.month}/${jalali.day}'),
+          LearningLandmark(
+            title: active ? 'قدم امروز ثبت شد' : 'مسیر امروز',
+            subtitle: fa('${jalali.year}/${jalali.month}/${jalali.day}'),
+            celebrating: active,
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Wrap(
             spacing: 8,
             runSpacing: 4,
@@ -425,7 +447,12 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
               OutlinedButton.icon(
                 onPressed: () => _goToTab(1),
                 icon: const Icon(Icons.calendar_today_outlined),
-                label: Text(_newPlan ? 'برنامهٔ جدید مشاور' : 'برنامه و تکالیف'),
+                label: Text(_newPlan ? 'برنامهٔ جدید مشاور' : 'برنامه من'),
+              ),
+              OutlinedButton.icon(
+                onPressed: openProgress,
+                icon: const Icon(Icons.insights_outlined),
+                label: const Text('پیشرفت من'),
               ),
             ],
           ),
@@ -447,16 +474,11 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
             ),
           if (_learningScope case final String scope)
             AdventureEntry(scope: scope, studentId: _studentId),
-          AvaHero(
-            title: active ? 'قدم امروز ثبت شد' : 'آماده‌ای شروع کنیم؟',
-            guidance: active
-                ? 'اگر انرژی داری، یک مرور کوتاه کافیه.'
-                : 'یک درس آشنا بردار و از یک مرور کوتاه شروع کن.',
-            celebrating: active,
-            onPlan: () => _goToTab(1),
-            onReport: () => _goToTab(3),
-            onFocus: () => _openTool(wellbeing: false),
-          ),
+          if (_learningScope == null)
+            FilledButton.tonal(
+              onPressed: _openPersonal,
+              child: const Text('شروع یادگیری آفلاین'),
+            ),
           Card(
             child: ListTile(
               leading: const Icon(Icons.auto_awesome_rounded),
@@ -496,14 +518,20 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
               ));
             },
           ),
-          JourneyActions(
-            onMood: () => _openTool(wellbeing: true),
-            onProgress: openProgress,
-          ),
-          MissionBoard(
-            momentum: momentum,
-            onFocus: () => _openTool(wellbeing: false),
-            onReport: () => _goToTab(3),
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: const Text('ابزارهای مطالعه'),
+            children: [
+              JourneyActions(
+                onMood: () => _openTool(wellbeing: true),
+                onProgress: openProgress,
+              ),
+              MissionBoard(
+                momentum: momentum,
+                onFocus: () => _openTool(wellbeing: false),
+                onReport: () => _goToTab(3),
+              ),
+            ],
           ),
           if (pending > 0)
             Card(

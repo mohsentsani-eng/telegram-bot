@@ -1,10 +1,10 @@
+import 'advisor_screen.dart';
 import 'conference_screen.dart';
-import '../theme/atlas.dart';
+import '../theme/learning_landmark.dart';
 import 'package:flutter/material.dart';
 
 import '../services/mobile_auth_service.dart';
 import '../theme/apex_components.dart';
-import 'apex_dashboard.dart';
 import 'apex_demo_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -95,19 +95,20 @@ class _LoginScreenState extends State<LoginScreen> {
       textDirection: TextDirection.rtl,
       child: Scaffold(
         body: SafeArea(
-          child: Center(
+          child: Align(
+            alignment: Alignment.topCenter,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 480),
               child: ListView(
                 shrinkWrap: true,
                 padding: const EdgeInsets.all(20),
                 children: [
-                  const AtlasPanel(
+                  const LearningLandmark(
                     title: 'Apex360',
-                    badge: 'ترنم همدلی',
-                    detail: 'امروز از کجا شروع کنیم؟',
-                    companion: AvaCompanion(celebrating: false, size: 92),
+                    minHeight: 156,
+                    subtitle: 'ترنم همدلی · امروز از کجا شروع کنیم؟',
                   ),
+                  const SizedBox(height: 10),
                   Card(
                     child: ListTile(
                       leading: const Icon(Icons.phone_android_rounded),
@@ -122,6 +123,21 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                     ),
+                  ),
+                  FilledButton.tonalIcon(
+                    onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                      builder: (route) => Directionality(
+                        textDirection: TextDirection.rtl,
+                        child: AdvisorScreen(
+                          onSignIn: () => Navigator.of(route).pop(),
+                          onPlan: () => Navigator.of(route).push(MaterialPageRoute<void>(
+                            builder: (_) => ApexDemoScreen(onThemeChanged: widget.onThemeChanged),
+                          )),
+                        ),
+                      ),
+                    )),
+                    icon: const Icon(Icons.mic_none),
+                    label: const Text('مشاور من · ضبط آفلاین'),
                   ),
                   OutlinedButton.icon(
                     onPressed: () => Navigator.of(context).push(
