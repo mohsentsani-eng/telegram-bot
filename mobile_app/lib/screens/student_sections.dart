@@ -2,6 +2,8 @@ import '../theme/atlas.dart';
 import 'dart:async';
 
 import '../services/mobile_auth_service.dart';
+import '../services/plan_task_queue.dart';
+import 'learning_lab.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,8 +13,9 @@ import '../theme/apex_components.dart';
 import '../theme/education_profile.dart';
 
 class StudyPlanScreen extends StatefulWidget {
-  const StudyPlanScreen({super.key, this.active = true, this.onPersonal});
+  const StudyPlanScreen({super.key, this.active = true, this.onPersonal, this.onNewPlan});
   final VoidCallback? onPersonal;
+  final ValueChanged<bool>? onNewPlan;
 
   final bool active;
 
@@ -28,7 +31,57 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
   bool _offline = false;
   bool _confirming = false;
   String? _receiptError;
-  String? _dayFilter;
+  DateTime? _dateFilter;
+  int _weekOffset = 0;
+  static const _days = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه'];
+
+  String _dayName(DateTime date) => _days[(date.weekday + 1) % 7];
+
+  DateTime _calendarDate(DateTime today, int day) =>
+      DateTime(today.year, today.month, today.day - (today.weekday + 1) % 7 + 7 * _weekOffset + day);
+
+  String _dateKey(DateTime date) => date.toIso8601String().substring(0, 10);
+  Set<PendingPlanTask> _pending = {};
+  Timer? _retry;
+
+  void _updatePlanNotice(Map<String, dynamic>? counselor) {
+    final plan = counselor?['plan'] as Map?;
+    widget.onNewPlan?.call(plan != null && plan['received_at'] == null);
+  }
+
+  Future<void> _recordTask(int assignment, int plan, int index) async {
+    if (_loading || _confirming) return;
+    setState(() {
+      _confirming = true;
+      _receiptError = null;
+    });
+    try {
+      final id = await _auth.cachedStudentId();
+      if (id == null) return;
+      final pending = await _auth.queuePlanTask(id, (assignment: assignment, plan: plan, index: index));
+      if (mounted) setState(() => _pending = pending);
+    } catch (_) {
+      if (mounted) setState(() => _receiptError = 'ذخیرهٔ تکلیف روی گوشی ممکن نشد.');
+    } finally {
+      if (mounted) setState(() => _confirming = false);
+    }
+    await _load();
+  }
+
+  Future<void> _discardPrior(int? assignment, int? plan) async {
+    if (_loading || _confirming || _offline) return;
+    setState(() => _confirming = true);
+    try {
+      final id = await _auth.cachedStudentId();
+      if (id == null) return;
+      final pending = await _auth.discardPriorPlanTasks(id, assignment, plan);
+      if (mounted) setState(() => _pending = pending);
+    } catch (_) {
+      if (mounted) setState(() => _receiptError = 'پاک کردن صف قبلی ممکن نشد.');
+    } finally {
+      if (mounted) setState(() => _confirming = false);
+    }
+  }
 
   @override
   void didUpdateWidget(covariant StudyPlanScreen oldWidget) {
@@ -36,7 +89,7 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
     if (widget.active && !oldWidget.active) unawaited(_load());
   }
 
-  Future<void> _confirm(int planId, {int? task}) async {
+  Future<void> _confirm(int planId) async {
     if (_confirming || _loading) return;
     setState(() {
       _confirming = true;
@@ -45,17 +98,15 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
     try {
       final id = await _auth.cachedStudentId();
       if (id == null) throw StateError('Student session unavailable');
-      final context = task == null
-          ? await _auth.confirmPlan(id, planId)
-          : await _auth.completePlanTask(id, planId, task);
-      if (mounted) setState(() => _counselor = context);
+      final context = await _auth.confirmPlan(id, planId);
+      if (mounted) {
+        setState(() => _counselor = context);
+        _updatePlanNotice(context);
+      }
     } catch (_) {
       if (mounted)
         setState(() {
-          _receiptError =
-              task == null
-                  ? 'تأیید دریافت انجام نشد. برنامه را تازه‌سازی و دوباره تلاش کن.'
-                  : 'ثبت انجام تکلیف ممکن نشد. پس از تازه‌سازی دوباره تلاش کن.';
+          _receiptError = 'تأیید دریافت انجام نشد. برنامه را تازه‌سازی و دوباره تلاش کن.';
         });
     } finally {
       if (mounted) setState(() => _confirming = false);
@@ -67,6 +118,13 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _load();
+    _retry = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (widget.active && _pending.isNotEmpty &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+          ModalRoute.of(context)?.isCurrent == true) {
+        unawaited(_load());
+      }
+    });
   }
 
   @override
@@ -76,6 +134,7 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
 
   @override
   void dispose() {
+    _retry?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -90,14 +149,26 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
       final id = await _auth.cachedStudentId();
       if (id == null) throw StateError('حساب دانش‌آموز در دسترس نیست.');
       final cached = await _auth.cachedCounselor(id);
+      final pending = await _auth.pendingPlanTasks(id);
       if (!mounted) return;
-      setState(() => _counselor = cached);
+      setState(() {
+        _counselor = cached;
+        _pending = pending;
+      });
+      _updatePlanNotice(cached);
       final counselor = await _auth.fetchCounselor(id);
-      if (mounted)
-        setState(() {
-          _counselor = counselor;
-          _offline = false;
-        });
+      if (!mounted) return;
+      setState(() {
+        _counselor = counselor;
+        _offline = false;
+      });
+      _updatePlanNotice(counselor);
+      if (pending.isNotEmpty) {
+        final result = await _auth.syncPlanTasks(id, counselor);
+        if (!mounted) return;
+        setState(() => _pending = result);
+        _updatePlanNotice(counselor);
+      }
     } catch (_) {
       final id = await _auth.cachedStudentId();
       if (mounted)
@@ -120,12 +191,30 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
     return fa('${jalali.year}/${jalali.month}/${jalali.day}');
   }
 
+  Widget _dateChip(DateTime date, DateTime today) => ChoiceChip(
+    label: Text('${DateUtils.isSameDay(date, today) ? 'امروز' : _dayName(date)} ${_taskDate(_dateKey(date))}'),
+    selected: DateUtils.isSameDay(date, _dateFilter),
+    onSelected: (selected) => setState(() => _dateFilter = selected ? date : null),
+  );
+
   @override
   Widget build(BuildContext context) {
     final assignment = _counselor?['assignment'] as Map<String, dynamic>?;
     final plan = _counselor?['plan'] as Map<String, dynamic>?;
     final schedule = plan?['schedule'] as List<dynamic>? ?? [];
-    final tasks = plan?['tasks'] as List<dynamic>? ?? [];
+    final tasks = (plan?['tasks'] as List? ?? []).cast<Map<String, dynamic>>();
+    final assignmentId = assignment?['id'] as int?;
+    final planId = plan?['id'] as int?;
+    bool queued(Map<String, dynamic> task) => _pending.any((entry) =>
+        entry.assignment == assignmentId && entry.plan == planId && entry.index == task['index']);
+    final now = DateTime.now();
+    final today = DateUtils.dateOnly(now);
+    final selectedDate = _dateFilter;
+    final urgent = tasks.where((task) {
+      final due = DateTime.tryParse(task['due'] as String);
+      return due != null && !due.isAfter(today) && task['completed'] != true && !queued(task);
+    }).length;
+    final prior = _pending.where((entry) => entry.assignment != assignmentId || entry.plan != planId).length;
     return Scaffold(
       appBar: AppBar(
         title: const Text('برنامه مشاور'),
@@ -140,7 +229,18 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const AtlasPanel(title: 'مسیر پیشنهادی مشاور', terrain: 1),
+          if (plan != null && plan['received_at'] == null)
+            const ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.notifications_active_outlined),
+              title: Text('برنامهٔ جدید مشاور دریافت شد'),
+            ),
+          if (urgent > 0)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.event_available_outlined),
+              title: Text('${fa(urgent)} تکلیف با مهلت امروز یا قبل'),
+            ),
           if (widget.onPersonal != null)
             OutlinedButton.icon(
               onPressed: widget.onPersonal,
@@ -174,29 +274,42 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
                 style: Theme.of(context).textTheme.titleLarge,
               ),
             ),
-          if (schedule.isNotEmpty)
+          if (plan != null && (schedule.isNotEmpty || tasks.isNotEmpty)) ...[
+            Row(
+              children: [
+                Expanded(child: ApexSection(_weekOffset == 0 ? 'این هفته' : 'تقویم هفتگی')),
+                IconButton(
+                  tooltip: 'هفتهٔ قبل', icon: const Icon(Icons.chevron_right),
+                  onPressed: () => setState(() {
+                    _weekOffset--;
+                    _dateFilter = null;
+                  }),
+                ),
+                IconButton(
+                  tooltip: 'هفتهٔ بعد', icon: const Icon(Icons.chevron_left),
+                  onPressed: () => setState(() {
+                    _weekOffset++;
+                    _dateFilter = null;
+                  }),
+                ),
+              ],
+            ),
             Wrap(
               spacing: 8,
               children: [
-                ChoiceChip(
-                  label: const Text('همهٔ روزها'),
-                  selected: _dayFilter == null,
-                  onSelected: (_) => setState(() => _dayFilter = null),
+                ChoiceChip(label: const Text('همه'), selected: selectedDate == null,
+                  onSelected: (_) => setState(() {
+                    _dateFilter = null;
+                  }),
                 ),
-                for (final day
-                    in schedule
-                        .cast<List<dynamic>>()
-                        .map((block) => block[0].toString())
-                        .toSet())
-                  ChoiceChip(
-                    label: Text(day),
-                    selected: _dayFilter == day,
-                    onSelected: (_) => setState(() => _dayFilter = day),
-                  ),
+                for (var index = 0; index < _days.length; index++)
+                  _dateChip(_calendarDate(today, index), today),
               ],
             ),
+          ],
           for (final block in schedule.cast<List<dynamic>>().where(
-            (block) => _dayFilter == null || block[0] == _dayFilter,
+            (block) => selectedDate == null ||
+                block[0].toString().replaceAll('سه شنبه', 'سه‌شنبه') == _dayName(selectedDate),
           ))
             Card(
               child: ListTile(
@@ -208,15 +321,23 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
               ),
             ),
           if (tasks.isNotEmpty) const ApexSection('تقویم تکالیف مشاور'),
-          for (final task in tasks.cast<Map<String, dynamic>>())
+          if (prior > 0)
+            ListTile(
+              title: Text('${fa(prior)} ثبت محلی مربوط به برنامهٔ قبلی'),
+              trailing: TextButton(
+                onPressed: _loading || _confirming || _offline ? null : () => _discardPrior(assignmentId, planId),
+                child: const Text('پاک کردن صف قبلی'),
+              ),
+            ),
+          for (final task in tasks.where((task) => selectedDate == null || task['due'] == _dateKey(selectedDate)))
             ListTile(
               title: Text(task['title'] as String),
-              subtitle: Text(_taskDate(task['due'] as String)),
+              subtitle: Text(queued(task) ? '${_taskDate(task['due'] as String)} · در صف ارسال' : _taskDate(task['due'] as String)),
               trailing: task['completed'] == true
                   ? const Icon(Icons.check_circle_outline, semanticLabel: 'انجام شد')
                   : TextButton(
-                      onPressed: _loading || _confirming || _offline ? null
-                          : () => _confirm(plan!['id'] as int, task: task['index'] as int),
+                      onPressed: _loading || _confirming || queued(task) || assignmentId == null || planId == null ? null
+                          : () => _recordTask(assignmentId, planId, task['index'] as int),
                       child: const Text('انجام شد'),
                     ),
             ),
@@ -245,18 +366,10 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
 }
 
 class TestsScreen extends StatelessWidget {
-  const TestsScreen({super.key});
+  const TestsScreen({super.key, this.scope});
+  final String? scope;
   @override
-  Widget build(BuildContext context) => const _SimpleStudentPage(
-    title: 'آزمون‌های من',
-    subtitle: 'تمرین کن، یاد بگیر و پیشرفتت رو ببین',
-    icon: Icons.quiz_rounded,
-    items: [
-      'آزمون تمرینی ریاضی  •  ۱۵ سؤال',
-      'مرور علوم  •  ۱۰ سؤال',
-      'آزمون مهارت‌های یادگیری  •  دانلود نشده',
-    ],
-  );
+  Widget build(BuildContext context) => LearningLab(scope: scope);
 }
 
 class DailyReportScreen extends StatefulWidget {
@@ -664,83 +777,6 @@ class _DailyReportScreenState extends State<DailyReportScreen>
         ],
         decoration: InputDecoration(labelText: label),
       );
-}
-
-class _SimpleStudentPage extends StatelessWidget {
-  const _SimpleStudentPage({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    required this.items,
-  });
-  final String title, subtitle;
-  final IconData icon;
-  final List<String> items;
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text(
-        'ترنم همدلی',
-        style: TextStyle(fontWeight: FontWeight.w900),
-      ),
-    ),
-    body: ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        Row(
-          children: [
-            Icon(icon, color: Theme.of(context).colorScheme.primary, size: 30),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  Text(subtitle, style: const TextStyle(fontSize: 14)),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 20),
-        const _OfflineNotice(),
-        const SizedBox(height: 14),
-        ...items.map(
-          (item) => Card(
-            margin: const EdgeInsets.only(bottom: 10),
-            child: ListTile(
-              leading: SubjectMark(item),
-              title: Text(
-                item,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              trailing: const Icon(Icons.chevron_left_rounded),
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-class _OfflineNotice extends StatelessWidget {
-  const _OfflineNotice();
-  @override
-  Widget build(BuildContext context) => const Card(
-    child: ListTile(
-      leading: Icon(Icons.info_outline),
-      title: Text('این بخش نمایشی است؛ ذخیره‌سازی فعال نیست.'),
-    ),
-  );
 }
 
 class StudentProfileScreen extends StatefulWidget {

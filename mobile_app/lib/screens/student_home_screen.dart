@@ -1,3 +1,4 @@
+import 'growth_space.dart';
 import 'package:flutter/material.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 
@@ -71,6 +72,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
   String _grade = '', _track = '';
   List<String> _plannedSubjects = [];
   bool _lowEnergy = false;
+  bool _newPlan = false;
   int _learningRevision = 0;
 
   @override
@@ -202,8 +204,14 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
   Widget build(BuildContext context) {
     final pages = <Widget>[
       _homePage(),
-      StudyPlanScreen(active: _selectedIndex == 1, onPersonal: _openPersonal),
-      const TestsScreen(),
+      StudyPlanScreen(
+        active: _selectedIndex == 1,
+        onPersonal: _openPersonal,
+        onNewPlan: (available) {
+          if (mounted && _newPlan != available) setState(() => _newPlan = available);
+        },
+      ),
+      TestsScreen(scope: _learningScope),
       DailyReportScreen(
         active: _selectedIndex == 3,
         timerMinutes: _timerMinutes,
@@ -411,7 +419,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
               OutlinedButton.icon(
                 onPressed: () => _goToTab(1),
                 icon: const Icon(Icons.calendar_today_outlined),
-                label: const Text('برنامه و تکالیف'),
+                label: Text(_newPlan ? 'برنامهٔ جدید مشاور' : 'برنامه و تکالیف'),
               ),
             ],
           ),
@@ -451,6 +459,36 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
               trailing: const Icon(Icons.chevron_left),
               onTap: openCompanion,
             ),
+          ),
+          if (_learningScope case final String scope)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.self_improvement_outlined),
+              title: const Text('بازتاب خصوصی مطالعه'),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => Directionality(
+                  textDirection: TextDirection.rtl,
+                  child: ReflectionScreen(scope: scope),
+                ),
+              )),
+            ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.people_outline),
+            title: const Text('خلاصه برای خانواده'),
+            onTap: () {
+              final first = DateUtils.dateOnly(now).subtract(const Duration(days: 6));
+              final recent = entries.where((entry) => !entry.day.isBefore(first) && !entry.day.isAfter(now));
+              Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => Directionality(
+                  textDirection: TextDirection.rtl,
+                  child: FamilySummaryScreen(
+                    minutes: recent.fold(0, (sum, entry) => sum + entry.minutes),
+                    tests: recent.fold(0, (sum, entry) => sum + entry.tests),
+                  ),
+                ),
+              ));
+            },
           ),
           JourneyActions(
             onMood: () => _openTool(wellbeing: true),

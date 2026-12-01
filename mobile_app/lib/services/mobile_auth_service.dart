@@ -1,4 +1,5 @@
 import 'study_activity_store.dart';
+import 'plan_task_queue.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -304,17 +305,97 @@ class MobileAuthService {
         as String;
   }
 
-  Future<Map<String, dynamic>> completePlanTask(int studentId, int planId, int index) async {
-    final response = await _authenticatedRequest(
-      (token) => _post(
-        Uri.parse('$_endpoint/api/v1/mobile/student/counselor/plans/$planId/tasks/$index/complete'),
-        headers: {'Authorization': 'Bearer $token'},
-      ).timeout(const Duration(seconds: 8)),
-      studentId: studentId,
-    );
-    if (response.statusCode != 200) throw StateError('ثبت تکلیف ممکن نشد.');
-    return fetchCounselor(studentId);
+  final _planTaskOperations = <int, Future<void>>{};
+
+  Future<T> _withTaskQueue<T>(
+    int studentId, Future<T> Function(PlanTaskQueue) operation,
+  ) async {
+    final previous = _planTaskOperations[studentId];
+    final run = () async {
+      await previous;
+      if (_loggingOut || !await _hasMatchingOrigin() || await cachedStudentId() != studentId) {
+        throw StateError('Student session unavailable');
+      }
+      return operation(PlanTaskQueue(studyToolScope(studentId)));
+    }();
+    final barrier = run.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    _planTaskOperations[studentId] = barrier;
+    try {
+      return await run;
+    } finally {
+      if (identical(_planTaskOperations[studentId], barrier)) {
+        _planTaskOperations.remove(studentId);
+      }
+    }
   }
+
+  Future<Set<PendingPlanTask>> pendingPlanTasks(int studentId) =>
+      _withTaskQueue(studentId, (queue) => queue.read());
+
+  Future<Set<PendingPlanTask>> queuePlanTask(int studentId, PendingPlanTask task) =>
+      _withTaskQueue(studentId, (queue) async {
+        final entries = await queue.read();
+        if (entries.length >= 120 && !entries.contains(task)) {
+          throw StateError('Task queue is full');
+        }
+        entries.add(task);
+        await queue.write(entries);
+        return entries;
+      });
+
+  Future<Set<PendingPlanTask>> syncPlanTasks(
+    int studentId, Map<String, dynamic> counselor,
+  ) => _withTaskQueue(studentId, (queue) async {
+    final assignment = counselor['assignment'] as Map<String, dynamic>?;
+    final plan = counselor['plan'] as Map<String, dynamic>?;
+    final entries = await queue.read();
+    final tasks = (plan?['tasks'] as List? ?? []).cast<Map<String, dynamic>>();
+    var refresh = false;
+    for (final entry in entries.toList()) {
+      if (entry.assignment != assignment?['id'] || entry.plan != plan?['id']) continue;
+      final taskIndex = tasks.indexWhere((task) => task['index'] == entry.index);
+      if (taskIndex == -1) continue;
+      if (tasks[taskIndex]['completed'] != true) {
+        final response = await _authenticatedRequest(
+          (token) => _post(
+            Uri.parse('$_endpoint/api/v1/mobile/student/counselor/plans/${entry.plan}/tasks/${entry.index}/complete'),
+            headers: {'Authorization': 'Bearer $token'},
+          ).timeout(const Duration(seconds: 8)),
+          studentId: studentId,
+        );
+        if (response.statusCode != 200) break;
+        final ack = jsonDecode(response.body) as Map;
+        if (ack['plan_id'] != entry.plan || ack['task_index'] != entry.index ||
+            ack['completed'] != true) break;
+        refresh = true;
+        continue;
+      }
+      entries.remove(entry);
+      await queue.write(entries);
+    }
+    if (refresh) {
+      final current = await fetchCounselor(studentId);
+      final activeAssignment = (current['assignment'] as Map?)?['id'];
+      final activePlan = current['plan'] as Map?;
+      final completed = (activePlan?['tasks'] as List? ?? [])
+          .where((task) => task['completed'] == true)
+          .map((task) => task['index']).toSet();
+      entries.removeWhere((task) => task.assignment == activeAssignment &&
+          task.plan == activePlan?['id'] && completed.contains(task.index));
+      await queue.write(entries);
+      counselor.addAll(current);
+    }
+    return entries;
+  });
+
+  Future<Set<PendingPlanTask>> discardPriorPlanTasks(
+    int studentId, int? assignment, int? plan,
+  ) => _withTaskQueue(studentId, (queue) async {
+    final active = (await queue.read()).where((task) =>
+        task.assignment == assignment && task.plan == plan).toSet();
+    await queue.write(active);
+    return active;
+  });
 
   Future<Map<String, dynamic>> fetchAdvisorMessages(int studentId) async {
     final response = await _studentGet('counselor/messages', studentId: studentId);

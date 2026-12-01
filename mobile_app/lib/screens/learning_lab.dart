@@ -1,0 +1,348 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+import '../theme/apex_components.dart';
+
+typedef ReviewCard = ({
+  String id,
+  int grade,
+  String? track,
+  String question,
+  List<String> options,
+  int correct,
+  String explanation
+});
+
+const reviewCards = <ReviewCard>[
+  (
+    id: '7-negatives',
+    grade: 7,
+    track: null,
+    question: 'حاصل ۳− + ۷ چند است؟',
+    options: ['۱۰', '۴', '۴−'],
+    correct: 1,
+    explanation: 'از منفی ۳ هفت گام به راست برو. به ۴ می‌رسی.'
+  ),
+  (
+    id: '7-fractions',
+    grade: 7,
+    track: null,
+    question: 'حاصل یک‌دوم به‌علاوهٔ یک‌چهارم چیست؟',
+    options: ['دو‌ششم', 'دو‌چهارم', 'سه‌چهارم'],
+    correct: 2,
+    explanation: 'یک‌دوم دوچهارم است. با افزودن یک‌چهارم، سه‌چهارم می‌شود.'
+  ),
+  (
+    id: '8-prime',
+    grade: 8,
+    track: null,
+    question: 'کدام عدد اول است؟',
+    options: ['۲۱', '۲۷', '۲۹'],
+    correct: 2,
+    explanation:
+        '۲۹ بر ۲، ۳ یا ۵ بخش‌پذیر نیست. برای آزمون اول‌بودن، بررسی اعداد اول تا ریشهٔ دوم کافی است.'
+  ),
+  (
+    id: '8-pythagoras',
+    grade: 8,
+    track: null,
+    question: 'دو ضلع قائم مثلث ۶ و ۸ هستند. وتر چند است؟',
+    options: ['۱۰', '۱۴', '۱۰۰'],
+    correct: 0,
+    explanation: 'مربع وتر برابر ۳۶ + ۶۴ یعنی ۱۰۰ است. ریشهٔ مثبت آن ۱۰ است.'
+  ),
+  (
+    id: '9-power',
+    grade: 9,
+    track: null,
+    question: 'اگر پایهٔ a صفر نباشد، حاصل توان دوم a ضرب در توان سوم a چیست؟',
+    options: ['a به توان ۶', 'a به توان ۵', 'a به توان ۱'],
+    correct: 1,
+    explanation: 'در ضرب توان‌ها با پایهٔ یکسان، توان‌ها جمع می‌شوند.'
+  ),
+  (
+    id: '9-radical',
+    grade: 9,
+    track: null,
+    question: 'ساده‌شدهٔ ریشهٔ دوم ۷۲ چیست؟',
+    options: [
+      '۶ برابر ریشهٔ دوم ۲',
+      '۸ برابر ریشهٔ دوم ۲',
+      '۳۶ برابر ریشهٔ دوم ۲'
+    ],
+    correct: 0,
+    explanation: '۷۲ برابر ۳۶ ضرب در ۲ است. ریشهٔ دوم ۳۶ را از رادیکال خارج کن.'
+  ),
+  (
+    id: '10-median',
+    grade: 10,
+    track: 'انسانی',
+    question: 'میانهٔ داده‌های ۳، ۵، ۸، ۸ و ۱۱ چند است؟',
+    options: ['۵', '۷', '۸'],
+    correct: 2,
+    explanation: 'در فهرست مرتب پنج‌عضوی، عضو سوم میانه است.'
+  ),
+  (
+    id: '10-average',
+    grade: 10,
+    track: 'انسانی',
+    question: 'میانگین ۸، ۱۰ و ۱۵ چند است؟',
+    options: ['۱۱', '۱۰', '۱۲'],
+    correct: 0,
+    explanation: 'مجموع ۳۳ را بر تعداد داده‌ها، یعنی ۳، تقسیم کن.'
+  ),
+  (
+    id: '10-set',
+    grade: 10,
+    track: 'ریاضی و تجربی',
+    question: 'اشتراک مجموعهٔ {۱، ۲، ۳} با {۲، ۳، ۴} چیست؟',
+    options: ['{۱، ۴}', '{۲، ۳}', '{۱، ۲، ۳، ۴}'],
+    correct: 1,
+    explanation: 'در اشتراک فقط اعضایی می‌مانند که در هر دو مجموعه باشند.'
+  ),
+  (
+    id: '10-pattern',
+    grade: 10,
+    track: 'ریاضی و تجربی',
+    question: 'در دنبالهٔ حسابی ۴، ۷، ۱۰، جملهٔ پنجم چیست؟',
+    options: ['۱۳', '۱۸', '۱۶'],
+    correct: 2,
+    explanation: 'اختلاف ثابت ۳ است. از ۴ چهار بار ۳ اضافه کن.'
+  ),
+];
+
+class LearningLab extends StatefulWidget {
+  const LearningLab({super.key, this.scope});
+  final String? scope;
+
+  @override
+  State<LearningLab> createState() => _LearningLabState();
+}
+
+class _LearningLabState extends State<LearningLab> {
+  static const _storage = FlutterSecureStorage();
+  final _due = <String, DateTime>{};
+  String _track = 'انسانی';
+  int _grade = 7, _index = 0, _correct = 0;
+  bool _quiz = false, _revealed = false, _finished = false, _writing = false;
+  List<ReviewCard> _deck = [];
+  int? _answer;
+
+  String get _prefix => 'apex_review_v1_${widget.scope}';
+
+  @override
+  void initState() {
+    super.initState();
+    _reset();
+    if (widget.scope != null) _load();
+  }
+
+  @override
+  void didUpdateWidget(LearningLab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.scope != widget.scope) {
+      _due.clear();
+      _reset();
+      if (widget.scope != null) _load();
+    }
+  }
+
+  Future<void> _load() async {
+    final scope = widget.scope;
+    final prefix = _prefix;
+    final deadlines = <String, DateTime>{};
+    try {
+      for (final card in reviewCards) {
+        final saved = await _storage.read(key: '${prefix}_${card.id}');
+        final due = DateTime.tryParse(saved ?? '');
+        if (due != null) deadlines[card.id] = due;
+      }
+    } catch (_) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('خواندن زمان مرور ممکن نشد.')),
+        );
+      return;
+    }
+    if (mounted && widget.scope == scope)
+      setState(() {
+        for (final deadline in deadlines.entries) {
+          _due.putIfAbsent(deadline.key, () => deadline.value);
+        }
+        if (_index == 0 && _answer == null && !_revealed && !_writing) _reset();
+      });
+  }
+
+  void _reset() {
+    _deck = reviewCards
+        .where((card) =>
+            card.grade == _grade &&
+            (card.track == null || card.track == _track))
+        .toList();
+    _deck.sort((a, b) => (_due[a.id]?.millisecondsSinceEpoch ?? 0)
+        .compareTo(_due[b.id]?.millisecondsSinceEpoch ?? 0));
+    _index = 0;
+    _correct = 0;
+    _answer = null;
+    _revealed = false;
+    _finished = false;
+  }
+
+  Future<void> _record(bool known) async {
+    if (_writing) return;
+    final card = _deck[_index];
+    final due = DateTime.now().add(Duration(days: known ? 4 : 1));
+    setState(() => _writing = true);
+    try {
+      if (widget.scope != null) {
+        await _storage.write(
+            key: '${_prefix}_${card.id}', value: due.toIso8601String());
+      }
+      if (!mounted) return;
+      setState(() {
+        _due[card.id] = due;
+        if (_index == _deck.length - 1) {
+          _finished = true;
+        } else {
+          _index++;
+          _answer = null;
+          _revealed = false;
+        }
+      });
+    } catch (_) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+              content: Text('ذخیرهٔ مرور ممکن نشد. دوباره تلاش کن.')),
+        );
+    } finally {
+      if (mounted) setState(() => _writing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final card = _deck[_index];
+    return Scaffold(
+      appBar: AppBar(title: const Text('آزمایشگاه یادگیری')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: Image.asset(
+              'assets/illustrations/study-garden.webp',
+              height: 96,
+              fit: BoxFit.cover,
+              cacheWidth: 720,
+              excludeFromSemantics: true,
+            ),
+          ),
+          const ApexSection('ریاضی'),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final (grade, label) in const [
+                (7, 'هفتم'),
+                (8, 'هشتم'),
+                (9, 'نهم'),
+                (10, 'دهم')
+              ])
+                ChoiceChip(
+                  label: Text(label),
+                  selected: _grade == grade,
+                  onSelected: _writing
+                      ? null
+                      : (_) => setState(() {
+                            _grade = grade;
+                            _reset();
+                          }),
+                ),
+            ],
+          ),
+          if (_grade == 10)
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final track in const ['انسانی', 'ریاضی و تجربی'])
+                  ChoiceChip(
+                    label: Text(track),
+                    selected: _track == track,
+                    onSelected: _writing
+                        ? null
+                        : (_) => setState(() {
+                              _track = track;
+                              _reset();
+                            }),
+                  ),
+              ],
+            ),
+          SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, label: Text('فلش‌کارت')),
+              ButtonSegment(value: true, label: Text('آزمون کوتاه')),
+            ],
+            selected: {_quiz},
+            onSelectionChanged: _writing
+                ? null
+                : (values) => setState(() {
+                      _quiz = values.single;
+                      _reset();
+                    }),
+          ),
+          const SizedBox(height: 12),
+          if (_finished) ...[
+            Text(_quiz
+                ? '${fa(_correct)} پاسخ درست از ${fa(_deck.length)}'
+                : 'زمان مرور هر کارت بر اساس پاسخ تو تنظیم شد.'),
+            TextButton(
+                onPressed: () => setState(_reset),
+                child: const Text('شروع دوباره')),
+          ] else ...[
+            Text(card.question, style: Theme.of(context).textTheme.titleLarge),
+            if (_quiz)
+              for (final (index, option) in card.options.indexed)
+                OutlinedButton(
+                  onPressed: _answer != null
+                      ? null
+                      : () => setState(() {
+                            _answer = index;
+                            if (index == card.correct) _correct++;
+                          }),
+                  child: Text(option),
+                )
+            else if (!_revealed)
+              FilledButton(
+                  onPressed: () => setState(() => _revealed = true),
+                  child: const Text('نمایش پاسخ')),
+            if (_answer != null || _revealed) ...[
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(card.options[card.correct]),
+                subtitle: Text(card.explanation),
+              ),
+              if (_quiz)
+                FilledButton(
+                    onPressed: _writing
+                        ? null
+                        : () => _record(_answer == card.correct),
+                    child: const Text('ادامه'))
+              else
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    FilledButton(
+                        onPressed: _writing ? null : () => _record(true),
+                        child: const Text('یادم بود')),
+                    OutlinedButton(
+                        onPressed: _writing ? null : () => _record(false),
+                        child: const Text('نیاز به مرور')),
+                  ],
+                ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+}

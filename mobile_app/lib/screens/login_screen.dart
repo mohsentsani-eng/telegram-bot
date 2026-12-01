@@ -1,3 +1,4 @@
+import 'conference_screen.dart';
 import '../theme/atlas.dart';
 import 'package:flutter/material.dart';
 
@@ -121,6 +122,13 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                     ),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(builder: (_) => const ConferenceScreen()),
+                    ),
+                    icon: const Icon(Icons.visibility_outlined),
+                    label: const Text('نمایش همایش · دادهٔ ساختگی'),
                   ),
                   ApexSection(
                     _local ? 'ورود آزمایشی همایش' : 'ورود به فضای دانش‌آموز',
