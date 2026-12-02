@@ -103,4 +103,34 @@ void main() {
     expect(find.text('۰۳:۰۰'), findsOneWidget);
     expect(find.byType(MotionPress), findsWidgets);
   });
+  testWidgets('in-room controls pause, persist and resume a focus session',
+      (tester) async {
+    const key = 'apex360_focus_v1_room';
+    SharedPreferences.setMockInitialValues({
+      key: const FocusSession(total: 300, paused: 180).encode(),
+    });
+    final prefs = await SharedPreferences.getInstance();
+
+    await tester.pumpWidget(
+      const MaterialApp(home: FocusScreen(scope: 'room')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('روشن کردن نور صحنه'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('خاموش کردن نور صحنه'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('ادامهٔ تمرکز'));
+    await tester.pump();
+    expect(FocusSession.decode(prefs.getString(key)!).endsAt, isNotNull);
+    await tester.tap(find.byTooltip('مکث'));
+    await tester.pumpAndSettle();
+    expect(FocusSession.decode(prefs.getString(key)!).endsAt, isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      const MaterialApp(home: FocusScreen(scope: 'room')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('ادامهٔ تمرکز'), findsOneWidget);
+  });
 }
