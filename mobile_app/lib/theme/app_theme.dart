@@ -21,9 +21,14 @@ abstract final class AppTheme {
       brightness: brightness,
       dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
     ).copyWith(
-      primaryContainer: Color(dark ? 0xFF372D65 : 0xFFE5DEFC),
+      surface: dark ? const Color(0xff151735) : const Color(0xfff8f6ff),
+      surfaceContainer:
+          dark ? const Color(0xff20224a) : const Color(0xffeeebfb),
+      surfaceContainerLowest: dark ? const Color(0xff191b3f) : Colors.white,
+      outlineVariant: dark ? const Color(0xff625a98) : const Color(0xffd5cdec),
+      primaryContainer: Color(dark ? 0xFF3D3375 : 0xFFE5DEFC),
       onPrimaryContainer: Color(dark ? 0xFFF0E8FF : 0xFF291D5B),
-      secondaryContainer: Color(dark ? 0xFF173E46 : 0xFFD8F1F1),
+      secondaryContainer: Color(dark ? 0xFF233F63 : 0xFFD8F1F1),
       onSecondaryContainer: Color(dark ? 0xFFC9F4F2 : 0xFF133C42),
       tertiaryContainer: Color(dark ? 0xFF523C16 : 0xFFFFE4A8),
       onTertiaryContainer: Color(dark ? 0xFFFFE4A8 : 0xFF332305),
@@ -37,10 +42,10 @@ abstract final class AppTheme {
       }),
       fontFamily: 'Vazirmatn',
       scaffoldBackgroundColor:
-          dark ? const Color(0xff141321) : const Color(0xfff4f2fb),
+          dark ? const Color(0xff11132d) : const Color(0xfff4f1fc),
       appBarTheme: AppBarTheme(
         backgroundColor:
-            dark ? const Color(0xff141321) : const Color(0xfff4f2fb),
+            dark ? const Color(0xff11132d) : const Color(0xfff4f1fc),
         elevation: 0,
         centerTitle: false,
         foregroundColor: scheme.onSurface,

@@ -215,7 +215,8 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
         active: _selectedIndex == 1,
         onPersonal: _openPersonal,
         onNewPlan: (available) {
-          if (mounted && _newPlan != available) setState(() => _newPlan = available);
+          if (mounted && _newPlan != available)
+            setState(() => _newPlan = available);
         },
       ),
       _labOpened
@@ -296,10 +297,12 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
           textDirection: TextDirection.rtl,
           child: AdvisorScreen(
             studentId: id,
-            onSignIn: id == null ? () {
-              Navigator.of(context).pop();
-              _logout();
-            } : null,
+            onSignIn: id == null
+                ? () {
+                    Navigator.of(context).pop();
+                    _logout();
+                  }
+                : null,
             onPlan: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => Directionality(
@@ -319,10 +322,10 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
   }
 
   void _openPersonal() => Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => ApexDemoScreen(onThemeChanged: widget.onThemeChanged),
-    ),
-  );
+        MaterialPageRoute<void>(
+          builder: (_) => ApexDemoScreen(onThemeChanged: widget.onThemeChanged),
+        ),
+      );
 
   Widget _homePage() {
     final now = DateTime.now();
@@ -342,14 +345,6 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
     final pending = _activities
         .where((activity) => activity['sync_state'] != 'synced')
         .length;
-    final minutesByDay = <DateTime, int>{};
-    for (final entry in entries) {
-      minutesByDay.update(
-        DateUtils.dateOnly(entry.day),
-        (value) => value + entry.minutes,
-        ifAbsent: () => entry.minutes,
-      );
-    }
     Future<void> openCompanion() async {
       int? id;
       try {
@@ -359,7 +354,8 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
       if (!mounted) return;
       if (studentId == null) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('نشست دانش‌آموز در دسترس نیست. از داشبورد آفلاین استفاده کن.'),
+          content: Text(
+              'نشست دانش‌آموز در دسترس نیست. از داشبورد آفلاین استفاده کن.'),
         ));
         _openPersonal();
         return;
@@ -384,205 +380,193 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
     }
 
     void openProgress() => Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => Scaffold(
-          appBar: AppBar(title: const Text('پیشرفت مطالعه')),
-          body: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              const WorldScene(world: World.trail, title: 'پیشرفت مطالعه', detail: 'مهارت‌ها و آمار هفتگی خودت را مرور کن.'),
-              if (_learningScope case final String scope)
-                SavedEquationSkillMap(scope: scope),
-              StudyAchievements(momentum: momentum),
-              ApexWeekChart(
-                title: 'مطالعه در هفت روز گذشته',
-                unit: 'دقیقه',
-                days: List.generate(7, (index) {
-                  final day = DateTime(
-                    now.year,
-                    now.month,
-                    now.day - 6 + index,
-                  );
-                  return (
-                    label: Jalali.fromDateTime(day).day.toString(),
-                    value: minutesByDay[day] ?? 0,
-                  );
-                }),
+          MaterialPageRoute<void>(
+            builder: (_) => Scaffold(
+              appBar: AppBar(title: const Text('پیشرفت مطالعه')),
+              body: WorldBackdrop(
+                world: World.progress,
+                child: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    const WorldScene(
+                        world: World.progress,
+                        title: 'گزارش پیشرفت',
+                        detail: 'مهارت‌ها و آمار هفتگی خودت را مرور کن.',
+                        height: 200),
+                    StudyReportCharts(entries: entries, now: now),
+                    if (_learningScope case final String scope)
+                      SavedEquationSkillMap(scope: scope),
+                    RewardsEntry(momentum: momentum),
+                    StudyAchievements(momentum: momentum),
+                  ],
+                ),
               ),
-              ApexWeekChart(
-                title: 'تمرین در هفت روز گذشته',
-                unit: 'تست',
-                days: List.generate(7, (index) {
-                  final day = DateTime(
-                    now.year,
-                    now.month,
-                    now.day - 6 + index,
-                  );
-                  final tests = entries
-                      .where((row) => DateUtils.isSameDay(row.day, day))
-                      .fold(0, (n, row) => n + row.tests);
-                  return (
-                    label: Jalali.fromDateTime(day).day.toString(),
-                    value: tests,
-                  );
-                }),
-              ),
-            ],
+            ),
           ),
-        ),
-      ),
-    );
+        );
     return SafeArea(
       bottom: false,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
-        children: [
-          Row(
-            children: [
-              const Expanded(child: TaranomBrand()),
-              if (MobileAuthService.isLocalTest)
-                const Chip(label: Text('حساب آزمایشی')),
-            ],
-          ),
-          LearningLandmark(
-            title: active ? 'قدم امروز ثبت شد' : 'مسیر امروز',
-            subtitle: fa('${jalali.year}/${jalali.month}/${jalali.day}'),
-            celebrating: active,
-            world: World.observatory,
-            minHeight: 222,
-          ),
-          const SizedBox(height: 10),
-          LayoutBuilder(
-            builder: (context, bounds) {
-              final controls = [
-                (Icons.support_agent_rounded, 'مشاور من', _openAdvisor),
-                (Icons.calendar_month_rounded, _newPlan ? 'برنامهٔ جدید مشاور' : 'برنامه من', () => _goToTab(1)),
-                (Icons.insights_rounded, 'پیشرفت من', openProgress),
-              ];
-              final width = bounds.maxWidth;
-              final stacked = width < 325 ||
-                  MediaQuery.textScalerOf(context).scale(14) > 19;
-              return Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final (icon, label, open) in controls)
-                    SizedBox(
-                      width: stacked ? width : (width - 16) / 3,
-                      child: MotionPress(
-                        child: FilledButton.tonal(
-                          onPressed: open,
-                          style: FilledButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
-                          ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(icon, size: 23),
-                              const SizedBox(height: 4),
-                              Text(label, textAlign: TextAlign.center),
-                            ],
+      child: WorldBackdrop(
+        world: World.observatory,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+          children: [
+            Row(
+              children: [
+                const Expanded(child: TaranomBrand()),
+                if (MobileAuthService.isLocalTest)
+                  const Chip(label: Text('حساب آزمایشی')),
+              ],
+            ),
+            LearningLandmark(
+              title: active ? 'قدم امروز ثبت شد' : 'مسیر امروز',
+              subtitle: fa('${jalali.year}/${jalali.month}/${jalali.day}'),
+              celebrating: active,
+              world: World.observatory,
+              minHeight: 222,
+            ),
+            const SizedBox(height: 10),
+            LayoutBuilder(
+              builder: (context, bounds) {
+                final controls = [
+                  (Icons.support_agent_rounded, 'مشاور من', _openAdvisor),
+                  (
+                    Icons.calendar_month_rounded,
+                    _newPlan ? 'برنامهٔ جدید مشاور' : 'برنامه من',
+                    () => _goToTab(1)
+                  ),
+                  (Icons.insights_rounded, 'پیشرفت من', openProgress),
+                ];
+                final width = bounds.maxWidth;
+                final stacked = width < 325 ||
+                    MediaQuery.textScalerOf(context).scale(14) > 19;
+                return Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final (icon, label, open) in controls)
+                      SizedBox(
+                        width: stacked ? width : (width - 16) / 3,
+                        child: MotionPress(
+                          child: FilledButton.tonal(
+                            onPressed: open,
+                            style: FilledButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 6, vertical: 12),
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(icon, size: 23),
+                                const SizedBox(height: 4),
+                                Text(label, textAlign: TextAlign.center),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                ],
-              );
-            },
-          ),
-          if (_learningScope case final String scope)
-            LearningStart(
-              key: ValueKey(_learningRevision),
-              scope: scope,
-              studentId: _studentId,
-              grade: _grade,
-              track: _track,
-              plannedSubjects: _plannedSubjects,
-              history: _activities,
-              lowEnergy: _lowEnergy,
-              onFocus: (minutes) => _openTool(
-                wellbeing: false,
-                challenge: minutes == 5,
-                initialMinutes: minutes,
-              ),
+                  ],
+                );
+              },
             ),
-          if (_learningScope case final String scope)
-            AdventureEntry(scope: scope, studentId: _studentId),
-          if (_learningScope == null)
-            FilledButton.tonal(
-              onPressed: _openPersonal,
-              child: const Text('شروع یادگیری آفلاین'),
-            ),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.auto_awesome_rounded),
-              title: const Text('همراه مطالعهٔ آوا'),
-              subtitle: const Text('چالش پنج‌دقیقه‌ای و قدم بعدی مطالعه'),
-              trailing: const Icon(Icons.chevron_left),
-              onTap: openCompanion,
-            ),
-          ),
-          if (_learningScope case final String scope)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.self_improvement_outlined),
-              title: const Text('بازتاب خصوصی مطالعه'),
-              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => Directionality(
-                  textDirection: TextDirection.rtl,
-                  child: ReflectionScreen(scope: scope),
+            if (_learningScope case final String scope)
+              LearningStart(
+                key: ValueKey(_learningRevision),
+                scope: scope,
+                studentId: _studentId,
+                grade: _grade,
+                track: _track,
+                plannedSubjects: _plannedSubjects,
+                history: _activities,
+                lowEnergy: _lowEnergy,
+                onFocus: (minutes) => _openTool(
+                  wellbeing: false,
+                  challenge: minutes == 5,
+                  initialMinutes: minutes,
                 ),
-              )),
-            ),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.people_outline),
-            title: const Text('خلاصه برای خانواده'),
-            onTap: () {
-              final first = DateUtils.dateOnly(now).subtract(const Duration(days: 6));
-              final recent = entries.where((entry) => !entry.day.isBefore(first) && !entry.day.isAfter(now));
-              Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => Directionality(
-                  textDirection: TextDirection.rtl,
-                  child: FamilySummaryScreen(
-                    minutes: recent.fold(0, (sum, entry) => sum + entry.minutes),
-                    tests: recent.fold(0, (sum, entry) => sum + entry.tests),
-                  ),
-                ),
-              ));
-            },
-          ),
-          ExpansionTile(
-            tilePadding: EdgeInsets.zero,
-            title: const Text('ابزارهای مطالعه'),
-            children: [
-              JourneyActions(
-                onMood: () => _openTool(wellbeing: true),
-                onProgress: openProgress,
               ),
-              MissionBoard(
-                momentum: momentum,
-                onFocus: () => _openTool(wellbeing: false),
-                onReport: () => _goToTab(3),
+            if (_learningScope case final String scope)
+              AdventureEntry(scope: scope, studentId: _studentId),
+            if (_learningScope == null)
+              FilledButton.tonal(
+                onPressed: _openPersonal,
+                child: const Text('شروع یادگیری آفلاین'),
               ),
-            ],
-          ),
-          if (pending > 0)
             Card(
               child: ListTile(
-                leading: const Icon(Icons.cloud_upload_outlined),
-                title: Text('${fa(pending)} گزارش در صف ارسال'),
-                onTap: () => _goToTab(3),
+                leading: const Icon(Icons.auto_awesome_rounded),
+                title: const Text('همراه مطالعهٔ آوا'),
+                subtitle: const Text('چالش پنج‌دقیقه‌ای و قدم بعدی مطالعه'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: openCompanion,
               ),
             ),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.phone_android_rounded),
-              title: const Text('باز کردن داشبورد آفلاین'),
-              onTap: _openPersonal,
+            if (_learningScope case final String scope)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.self_improvement_outlined),
+                title: const Text('بازتاب خصوصی مطالعه'),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => Directionality(
+                    textDirection: TextDirection.rtl,
+                    child: ReflectionScreen(scope: scope),
+                  ),
+                )),
+              ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.people_outline),
+              title: const Text('خلاصه برای خانواده'),
+              onTap: () {
+                final first =
+                    DateUtils.dateOnly(now).subtract(const Duration(days: 6));
+                final recent = entries.where((entry) =>
+                    !entry.day.isBefore(first) && !entry.day.isAfter(now));
+                Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => Directionality(
+                    textDirection: TextDirection.rtl,
+                    child: FamilySummaryScreen(
+                      minutes:
+                          recent.fold(0, (sum, entry) => sum + entry.minutes),
+                      tests: recent.fold(0, (sum, entry) => sum + entry.tests),
+                    ),
+                  ),
+                ));
+              },
             ),
-          ),
-        ],
+            RewardsEntry(momentum: momentum),
+            MissionBoard(
+              momentum: momentum,
+              onFocus: () => _openTool(wellbeing: false),
+              onReport: () => _goToTab(3),
+            ),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: const Text('ابزارهای مطالعه'),
+              children: [
+                JourneyActions(
+                  onMood: () => _openTool(wellbeing: true),
+                  onProgress: openProgress,
+                ),
+              ],
+            ),
+            if (pending > 0)
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.cloud_upload_outlined),
+                  title: Text('${fa(pending)} گزارش در صف ارسال'),
+                  onTap: () => _goToTab(3),
+                ),
+              ),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.phone_android_rounded),
+                title: const Text('باز کردن داشبورد آفلاین'),
+                onTap: _openPersonal,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -154,8 +154,11 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
   Future<void> addTask() async {
     final name = taskController.text.trim();
     if (name.isEmpty || invalidTaskDuration) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
-        name.isEmpty ? 'نام فعالیت را وارد کن.' : 'مدت فعالیت را با عدد معتبر وارد کن.',
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+        name.isEmpty
+            ? 'نام فعالیت را وارد کن.'
+            : 'مدت فعالیت را با عدد معتبر وارد کن.',
       )));
       return;
     }
@@ -254,14 +257,22 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
     setState(resetReport);
     final stored = await save();
     if (mounted && stored && isNew) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(duration: const Duration(seconds: 2),
-        content: Row(children: [
-          TweenAnimationBuilder<double>(tween: Tween(begin: .7,end: 1),
-            duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 340),
-            curve: Curves.easeOutBack, builder: (_, v, child) => Transform.scale(scale:v,child:child),
-            child: AvaCompanion(celebrating: true,mood:savedMood,size:40)),
-          const SizedBox(width: 10), const Expanded(child: Text('یک قدم برای خودت ثبت کردی.')),
-        ])));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          duration: const Duration(seconds: 2),
+          content: Row(children: [
+            TweenAnimationBuilder<double>(
+                tween: Tween(begin: .7, end: 1),
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 340),
+                curve: Curves.easeOutBack,
+                builder: (_, v, child) =>
+                    Transform.scale(scale: v, child: child),
+                child:
+                    AvaCompanion(celebrating: true, mood: savedMood, size: 40)),
+            const SizedBox(width: 10),
+            const Expanded(child: Text('یک قدم برای خودت ثبت کردی.')),
+          ])));
     }
   }
 
@@ -281,7 +292,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
 
   Widget heading(String label) => ApexSection(label);
 
-  StudyMomentum get momentum => StudyMomentum([
+  List<StudyEntry> get studyEntries => [
         for (final row in reports)
           if (DateTime.tryParse(row['date'].toString())
               case final DateTime date)
@@ -290,7 +301,9 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
               minutes: (row['minutes'] as num).toInt(),
               tests: (row['tests'] as num).toInt(),
             ),
-      ], DateTime.now());
+      ];
+
+  StudyMomentum get momentum => StudyMomentum(studyEntries, DateTime.now());
 
   void openTodayPlan() => setState(() {
         if (editingTaskIndex == null) selectedDate = DateTime.now();
@@ -360,7 +373,9 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
 
   Widget home() => ApexDashboard(
         studentName: studentName,
-        recentMood: reports.where((r) => r['date'] == today).firstOrNull?['mood'] as int?,
+        recentMood: reports
+            .where((r) => r['date'] == today)
+            .firstOrNull?['mood'] as int?,
         dateLabel: persianDate(today),
         tasks: tasks.where((task) => task['date'] == today).toList(),
         momentum: momentum,
@@ -391,29 +406,36 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                 data: offlineTheme,
                 child: Directionality(
                   textDirection: TextDirection.rtl,
-                  child: LearningLab(scope: 'personal',
-                    initialGrade: studentGrade, initialTrack: studentTrack),
+                  child: LearningLab(
+                      scope: 'personal',
+                      initialGrade: studentGrade,
+                      initialTrack: studentTrack),
                 ),
               ),
             )),
           ),
           LearningStart(
-          scope: 'personal',
-          grade: studentGrade,
-          track: studentTrack,
-          plannedSubjects: tasks.where((task) => task['date'] == today && task['done'] != true)
-              .map((task) => task['title'].toString()),
-          history: [
-            for (final report in reports)
-              {
-                'subject': report['subject'],
-                'test_count': report['tests'],
-                'created_at': report['date'],
-              },
-          ],
-          lowEnergy: ((reports.where((r) => r['date'] == today).firstOrNull?['mood'] as int?) ?? 3) <= 2,
-          onFocus: (minutes) => openFocus(initialMinutes: minutes),
-        ),
+            scope: 'personal',
+            grade: studentGrade,
+            track: studentTrack,
+            plannedSubjects: tasks
+                .where((task) => task['date'] == today && task['done'] != true)
+                .map((task) => task['title'].toString()),
+            history: [
+              for (final report in reports)
+                {
+                  'subject': report['subject'],
+                  'test_count': report['tests'],
+                  'created_at': report['date'],
+                },
+            ],
+            lowEnergy: ((reports
+                        .where((r) => r['date'] == today)
+                        .firstOrNull?['mood'] as int?) ??
+                    3) <=
+                2,
+            onFocus: (minutes) => openFocus(initialMinutes: minutes),
+          ),
         ]),
         onPlan: openTodayPlan,
         onFocus: openFocus,
@@ -786,13 +808,15 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(
                       labelText: 'زمان دقیق (دقیقه)',
-                      errorText: invalidTaskDuration ? 'عدد ۰ تا ۶۰۰ وارد کن.' : null,
+                      errorText:
+                          invalidTaskDuration ? 'عدد ۰ تا ۶۰۰ وارد کن.' : null,
                     ),
                     onChanged: (value) {
                       final n = int.tryParse(latinDigits(value));
                       setState(() {
                         invalidTaskDuration = n == null || n < 0 || n > 600;
-                        if (n != null && !invalidTaskDuration) plannedMinutes = n;
+                        if (n != null && !invalidTaskDuration)
+                          plannedMinutes = n;
                       });
                     },
                   ),
@@ -844,7 +868,11 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
   Widget plan() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          WorldScene(world: World.calendar, title: 'برنامه شخصی روزانه', detail: 'یک روز را انتخاب کن و قدم‌های همان روز را ببین.', event: (filterDay, tasks.length)),
+          WorldScene(
+              world: World.calendar,
+              title: 'برنامه شخصی روزانه',
+              detail: 'یک روز را انتخاب کن و قدم‌های همان روز را ببین.',
+              event: (filterDay, tasks.length)),
           weekCalendar(),
           Wrap(
             spacing: 8,
@@ -1008,7 +1036,11 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
   Widget report() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          WorldScene(world: World.journal, title: 'ثبت گزارش روزانه', detail: 'درس و زمان مطالعه را انتخاب کن.', event: (reports.length, satisfaction)),
+          WorldScene(
+              world: World.journal,
+              title: 'ثبت گزارش روزانه',
+              detail: 'درس و زمان مطالعه را انتخاب کن.',
+              event: (reports.length, satisfaction)),
           subjectSuggestions(subjectController),
           TextField(
             controller: subjectController,
@@ -1047,21 +1079,55 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
               ),
             ],
           ),
-          Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('موقع مطالعه چه حسی داشتی؟', style: Theme.of(context).textTheme.titleMedium),
-              Wrap(spacing: 4, runSpacing: 4, children: [
-                for (final (i, label) in ['دل‌گرفته','خسته','معمولی','آرام','پرانرژی'].indexed)
-                  Tooltip(message: label, child: Semantics(button:true, selected:mood==i+1,label:label,
-                    child: InkWell(onTap:()=>setState(()=>mood=i+1), borderRadius: BorderRadius.circular(14),
-                      child: DecoratedBox(decoration:BoxDecoration(
-                        color: mood==i+1 ? Theme.of(context).colorScheme.secondaryContainer : Colors.transparent,
-                        borderRadius:BorderRadius.circular(14)),child:Padding(padding:const EdgeInsets.all(4),
-                        child:Column(mainAxisSize:MainAxisSize.min,children:[
-                          AvaCompanion(celebrating:i>=3,mood:i+1,size:40),
-                          Text(label,style:Theme.of(context).textTheme.labelSmall)])))))),
-              ]),
-            ])),
+          Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('موقع مطالعه چه حسی داشتی؟',
+                        style: Theme.of(context).textTheme.titleMedium),
+                    Wrap(spacing: 4, runSpacing: 4, children: [
+                      for (final (i, label) in [
+                        'دل‌گرفته',
+                        'خسته',
+                        'معمولی',
+                        'آرام',
+                        'پرانرژی'
+                      ].indexed)
+                        Tooltip(
+                            message: label,
+                            child: Semantics(
+                                button: true,
+                                selected: mood == i + 1,
+                                label: label,
+                                child: InkWell(
+                                    onTap: () => setState(() => mood = i + 1),
+                                    borderRadius: BorderRadius.circular(14),
+                                    child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                            color: mood == i + 1
+                                                ? Theme.of(context)
+                                                    .colorScheme
+                                                    .secondaryContainer
+                                                : Colors.transparent,
+                                            borderRadius:
+                                                BorderRadius.circular(14)),
+                                        child: Padding(
+                                            padding: const EdgeInsets.all(4),
+                                            child: Column(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  AvaCompanion(
+                                                      celebrating: i >= 3,
+                                                      mood: i + 1,
+                                                      size: 40),
+                                                  Text(label,
+                                                      style: Theme.of(context)
+                                                          .textTheme
+                                                          .labelSmall)
+                                                ])))))),
+                    ]),
+                  ])),
           FilledButton(
             onPressed: addReport,
             child: Text(
@@ -1261,17 +1327,10 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
       0,
       (n, t) => n + ((t['plannedMinutes'] as num?)?.toInt() ?? 0),
     );
-    final testsByDate = <String, int>{};
     final bySubject = <String, int>{};
     final testsBySubject = <String, int>{};
     for (final r in reports.where((r) => recentDates.contains(r['date']))) {
-      final date = r['date'].toString();
       final testCount = (r['tests'] as num).toInt();
-      testsByDate.update(
-        date,
-        (count) => count + testCount,
-        ifAbsent: () => testCount,
-      );
       final name = canonicalSubject(r['subject'].toString());
       bySubject.update(
         name,
@@ -1280,8 +1339,8 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
       );
       testsBySubject.update(
         name,
-        (v) => v + (r['tests'] as int),
-        ifAbsent: () => r['tests'] as int,
+        (v) => v + testCount,
+        ifAbsent: () => testCount,
       );
     }
     final percent = recentTasks.isEmpty
@@ -1290,27 +1349,14 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        const WorldScene(
+            world: World.progress,
+            title: 'گزارش پیشرفت',
+            detail: 'زمان و تمرین‌های خودت را دنبال کن.',
+            height: 205),
+        StudyReportCharts(entries: studyEntries, now: now),
         const SavedEquationSkillMap(scope: 'personal'),
-        const WorldScene(world: World.trail, title: 'پیشرفت هفت روز گذشته', detail: 'زمان و تمرین‌های خودت را دنبال کن.'),
-        ApexWeekChart(
-          title: 'زمان مطالعه',
-          unit: 'دقیقه',
-          days: [
-            for (final day in days)
-              (label: persianDate(day.date).substring(5), value: day.sum),
-          ],
-        ),
-        ApexWeekChart(
-          title: 'تعداد تست',
-          unit: 'تست',
-          days: [
-            for (final day in days)
-              (
-                label: persianDate(day.date).substring(5),
-                value: testsByDate[day.date] ?? 0,
-              ),
-          ],
-        ),
+        RewardsEntry(momentum: momentum),
         StudyAchievements(momentum: momentum),
         Card(
           child: ListTile(
@@ -1590,7 +1636,8 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
     if (!mounted) return;
     try {
       final raw = suppliedRaw ?? clip?.text ?? '';
-      if (raw.length > EncryptedBackup.maxPayloadCharacters) throw const FormatException();
+      if (raw.length > EncryptedBackup.maxPayloadCharacters)
+        throw const FormatException();
       final data = jsonDecode(raw) as Map<String, dynamic>;
       if (data['format'] != 'apex360-backup-v1') throw const FormatException();
       for (final key in ['studentName', 'studentGrade', 'studentTrack']) {
@@ -1740,7 +1787,8 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
   ];
   String normalizedGrade(String value) {
     if (isNinthGrade(value)) return 'نهم';
-    final v = latinDigits(value).trim().replaceFirst(RegExp(r'^پایه\s*'), '').trim();
+    final v =
+        latinDigits(value).trim().replaceFirst(RegExp(r'^پایه\s*'), '').trim();
     final n = int.tryParse(v);
     return n != null && n >= 1 && n <= 12 ? grades[n - 1] : v;
   }
@@ -1753,7 +1801,10 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
   Widget account() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const WorldScene(world: World.sanctuary, title: 'حساب محلی', detail: 'برنامه و گزارش‌های شخصی روی همین گوشی ذخیره می‌شوند.'),
+          const WorldScene(
+              world: World.sanctuary,
+              title: 'حساب محلی',
+              detail: 'برنامه و گزارش‌های شخصی روی همین گوشی ذخیره می‌شوند.'),
           Card(
             child: ListTile(
               leading: const Icon(Icons.person_rounded),
@@ -1850,7 +1901,8 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
               title: const Text('تنظیمات ظاهر'),
               trailing: const Icon(Icons.chevron_left),
               onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => PreferencesScreen(dark: isDark, onThemeChanged: toggleTheme),
+                builder: (_) => PreferencesScreen(
+                    dark: isDark, onThemeChanged: toggleTheme),
               )),
             ),
           ),
@@ -2064,26 +2116,35 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                         playOnMount: false,
                         milliseconds: 225,
                         builder: motionArrival,
-                        child: ListView(
-                        key: ValueKey(tab),
-                        controller: switch (tab) {
-                          1 => planScroll,
-                          3 => reportScroll,
-                          _ => null,
-                        },
-                        padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
-                        children: [
-                          if (!profileComplete) ...[
-                            heading('ابتدا پروفایل خود را تکمیل کنید'),
-                            account(),
-                          ],
-                          if (profileComplete && tab == 0) home(),
-                          if (profileComplete && tab == 1) plan(),
-                          if (profileComplete && tab == 2) progress(),
-                          if (profileComplete && tab == 3) report(),
-                          if (profileComplete && tab == 4) account(),
-                        ],
-                      ),
+                        child: WorldBackdrop(
+                          world: switch (tab) {
+                            1 => World.calendar,
+                            2 => World.progress,
+                            3 => World.journal,
+                            4 => World.sanctuary,
+                            _ => World.observatory,
+                          },
+                          child: ListView(
+                            key: ValueKey(tab),
+                            controller: switch (tab) {
+                              1 => planScroll,
+                              3 => reportScroll,
+                              _ => null,
+                            },
+                            padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+                            children: [
+                              if (!profileComplete) ...[
+                                heading('ابتدا پروفایل خود را تکمیل کنید'),
+                                account(),
+                              ],
+                              if (profileComplete && tab == 0) home(),
+                              if (profileComplete && tab == 1) plan(),
+                              if (profileComplete && tab == 2) progress(),
+                              if (profileComplete && tab == 3) report(),
+                              if (profileComplete && tab == 4) account(),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
           bottomNavigationBar: !ready || !profileComplete

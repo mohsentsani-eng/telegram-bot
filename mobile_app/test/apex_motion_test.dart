@@ -17,7 +17,8 @@ void main() {
       of: find.byType(AvaCompanion),
       matching: find.byType(CustomPaint),
     );
-    CustomPainter pose() => tester.widget<CustomPaint>(painted.first).painter!;
+    CustomPainter pose() =>
+        tester.widget<CustomPaint>(painted.first).foregroundPainter!;
     await tester.pumpAndSettle();
     await tester.tap(find.byType(AvaCompanion));
     await tester.pump();
@@ -44,7 +45,8 @@ void main() {
       of: find.byType(AvaCompanion),
       matching: find.byType(CustomPaint),
     );
-    CustomPainter pose() => tester.widget<CustomPaint>(painted.first).painter!;
+    CustomPainter pose() =>
+        tester.widget<CustomPaint>(painted.first).foregroundPainter!;
     final before = pose();
     await tester.tap(find.byType(AvaCompanion));
     await tester.pump();

@@ -5,16 +5,18 @@ import 'package:flutter/material.dart';
 import 'apex_motion.dart';
 
 enum World {
-  observatory('observatory', Color(0xff171333), Color(0xffeed3ff)),
+  observatory('home-observatory', Color(0xff171333), Color(0xffeed3ff)),
   focus('focus', Color(0xff102c31), Color(0xffa4f3d9)),
   pause('pause', Color(0xff222039), Color(0xffffd6a2)),
-  advisor('advisor', Color(0xff132342), Color(0xffbddbff)),
+  advisor('advisor-room', Color(0xff132342), Color(0xffbddbff)),
   learning('learning', Color(0xff182940), Color(0xffb3e4ff)),
   calendar('calendar', Color(0xff3e202d), Color(0xffffd6aa)),
   journal('journal', Color(0xff38213b), Color(0xffffcfe4)),
   sanctuary('sanctuary', Color(0xff112e36), Color(0xffbdf8e8)),
   trail('trail', Color(0xff251842), Color(0xffdbc9ff)),
-  reward('reward', Color(0xff38242e), Color(0xffffdb9c));
+  adventure('islands', Color(0xff141e48), Color(0xffa4deff)),
+  progress('report-hall', Color(0xff181b44), Color(0xffe6d3ff)),
+  reward('reward-hall', Color(0xff38242e), Color(0xffffdb9c));
 
   const World(this.art, this.ink, this.light);
   final String art;
@@ -118,11 +120,11 @@ class _WorldSceneState extends State<WorldScene> {
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      stops: const [0, .42, .73, 1],
+                      stops: const [0, .43, .76, 1],
                       colors: [
                         world.ink.withValues(alpha: .05),
                         world.ink.withValues(alpha: .14),
-                        world.ink.withValues(alpha: .92),
+                        world.ink.withValues(alpha: .79),
                         world.ink,
                       ],
                     ),
@@ -284,4 +286,66 @@ class _Atmosphere extends CustomPainter {
       oldDelegate.world != world ||
       oldDelegate.progress != progress ||
       oldDelegate.lit != lit;
+}
+
+/// Scenic art and effects are positioned behind the existing interactive view.
+class WorldBackdrop extends StatelessWidget {
+  const WorldBackdrop({
+    super.key,
+    required this.world,
+    required this.child,
+    this.event,
+  });
+
+  final World world;
+  final Widget child;
+  final Object? event;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ExcludeSemantics(
+          child: IgnorePointer(
+            child: RepaintBoundary(
+              child: MotionBeat(
+                event: (world, event),
+                milliseconds: 1300,
+                child: Image.asset(
+                  'assets/worlds/${world.art}.webp',
+                  fit: BoxFit.cover,
+                  alignment: Alignment.topCenter,
+                ),
+                builder: (_, progress, art) => Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    art,
+                    CustomPaint(painter: _Atmosphere(world, progress, false)),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            theme.scaffoldBackgroundColor.withValues(
+                              alpha: dark ? .65 : .89,
+                            ),
+                            theme.scaffoldBackgroundColor,
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        child,
+      ],
+    );
+  }
 }

@@ -46,26 +46,33 @@ class ApexDashboard extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 10),
           child: Row(children: [
-            Expanded(child: Text('سلام، $studentName', style: Theme.of(context).textTheme.headlineSmall)),
+            Expanded(
+                child: Text('سلام، $studentName',
+                    style: Theme.of(context).textTheme.headlineSmall)),
             const SizedBox(width: 8),
-            Text(fa(dateLabel), textDirection: TextDirection.ltr, style: Theme.of(context).textTheme.labelMedium),
+            Text(fa(dateLabel),
+                textDirection: TextDirection.ltr,
+                style: Theme.of(context).textTheme.labelMedium),
           ]),
         ),
         AvaHero(
           title: allDone ? 'همه کارهای امروز تیک خوردن!' : 'قدم بعدی',
           mood: recentMood,
-          guidance: (recentMood ?? 3) <= 2 ? 'اگر دوست داری، امروز یک قدم کوچک بردار یا کمی مکث کن.' : allDone
-              ? 'وقت یک استراحت کوتاهه.'
-              : tasks.isEmpty
-              ? 'یک مرور کوتاه برای شروع کافیه.'
-              : 'از ${tasks.firstWhere((task) => task['done'] != true)['title']} شروع کن.',
+          guidance: (recentMood ?? 3) <= 2
+              ? 'اگر دوست داری، امروز یک قدم کوچک بردار یا کمی مکث کن.'
+              : allDone
+                  ? 'وقت یک استراحت کوتاهه.'
+                  : tasks.isEmpty
+                      ? 'یک مرور کوتاه برای شروع کافیه.'
+                      : 'از ${tasks.firstWhere((task) => task['done'] != true)['title']} شروع کن.',
           celebrating: allDone || momentum.todayMinutes > 0,
           onPlan: onPlan,
           onReport: onReport,
           onFocus: onFocus,
         ),
-        if (learningStart != null) learningStart!,
+        RewardsEntry(momentum: momentum),
         MissionBoard(momentum: momentum, onFocus: onFocus, onReport: onReport),
+        if (learningStart != null) learningStart!,
         JourneyActions(onMood: onMood, onProgress: onProgress),
         ApexSection(
           'هدف‌های امروز',
@@ -143,7 +150,9 @@ class JourneyActions extends StatelessWidget {
                         Text(
                           label,
                           textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.labelLarge
+                          style: Theme.of(context)
+                              .textTheme
+                              .labelLarge
                               ?.copyWith(color: fg),
                         ),
                       ],
@@ -186,18 +195,24 @@ class AvaHero extends StatelessWidget {
       detail: guidance,
       companion: IconButton(
         tooltip: 'از آوا کمک بگیر',
-        onPressed: () => showAva(context, guidance: guidance, onPlan: onPlan, onReport: onReport),
-        icon: AvaCompanion(celebrating: celebrating, mood: mood, size: 78),
+        onPressed: () => showAva(context,
+            guidance: guidance, onPlan: onPlan, onReport: onReport),
+        icon: AvaCompanion(celebrating: celebrating, mood: mood, size: 100),
       ),
       footer: Wrap(spacing: 8, runSpacing: 4, children: [
         FilledButton.icon(
-          style: FilledButton.styleFrom(backgroundColor: AppColors.mint, foregroundColor: AppColors.night),
-          onPressed: onFocus, icon: const Icon(Icons.play_arrow_rounded),
+          style: FilledButton.styleFrom(
+              backgroundColor: AppColors.mint,
+              foregroundColor: AppColors.night),
+          onPressed: onFocus,
+          icon: const Icon(Icons.play_arrow_rounded),
           label: const Text('زمان‌سنج تمرکز'),
         ),
         TextButton.icon(
           style: TextButton.styleFrom(foregroundColor: Colors.white),
-          onPressed: onReport, icon: const Icon(Icons.edit_note), label: const Text('ثبت مطالعه'),
+          onPressed: onReport,
+          icon: const Icon(Icons.edit_note),
+          label: const Text('ثبت مطالعه'),
         ),
       ]),
     );
@@ -280,17 +295,32 @@ class MissionBoard extends StatelessWidget {
               completed: [for (final step in steps) step.$4],
               onVisit: (index) {
                 final step = steps[index];
-                showModalBottomSheet<void>(context: context, showDragHandle: true,
-                  builder: (sheet) => SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      ExpeditionSeal(stage: index, earned: step.$4, size: 66),
-                      Text(ExpeditionMap.names[index], style: theme.textTheme.titleLarge),
-                      Text(step.$2),
-                      if (step.$4) const Text('این نشان امروز ثبت شده است.'),
-                      const SizedBox(height: 12),
-                      FilledButton(onPressed: () { Navigator.pop(sheet); step.$7(); },
-                        child: Text(index == 1 ? 'باز کردن زمان‌سنج' : 'باز کردن گزارش')),
-                    ]))));
+                showModalBottomSheet<void>(
+                    context: context,
+                    showDragHandle: true,
+                    builder: (sheet) => SafeArea(
+                        child: Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                            child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  ExpeditionSeal(
+                                      stage: index, earned: step.$4, size: 66),
+                                  Text(ExpeditionMap.names[index],
+                                      style: theme.textTheme.titleLarge),
+                                  Text(step.$2),
+                                  if (step.$4)
+                                    const Text('این نشان امروز ثبت شده است.'),
+                                  const SizedBox(height: 12),
+                                  FilledButton(
+                                      onPressed: () {
+                                        Navigator.pop(sheet);
+                                        step.$7();
+                                      },
+                                      child: Text(index == 1
+                                          ? 'باز کردن زمان‌سنج'
+                                          : 'باز کردن گزارش')),
+                                ]))));
               },
             ),
             const Divider(height: 20),
@@ -303,16 +333,17 @@ class MissionBoard extends StatelessWidget {
                   child: child,
                 ),
                 child: ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(
-                  Icons.workspace_premium_rounded,
-                  color: c.primary,
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    Icons.workspace_premium_rounded,
+                    color: c.primary,
+                  ),
+                  title: const Text('نشانِ مسیر کاملِ امروز'),
                 ),
-                title: const Text('نشانِ مسیر کاملِ امروز'),
-              ),
               ),
             TweenAnimationBuilder<double>(
-              tween: Tween<double>(begin: 0, end: momentum.pointsToday.toDouble()),
+              tween:
+                  Tween<double>(begin: 0, end: momentum.pointsToday.toDouble()),
               duration: motionDuration(context, 380),
               curve: Curves.easeOutCubic,
               builder: (_, value, __) => Text(
@@ -369,6 +400,44 @@ class ProgressRing extends StatelessWidget {
   }
 }
 
+class RewardsEntry extends StatelessWidget {
+  const RewardsEntry({super.key, required this.momentum});
+
+  final StudyMomentum momentum;
+
+  @override
+  Widget build(BuildContext context) => Card(
+        child: ListTile(
+          leading: const Icon(Icons.workspace_premium_rounded),
+          title: const Text('سطح و پاداش‌ها'),
+          subtitle: Text('${fa(momentum.points)} امتیاز تلاش'),
+          trailing: const Icon(Icons.chevron_left),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => Directionality(
+              textDirection: TextDirection.rtl,
+              child: Scaffold(
+                appBar: AppBar(title: const Text('سطح و پاداش‌ها')),
+                body: WorldBackdrop(
+                  world: World.reward,
+                  child: ListView(
+                    padding: const EdgeInsets.all(14),
+                    children: [StudyAchievements(momentum: momentum)],
+                  ),
+                ),
+              ),
+            ),
+          )),
+        ),
+      );
+}
+
+const _studyLevels = [
+  (0, 'آغازگر'),
+  (1, 'ره‌جو'),
+  (3, 'راه‌بلد'),
+  (7, 'کاوشگر'),
+];
+
 class StudyAchievements extends StatelessWidget {
   const StudyAchievements({super.key, required this.momentum});
   final StudyMomentum momentum;
@@ -378,6 +447,13 @@ class StudyAchievements extends StatelessWidget {
     final c = Theme.of(context).colorScheme;
     final last = momentum.lastActiveDay;
     final jalali = last == null ? null : Jalali.fromDateTime(last);
+    final level =
+        _studyLevels.lastIndexWhere((entry) => entry.$1 <= momentum.activeDays);
+    final next =
+        level + 1 < _studyLevels.length ? _studyLevels[level + 1] : null;
+    final start = _studyLevels[level].$1;
+    final progress =
+        next == null ? 1.0 : (momentum.activeDays - start) / (next.$1 - start);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -387,19 +463,82 @@ class StudyAchievements extends StatelessWidget {
             WorldScene(
               world: World.reward,
               title: 'دفتر نشان‌های من',
-              detail: '${fa(momentum.points)} امتیاز تلاش · ${fa(momentum.activeDays)} روز مطالعه',
-              event: (momentum.points, momentum.activeDays),
-              height: 159,
-              companion: AvaCompanion(celebrating: momentum.activeDays > 0),
+              detail: 'سطح ${fa(level + 1)} · ${_studyLevels[level].$2}',
+              event: (level, momentum.activeDays),
+              height: 258,
+              companion: AvaCompanion(celebrating: level > 0, size: 125),
+              footer: Row(
+                children: [
+                  Expanded(
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 0.0, end: progress),
+                      duration: motionDuration(context, 760),
+                      curve: Curves.easeOutCubic,
+                      builder: (_, value, __) => LinearProgressIndicator(
+                        value: value,
+                        borderRadius: BorderRadius.circular(12),
+                        minHeight: 8,
+                        color: const Color(0xffffcc65),
+                        backgroundColor: const Color(0xff53518a),
+                        semanticsLabel: 'پیشرفت تا نشان بعدی',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text('${fa(momentum.points)} امتیاز',
+                      style: const TextStyle(color: Colors.white)),
+                ],
+              ),
             ),
-            Wrap(spacing: 18, runSpacing: 8, children: [
-              for (final (index, item) in [(1,'ره‌جو'),(3,'راه‌بلد'),(7,'کاوشگر')].indexed)
-                Semantics(label: '${item.$2}، ${fa(item.$1)} روز فعالیت',
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    ExpeditionSeal(stage: index, earned: momentum.activeDays >= item.$1),
-                    Text(item.$2), Text('${fa(item.$1)} روز', style: Theme.of(context).textTheme.labelSmall),
-                  ])),
-            ]),
+            if (next != null)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.lock_open_rounded),
+                title: Text('نشان بعدی • ${next.$2}'),
+                subtitle: Text(
+                    '${fa(next.$1 - momentum.activeDays)} روز فعالیت دیگر'),
+              ),
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                for (final (index, item) in _studyLevels.skip(1).indexed)
+                  FilledButton.tonal(
+                    onPressed: () => showDialog<void>(
+                      context: context,
+                      builder: (context) => AlertDialog(
+                        icon: ExpeditionSeal(
+                          stage: index,
+                          earned: momentum.activeDays >= item.$1,
+                          size: 64,
+                        ),
+                        title: Text(item.$2),
+                        content: Text(momentum.activeDays >= item.$1
+                            ? 'این نشان را با ${fa(item.$1)} روز فعالیت به دست آوردی.'
+                            : 'برای این نشان، در ${fa(item.$1)} روز متفاوت فعالیت ثبت کن.'),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(context),
+                            child: const Text('بستن'),
+                          ),
+                        ],
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ExpeditionSeal(
+                          stage: index,
+                          earned: momentum.activeDays >= item.$1,
+                          size: 25,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(item.$2),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
             Text('بیشترین مطالعه در یک روز: ${fa(momentum.bestMinutes)} دقیقه'),
             Text('طولانی‌ترین پیوستگی شخصی: ${fa(momentum.bestStreak)} روز'),
             if (jalali != null)
@@ -446,9 +585,8 @@ class StudyAchievements extends StatelessWidget {
                           backgroundColor: earned
                               ? c.tertiaryContainer
                               : c.surfaceContainerHighest,
-                          foregroundColor: earned
-                              ? c.onTertiaryContainer
-                              : c.onSurface,
+                          foregroundColor:
+                              earned ? c.onTertiaryContainer : c.onSurface,
                           child: Icon(
                             earned
                                 ? Icons.workspace_premium_rounded
@@ -478,85 +616,86 @@ Future<void> showAva(
   required String guidance,
   required VoidCallback onPlan,
   required VoidCallback onReport,
-}) => showModalBottomSheet<void>(
-  context: context,
-  showDragHandle: true,
-  isScrollControlled: true,
-  useSafeArea: true,
-  builder: (sheet) => SafeArea(
-    child: Directionality(
-      textDirection: TextDirection.rtl,
-      child: ListView(
-        shrinkWrap: true,
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 22),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: AppColors.night,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Row(
-              children: [
-                const AvaCompanion(celebrating: false, focused: true),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'آوا، همراه مطالعه',
-                        style: TextStyle(
-                          color: AppColors.mint,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      Text(
-                        guidance,
-                        style: const TextStyle(color: Colors.white),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 6),
-          ListTile(
-            leading: const Icon(Icons.event_available_rounded),
-            title: const Text('کار بعدی رو انتخاب کن'),
-            subtitle: const Text('یک درس بردار و با ۱۵ دقیقه شروع کن.'),
-            onTap: () {
-              Navigator.pop(sheet);
-              onPlan();
-            },
-          ),
-          const ExpansionTile(
-            leading: Icon(Icons.lightbulb_outline),
-            title: Text('روش مرور آوا'),
+}) =>
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheet) => SafeArea(
+        child: Directionality(
+          textDirection: TextDirection.rtl,
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 22),
             children: [
-              Padding(
-                padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
-                child: Text(
-                  'کتاب را ببند و سه نکته را از حافظه بگو. بعد پاسخ‌هایت را با کتاب بررسی کن.',
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.night,
+                  borderRadius: BorderRadius.circular(20),
                 ),
+                child: Row(
+                  children: [
+                    const AvaCompanion(celebrating: false, focused: true),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'آوا، همراه مطالعه',
+                            style: TextStyle(
+                              color: AppColors.mint,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          Text(
+                            guidance,
+                            style: const TextStyle(color: Colors.white),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 6),
+              ListTile(
+                leading: const Icon(Icons.event_available_rounded),
+                title: const Text('کار بعدی رو انتخاب کن'),
+                subtitle: const Text('یک درس بردار و با ۱۵ دقیقه شروع کن.'),
+                onTap: () {
+                  Navigator.pop(sheet);
+                  onPlan();
+                },
+              ),
+              const ExpansionTile(
+                leading: Icon(Icons.lightbulb_outline),
+                title: Text('روش مرور آوا'),
+                children: [
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    child: Text(
+                      'کتاب را ببند و سه نکته را از حافظه بگو. بعد پاسخ‌هایت را با کتاب بررسی کن.',
+                    ),
+                  ),
+                ],
+              ),
+              ListTile(
+                leading: const Icon(Icons.edit_note_rounded),
+                title: const Text('نتیجه‌ات رو ثبت کن'),
+                subtitle: const Text('زمان مطالعه و تعداد تست‌هایی که زدی.'),
+                onTap: () {
+                  Navigator.pop(sheet);
+                  onReport();
+                },
               ),
             ],
           ),
-          ListTile(
-            leading: const Icon(Icons.edit_note_rounded),
-            title: const Text('نتیجه‌ات رو ثبت کن'),
-            subtitle: const Text('زمان مطالعه و تعداد تست‌هایی که زدی.'),
-            onTap: () {
-              Navigator.pop(sheet);
-              onReport();
-            },
-          ),
-        ],
+        ),
       ),
-    ),
-  ),
-);
+    );
 
 class AvaCompanion extends StatefulWidget {
   const AvaCompanion({
@@ -579,211 +718,334 @@ class _AvaCompanionState extends State<AvaCompanion> {
 
   @override
   Widget build(BuildContext context) => Semantics(
-    button: true,
-    label: widget.celebrating ? 'آوا، همراه موفقیت' : 'آوا، همراه مطالعه',
-    hint: 'برای سلام به آوا لمس کن',
-    child: InkResponse(
-      radius: widget.size / 2,
-      onTap: () => setState(() => _greetings++),
-      child: RepaintBoundary(
-        child: MotionBeat(
-          event: (widget.celebrating, widget.focused, widget.mood, _greetings),
-          milliseconds: 840,
-          child: SizedBox.square(dimension: widget.size),
-          builder: (_, progress, child) {
-            final lift = progress == 1 ? 0.0 : math.sin(math.pi * progress);
-            return CustomPaint(
-              painter: _AvaPainter(
-                widget.celebrating, widget.focused, widget.mood,
-                lift: lift,
-                tilt: lift * math.sin(2 * math.pi * progress),
-                greeting: _greetings.isOdd,
+        button: true,
+        label: widget.celebrating ? 'آوا، همراه موفقیت' : 'آوا، همراه مطالعه',
+        hint: 'برای سلام به آوا لمس کن',
+        child: InkResponse(
+          radius: widget.size / 2,
+          onTap: () => setState(() => _greetings++),
+          child: RepaintBoundary(
+            child: MotionBeat(
+              event: (
+                widget.celebrating,
+                widget.focused,
+                widget.mood,
+                _greetings
               ),
-              child: child,
-            );
-          },
+              milliseconds: 840,
+              child: SizedBox.square(dimension: widget.size),
+              builder: (context, progress, child) {
+                final lift = progress == 1 ? 0.0 : math.sin(math.pi * progress);
+                final wing = lift * math.sin(progress * math.pi * 4);
+                final blink = progress > .18 && progress < .43
+                    ? math.sin((progress - .18) / .25 * math.pi)
+                    : 0.0;
+                return CustomPaint(
+                  foregroundPainter: _AvaExpression(
+                    blink: blink,
+                    greeting: _greetings.isOdd,
+                    celebrating: widget.celebrating,
+                    focused: widget.focused,
+                    mood: widget.mood,
+                    lift: lift,
+                  ),
+                  child: SizedBox.square(
+                    dimension: widget.size,
+                    child: Transform.translate(
+                      offset: Offset(0, -lift * widget.size * .05),
+                      child: Transform.rotate(
+                        angle: lift * math.sin(2 * math.pi * progress) * .07,
+                        child: Transform.scale(
+                          scale: .88,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              for (final side in [-1, 1])
+                                Transform.rotate(
+                                  angle: side * wing * .13,
+                                  alignment: Alignment(-side * .14, .20),
+                                  child: ClipPath(
+                                    clipper: _OwlLayer(side),
+                                    child: const _OwlArtwork(),
+                                  ),
+                                ),
+                              const ClipPath(
+                                clipper: _OwlLayer(0),
+                                child: _OwlArtwork(),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
         ),
-      ),
-    ),
-  );
+      );
 }
 
-class _AvaPainter extends CustomPainter {
-  const _AvaPainter(this.celebrating, this.focused, this.mood,
-      {required this.lift, required this.tilt, required this.greeting});
+class _OwlArtwork extends StatelessWidget {
+  const _OwlArtwork();
+
+  @override
+  Widget build(BuildContext context) => Image.asset(
+        'assets/worlds/ava-owl.webp',
+        fit: BoxFit.fill,
+        excludeFromSemantics: true,
+      );
+}
+
+class _OwlLayer extends CustomClipper<Path> {
+  const _OwlLayer(this.side);
+
+  final int side;
+
+  @override
+  Path getClip(Size size) {
+    final points = switch (side) {
+      -1 => const [
+          Offset(0, .13),
+          Offset(.20, .22),
+          Offset(.26, .43),
+          Offset(.38, .52),
+          Offset(.40, .61),
+          Offset(.31, .75),
+          Offset(0, .84),
+        ],
+      1 => const [
+          Offset(1, .10),
+          Offset(.80, .20),
+          Offset(.76, .37),
+          Offset(.68, .49),
+          Offset(.68, .67),
+          Offset(.76, .75),
+          Offset(1, .82),
+        ],
+      _ => const [
+          Offset(0, 0),
+          Offset(1, 0),
+          Offset(1, .19),
+          Offset(.80, .20),
+          Offset(.76, .37),
+          Offset(.70, .49),
+          Offset(.70, .67),
+          Offset(.77, .77),
+          Offset(1, .92),
+          Offset(1, 1),
+          Offset(0, 1),
+          Offset(0, .94),
+          Offset(.29, .75),
+          Offset(.38, .61),
+          Offset(.36, .52),
+          Offset(.25, .43),
+          Offset(.18, .24),
+          Offset(0, .21),
+        ],
+    };
+    return Path()
+      ..addPolygon(
+        [for (final p in points) Offset(p.dx * size.width, p.dy * size.height)],
+        true,
+      );
+  }
+
+  @override
+  bool shouldReclip(_OwlLayer oldClipper) => side != oldClipper.side;
+}
+
+class _AvaExpression extends CustomPainter {
+  const _AvaExpression({
+    required this.blink,
+    required this.greeting,
+    required this.celebrating,
+    required this.focused,
+    required this.mood,
+    required this.lift,
+  });
+
+  final double blink, lift;
+  final bool greeting, celebrating, focused;
   final int? mood;
-  final bool celebrating, focused, greeting;
-  final double lift, tilt;
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 100, size.height / 100);
-    final orbit = Paint()
-      ..color = focused ? const Color(0xFF86A9F8) : const Color(0xFF5D8297)
-      ..strokeWidth = 1.4
-      ..style = PaintingStyle.stroke;
-    canvas.save();
-    canvas.translate(50, 50);
-    canvas.rotate(-.6 + tilt * .22);
-    canvas.drawOval(const Rect.fromLTWH(-44, -26, 88, 52), orbit);
-    final comet = Offset(-41 + 82 * lift, -10 - 16 * lift);
-    final trail = Paint()
-      ..color = const Color(0xFFFCC66E).withValues(alpha: .74 * lift)
-      ..strokeWidth = 2
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-    if (lift > 0) {
-      canvas.drawPath(
-        Path()
-          ..moveTo(comet.dx - 18 * lift, comet.dy + 6)
-          ..quadraticBezierTo(comet.dx - 8, comet.dy - 3, comet.dx, comet.dy),
-        trail,
-      );
-    }
-    canvas.drawCircle(comet, 2.4 + lift, Paint()..color = const Color(0xFFFCC66E));
-    canvas.restore();
-
-    canvas.save();
-    canvas.translate(3 * tilt, -10 * lift);
-    canvas.translate(50, 50);
-    canvas.rotate(tilt * .13);
-    canvas.translate(-50, -50);
-    final paint = Paint();
-    final shell = Rect.fromLTWH(13, 20, 72, 65);
-    final glow = celebrating
-        ? const Color(0xffffd994)
-        : switch (mood) {
-            1 || 2 => const Color(0xffc7c7ff),
-            4 || 5 => const Color(0xffade9ff),
-            _ => focused ? const Color(0xff9aecff) : const Color(0xffbcffe5),
-          };
-    canvas.drawOval(
-      Rect.fromCenter(center: const Offset(50, 88), width: 52 - lift * 8, height: 7),
-      Paint()..shader = RadialGradient(
-        colors: [glow.withValues(alpha: .42), Colors.transparent],
-      ).createShader(const Rect.fromLTWH(23, 80, 54, 16)),
-    );
-    paint.shader = LinearGradient(
-      begin: Alignment.topRight,
-      end: Alignment.bottomLeft,
-      colors: [glow, const Color(0xff255780), const Color(0xff201c51)],
-    ).createShader(shell);
-    canvas.drawPath(
-      Path()
-        ..moveTo(65, 38)
-        ..quadraticBezierTo(80, 43 - 8 * lift, 93 - 5 * lift, 20 - 7 * lift)
-        ..quadraticBezierTo(89, 51, 78, 59)
-        ..lineTo(82, 60)
-        ..quadraticBezierTo(73, 71, 58, 72)
-        ..close(),
-      paint,
-    );
-    paint.shader = LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      colors: [const Color(0xfff0fcff), glow, const Color(0xff25748d)],
-    ).createShader(shell);
-    canvas.drawPath(
-      Path()
-        ..moveTo(18, 61)
-        ..cubicTo(9, 46, 28, 25, 47, 27)
-        ..cubicTo(64, 23, 78, 44, 73, 60)
-        ..cubicTo(67, 85, 23, 86, 18, 61)
-        ..close(),
-      paint,
-    );
-    final rim = Paint()
-      ..color = const Color(0xffeffaff).withValues(alpha: .57 + .23 * lift)
-      ..strokeWidth = 1.65
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-    canvas.drawPath(
-      Path()..moveTo(20, 52)..quadraticBezierTo(28, 33, 45, 31),
-      rim,
-    );
-    canvas.drawPath(
-      Path()
-        ..moveTo(73, 46)
-        ..quadraticBezierTo(85 - 4 * lift, 35 - 4 * lift, 91 - 5 * lift, 24 - 7 * lift),
-      rim,
-    );
-    paint.shader = null;
-    final visor = RRect.fromRectAndRadius(
-      const Rect.fromLTWH(24, 42, 42, 25), const Radius.circular(12),
-    );
-    canvas.drawRRect(visor, paint..color = const Color(0xff171d39));
-    canvas.drawRRect(
-      visor,
-      Paint()..color = glow.withValues(alpha: .73)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.15,
-    );
-    final scarf = Path()..moveTo(23,70)..quadraticBezierTo(43,85,69,68)
-      ..lineTo(60,80)..lineTo(67 + 7 * lift,90 - 7 * lift)..lineTo(55,87)..lineTo(49,79)
-      ..quadraticBezierTo(29,82,23,70)..close();
-    canvas.drawPath(scarf, paint..color = const Color(0xffffa267));
-    canvas.drawPath(Path()..moveTo(24,36)..quadraticBezierTo(32,12,53,21)
-      ..lineTo(61,30)..lineTo(77,30)..quadraticBezierTo(68,39,49,35)..close(),
-      paint..color = const Color(0xffffd692));
-    paint.color = const Color(0xFFFCC66E);
-    for (final (x, y) in [
-      (21.0, 26.0),
-      (78.0, 78.0),
-      (54.0, 12.0),
-      if (celebrating) ...[(14.0, 80.0), (84.0, 12.0), (65.0, 91.0)],
-    ]) {
-      canvas.drawPath(
-        Path()
-          ..moveTo(x, y - 5)
-          ..lineTo(x + 2, y - 2)
-          ..lineTo(x + 5, y)
-          ..lineTo(x + 2, y + 2)
-          ..lineTo(x, y + 5)
-          ..lineTo(x - 2, y + 2)
-          ..lineTo(x - 5, y)
-          ..lineTo(x - 2, y - 2)
-          ..close(),
-        paint,
-      );
-    }
-    paint.color = glow;
-    final line = Paint()
-      ..color = glow
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.4
-      ..strokeCap = StrokeCap.round;
-    for (final x in [34.0, 55.0]) {
-      if (mood == 1 || mood == 2 || mood == 4 || mood == 5 || celebrating || focused || (greeting && x == 55)) {
+    final width = size.width;
+    final step = width * .88;
+    final origin = Offset(width * .06, width * (.06 - .05 * lift));
+    if (blink > .85 || focused || mood == 1 || mood == 2) {
+      final relax = focused || mood == 1 || mood == 2;
+      for (final (x, y, angle) in [
+        (.423, .345, -.22),
+        (.603, .292, -.26),
+      ]) {
+        final center = origin + Offset(step * x, step * y);
+        canvas.save();
+        canvas.translate(center.dx, center.dy);
+        canvas.rotate(angle);
+        final lid = Rect.fromCenter(
+          center: Offset.zero,
+          width: step * .124,
+          height: step * .100,
+        );
+        canvas.drawOval(
+          lid,
+          Paint()
+            ..shader = const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xffefd7c8), Color(0xffc7a19b)],
+            ).createShader(lid),
+        );
         canvas.drawArc(
-          Rect.fromCenter(center: Offset(x, 54), width: 9, height: 8),
-          (mood == 5 || mood == 4 || (celebrating && mood == null)) ? math.pi : 0,
+          lid.deflate(step * .014),
+          relax ? math.pi : 0,
           math.pi,
           false,
-          line,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeCap = StrokeCap.round
+            ..strokeWidth = step * .016
+            ..color = const Color(0xff422544),
         );
-      } else {
-        canvas.drawOval(
-          Rect.fromCenter(center: Offset(x, 52), width: 6, height: 9),
+        canvas.restore();
+      }
+    }
+    if (greeting || celebrating) {
+      final paint = Paint()..color = const Color(0xffffd681);
+      for (final (x, y) in [(.13, .22), (.86, .20), (.92, .57)]) {
+        final center = Offset(width * x, width * (y - .09 * lift));
+        final radius = width * (.020 + .015 * lift);
+        canvas.drawPath(
+          Path()
+            ..moveTo(center.dx, center.dy - radius)
+            ..quadraticBezierTo(
+                center.dx, center.dy, center.dx + radius, center.dy)
+            ..quadraticBezierTo(
+                center.dx, center.dy, center.dx, center.dy + radius)
+            ..quadraticBezierTo(
+                center.dx, center.dy, center.dx - radius, center.dy)
+            ..quadraticBezierTo(
+                center.dx, center.dy, center.dx, center.dy - radius),
           paint,
         );
       }
     }
-    if (mood == 1 || mood == 2) {
-      canvas.drawLine(const Offset(41,62), const Offset(49,61), line);
-      canvas.drawLine(const Offset(31,47), Offset(38,mood == 1 ? 44 : 49), line);
-      canvas.drawLine(const Offset(52,46), const Offset(59,47), line);
-    } else if (mood == 5) {
-      canvas.drawOval(const Rect.fromLTWH(40,58,11,8),paint);
-    } else {
-      canvas.drawArc(const Rect.fromLTWH(41, 55, 8, 9), 0, math.pi, false, line);
-    }
-    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_AvaPainter oldDelegate) =>
-      oldDelegate.celebrating != celebrating || oldDelegate.focused != focused || oldDelegate.mood != mood ||
-      oldDelegate.lift != lift || oldDelegate.tilt != tilt || oldDelegate.greeting != greeting;
+  bool shouldRepaint(_AvaExpression oldDelegate) =>
+      oldDelegate.blink != blink ||
+      oldDelegate.lift != lift ||
+      oldDelegate.greeting != greeting ||
+      oldDelegate.celebrating != celebrating ||
+      oldDelegate.focused != focused ||
+      oldDelegate.mood != mood;
+}
+
+class StudyReportCharts extends StatefulWidget {
+  const StudyReportCharts({
+    super.key,
+    required this.entries,
+    required this.now,
+  });
+
+  final List<StudyEntry> entries;
+  final DateTime now;
+
+  @override
+  State<StudyReportCharts> createState() => _StudyReportChartsState();
+}
+
+enum _ReportPeriod { week, month, all }
+
+class _StudyReportChartsState extends State<StudyReportCharts> {
+  _ReportPeriod _period = _ReportPeriod.week;
+
+  DateTime _calendarDay(DateTime date) =>
+      DateTime.utc(date.year, date.month, date.day);
+
+  @override
+  Widget build(BuildContext context) {
+    final today = _calendarDay(widget.now);
+    final entries = widget.entries
+        .where((entry) => !_calendarDay(entry.day).isAfter(today));
+    final earliest = entries.fold(today, (first, entry) {
+      final day = _calendarDay(entry.day);
+      return day.isBefore(first) ? day : first;
+    });
+    final span = switch (_period) {
+      _ReportPeriod.week => 7,
+      _ReportPeriod.month => 30,
+      _ReportPeriod.all => math.max(7, today.difference(earliest).inDays + 1),
+    };
+    final bucketLength = (span / 7).ceil();
+    final count = (span / bucketLength).ceil();
+    final first = today.subtract(Duration(days: span - 1));
+    final minutes = List<int>.filled(count, 0);
+    final tests = List<int>.filled(count, 0);
+    for (final entry in entries) {
+      final position = _calendarDay(entry.day).difference(first).inDays;
+      if (position < 0) continue;
+      final index = position ~/ bucketLength;
+      minutes[index] += entry.minutes;
+      tests[index] += entry.tests;
+    }
+    String labelAt(int index) {
+      final offset = math.min(span - 1, (index + 1) * bucketLength - 1);
+      final date = Jalali.fromDateTime(first.add(Duration(days: offset)));
+      return _period == _ReportPeriod.week
+          ? '${date.day}'
+          : '${date.month}/${date.day}';
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          children: [
+            for (final (period, label) in const [
+              (_ReportPeriod.week, 'هفتگی'),
+              (_ReportPeriod.month, 'ماهانه'),
+              (_ReportPeriod.all, 'کل دوره'),
+            ])
+              ChoiceChip(
+                label: Text(label),
+                selected: period == _period,
+                onSelected: (selected) {
+                  if (selected) setState(() => _period = period);
+                },
+              ),
+          ],
+        ),
+        if (bucketLength > 1)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              'هر ستون، حداکثر ${fa(bucketLength)} روز تا تاریخ روی نمودار',
+              style: Theme.of(context).textTheme.labelMedium,
+            ),
+          ),
+        for (final (title, unit, values) in [
+          ('زمان مطالعه', 'دقیقه', minutes),
+          ('تعداد تست', 'تست', tests),
+        ])
+          ApexWeekChart(
+            key: ValueKey((_period, unit)),
+            title: title,
+            unit: unit,
+            days: [
+              for (final (index, value) in values.indexed)
+                (label: labelAt(index), value: value),
+            ],
+          ),
+      ],
+    );
+  }
 }
 
 class ApexWeekChart extends StatefulWidget {
@@ -816,7 +1078,6 @@ class _ApexWeekChartState extends State<ApexWeekChart> {
       1,
       (highest, day) => math.max(day.value, highest),
     );
-    final colors = theme.colorScheme;
     final total = days.fold<int>(0, (sum, day) => sum + day.value);
     return Card(
       child: Padding(
@@ -824,89 +1085,119 @@ class _ApexWeekChartState extends State<ApexWeekChart> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 12, runSpacing: 4, children: [
-                Text(widget.title, style: theme.textTheme.titleMedium),
-                Chip(label: Text('${fa(total)} ${widget.unit}'), avatar: const Icon(Icons.insights_rounded, size: 18)),
-              ]),
+            Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 4,
+                children: [
+                  Text(widget.title, style: theme.textTheme.titleMedium),
+                  Chip(
+                      label: Text('${fa(total)} ${widget.unit}'),
+                      avatar: const Icon(Icons.insights_rounded, size: 18)),
+                ]),
             const SizedBox(height: 6),
             LayoutBuilder(builder: (context, box) {
               void inspect(DragUpdateDetails event) {
                 if (days.isEmpty || box.maxWidth <= 0) return;
-                final slot = (event.localPosition.dx / box.maxWidth * days.length).floor().clamp(0, days.length - 1);
-                final index = Directionality.of(context) == TextDirection.rtl ? days.length - 1 - slot : slot;
+                final slot =
+                    (event.localPosition.dx / box.maxWidth * days.length)
+                        .floor()
+                        .clamp(0, days.length - 1);
+                final index = Directionality.of(context) == TextDirection.rtl
+                    ? days.length - 1 - slot
+                    : slot;
                 if (_selection != index) setState(() => _selection = index);
               }
-              return GestureDetector(onHorizontalDragUpdate: inspect, child:
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                for (final (index, day) in days.indexed)
-                  Expanded(
-                    child: Semantics(
-                      button: true,
-                      onTap: () => setState(() => _selection = index),
-                      selected: index == selected,
-                      label: '${day.label}، ${fa(day.value)} ${widget.unit}',
-                      child: ExcludeSemantics(
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(10),
-                          onTap: () => setState(() => _selection = index),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 3,
-                              vertical: 6,
-                            ),
-                            child: Column(
-                              children: [
-                                SizedBox(
-                                  height: 80,
-                                  child: Align(
-                                    alignment: Alignment.bottomCenter,
-                                    child: AnimatedContainer(
-                                      duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 180),
-                                      height:
-                                          4 +
-                                          76 *
-                                              (day.value / maximum)
-                                                  .clamp(0.0, 1.0)
-                                                  .toDouble(),
-                                      width: 24,
-                                      decoration: BoxDecoration(
-                                        color: index == selected
-                                            ? colors.primary
-                                            : colors.secondary,
-                                        border: index == selected
-                                            ? Border.all(
-                                                color:
-                                                    theme.colorScheme.onSurface,
-                                                width: 1.5,
-                                              )
-                                            : null,
-                                        borderRadius: BorderRadius.circular(8),
+
+              return GestureDetector(
+                  onHorizontalDragUpdate: inspect,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      for (final (index, day) in days.indexed)
+                        Expanded(
+                          child: Semantics(
+                            button: true,
+                            onTap: () => setState(() => _selection = index),
+                            selected: index == selected,
+                            label:
+                                '${day.label}، ${fa(day.value)} ${widget.unit}',
+                            child: ExcludeSemantics(
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(10),
+                                onTap: () => setState(() => _selection = index),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 3,
+                                    vertical: 6,
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      SizedBox(
+                                        height: 80,
+                                        child: Align(
+                                          alignment: Alignment.bottomCenter,
+                                          child: AnimatedContainer(
+                                            duration:
+                                                MediaQuery.disableAnimationsOf(
+                                                        context)
+                                                    ? Duration.zero
+                                                    : const Duration(
+                                                        milliseconds: 180),
+                                            height: 4 +
+                                                76 *
+                                                    (day.value / maximum)
+                                                        .clamp(0.0, 1.0)
+                                                        .toDouble(),
+                                            width: 24,
+                                            decoration: BoxDecoration(
+                                              gradient: LinearGradient(
+                                                begin: Alignment.topCenter,
+                                                end: Alignment.bottomCenter,
+                                                colors: index == selected
+                                                    ? const [
+                                                        Color(0xffa4efff),
+                                                        Color(0xff315fd8)
+                                                      ]
+                                                    : const [
+                                                        Color(0xffe6a4ff),
+                                                        Color(0xff6935c5)
+                                                      ],
+                                              ),
+                                              border: index == selected
+                                                  ? Border.all(
+                                                      color: theme.colorScheme
+                                                          .onSurface,
+                                                      width: 1.5,
+                                                    )
+                                                  : null,
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                            ),
+                                          ),
+                                        ),
                                       ),
-                                    ),
+                                      const SizedBox(height: 5),
+                                      FittedBox(
+                                        child: Text(
+                                          fa(day.label),
+                                          textDirection: TextDirection.ltr,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                                const SizedBox(height: 5),
-                                FittedBox(
-                                  child: Text(
-                                    fa(day.label),
-                                    textDirection: TextDirection.ltr,
-                                  ),
-                                ),
-                              ],
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ),
-                  ),
-              ],
-            ));
+                    ],
+                  ));
             }),
             if (days.any((day) => day.value > 0))
-              Text('بیشترین مقدار این هفته: ${fa(maximum)} ${widget.unit}', style: theme.textTheme.labelMedium),
+              Text('بیشترین مقدار بازه: ${fa(maximum)} ${widget.unit}',
+                  style: theme.textTheme.labelMedium),
             if (days.isNotEmpty)
               Text(
                 'روز ${fa(days[selected].label)} · ${fa(days[selected].value)} ${widget.unit}',
