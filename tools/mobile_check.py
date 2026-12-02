@@ -8,7 +8,7 @@ import httpx
 
 
 def check_origin(origin: str, *, bot: str = "TaranomHamDeliBot",
-                 ca_file: str | None = None) -> None:
+                 ca_file: str | None = None, require_advisor: bool = False) -> None:
     if not re.fullmatch(r"[a-zA-Z0-9_]{2,29}[bB][oO][tT]", bot):
         raise ValueError("Expected a Telegram bot username without @")
     parsed = urlsplit(origin)
@@ -22,6 +22,8 @@ def check_origin(origin: str, *, bot: str = "TaranomHamDeliBot",
                      "/admin/login", "/counselor/login"):
             response = client.get(path)
             if response.status_code != 200:
+                if response.status_code == 404 and response.headers.get("x-railway-fallback") == "true":
+                    raise ValueError(f"{path}: the configured Railway origin has no active application (HTTP 404)")
                 raise ValueError(f"{path}: expected HTTP 200, got {response.status_code}")
             if response.headers.get("cache-control") != "no-store":
                 raise ValueError(f"{path}: missing private-response cache policy")
@@ -36,6 +38,11 @@ def check_origin(origin: str, *, bot: str = "TaranomHamDeliBot",
                         or not all(data.get(key) is True for key in
                                    ("counselor_assignment", "plan_receipts", "report_feedback"))):
                     raise ValueError(f"{path}: incompatible student workflow")
+                if require_advisor:
+                    missing = [key for key in ("advisor_messages", "advisor_aac", "plan_tasks")
+                               if data.get(key) is not True]
+                    if missing:
+                        raise ValueError(f"{path}: missing required advisor capabilities: {', '.join(missing)}")
                 if data.get("telegram_bot_username", "TaranomHamDeliBot") != bot:
                     raise ValueError(f"{path}: Telegram bot differs from the expected build configuration")
             elif "text/html" not in response.headers.get("content-type", ""):
@@ -47,9 +54,10 @@ def main():
     parser.add_argument("origin")
     parser.add_argument("--bot", default="TaranomHamDeliBot")
     parser.add_argument("--ca-file", help="Trust root for an isolated HTTPS rehearsal")
+    parser.add_argument("--require-advisor", action="store_true", help="Require advisor voice, messages and tasks")
     args = parser.parse_args()
     try:
-        check_origin(args.origin, bot=args.bot, ca_file=args.ca_file)
+        check_origin(args.origin, bot=args.bot, ca_file=args.ca_file, require_advisor=args.require_advisor)
     except (ValueError, OSError, httpx.HTTPError) as error:
         parser.exit(1, f"Apex360 HTTPS check failed: {error}\n")
     print("Apex360 HTTPS contract and both panel login pages verified.")

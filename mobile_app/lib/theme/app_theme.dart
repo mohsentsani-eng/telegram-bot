@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'apex_motion.dart';
+
 abstract final class AppColors {
   static const primary = Color(0xFF136757);
   static const muted = Color(0xFF465A57);
@@ -31,6 +33,11 @@ abstract final class AppTheme {
         );
     return ThemeData(
       colorScheme: scheme,
+      pageTransitionsTheme: const PageTransitionsTheme(builders: {
+        TargetPlatform.android: ApexPageTransitions(),
+        TargetPlatform.linux: ApexPageTransitions(),
+        TargetPlatform.windows: ApexPageTransitions(),
+      }),
       fontFamily: 'Vazirmatn',
       scaffoldBackgroundColor: dark ? const Color(0xff11201e) : const Color(0xfff6f5ec),
       appBarTheme: AppBarTheme(

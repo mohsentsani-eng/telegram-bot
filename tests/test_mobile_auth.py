@@ -334,7 +334,7 @@ def test_v18_central_https_with_synthetic_accounts(tmp_path, monkeypatch, https_
     monkeypatch.setattr(mobile_api, "BOT_USERNAME", "ApexRehearsalBot")
     with pytest.raises(ValueError, match="Telegram bot differs"):
         check_origin(origin, ca_file=cert)
-    check_origin(origin, bot="ApexRehearsalBot", ca_file=cert)
+    check_origin(origin, bot="ApexRehearsalBot", ca_file=cert, require_advisor=True)
     central = make_client()
     central_login = central.post("/admin/login", data={
         "username": ADMIN_USERNAME, "password": "fake-admin-password",

@@ -1,3 +1,4 @@
+import '../theme/apex_motion.dart';
 import '../theme/learning_landmark.dart';
 import 'growth_space.dart';
 import 'package:flutter/material.dart';
@@ -236,7 +237,19 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        body: IndexedStack(index: _selectedIndex, children: pages),
+        body: MotionBeat(
+          event: _selectedIndex,
+          playOnMount: false,
+          milliseconds: 225,
+          builder: motionArrival,
+          child: IndexedStack(
+            index: _selectedIndex,
+            children: [
+              for (final (index, page) in pages.indexed)
+                TickerMode(enabled: index == _selectedIndex, child: page),
+            ],
+          ),
+        ),
         bottomNavigationBar: NavigationBar(
           selectedIndex: _selectedIndex,
           onDestinationSelected: _goToTab,

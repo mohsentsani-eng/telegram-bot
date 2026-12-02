@@ -1,4 +1,6 @@
 import '../theme/atlas.dart';
+import '../theme/apex_motion.dart';
+import 'apex_dashboard.dart' show AvaCompanion;
 import '../theme/learning_landmark.dart';
 import 'dart:async';
 
@@ -519,9 +521,11 @@ class _DailyReportScreenState extends State<DailyReportScreen>
       _subject.clear();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text(
-            'فعالیت روی گوشی ذخیره شد؛ هنوز به سرور ارسال نشده است.',
-          ),
+          content: Row(children: [
+            AvaCompanion(celebrating: true, size: 38),
+            SizedBox(width: 8),
+            Expanded(child: Text('فعالیت روی گوشی ذخیره شد؛ هنوز به سرور ارسال نشده است.')),
+          ]),
         ),
       );
       unawaited(_sync(quiet: true));
@@ -657,10 +661,13 @@ class _DailyReportScreenState extends State<DailyReportScreen>
           ),
         ],
         const SizedBox(height: 14),
-        FilledButton.icon(
-          onPressed: _studentId == null || _saving ? null : _save,
-          icon: const Icon(Icons.save_rounded),
-          label: Text(_saving ? 'در حال ذخیره...' : 'ذخیره روی گوشی'),
+        MotionPress(
+          enabled: _studentId != null && !_saving,
+          child: FilledButton.icon(
+            onPressed: _studentId == null || _saving ? null : _save,
+            icon: const Icon(Icons.save_rounded),
+            label: Text(_saving ? 'در حال ذخیره...' : 'ذخیره روی گوشی'),
+          ),
         ),
         const SizedBox(height: 12),
         Card(

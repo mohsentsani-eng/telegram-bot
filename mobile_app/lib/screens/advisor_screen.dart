@@ -257,11 +257,10 @@ class _AdvisorScreenState extends State<AdvisorScreen>
   Future<void> _checkConnection() async {
     if (_refreshing) return;
     setState(() => _refreshing = true);
+    var reachable = false;
     try {
       await _auth.checkCentralWorkflow();
-      if (mounted)
-        setState(() =>
-            _notice = 'سامانه پاسخ داد. پیام‌ها و برنامه را دوباره دریافت کن.');
+      reachable = true;
     } catch (error) {
       if (mounted)
         setState(() => _notice = error is StateError
@@ -270,6 +269,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
     } finally {
       if (mounted) setState(() => _refreshing = false);
     }
+    if (reachable && mounted) await _refresh();
   }
 
   Future<void> _enqueue() async {

@@ -1,3 +1,4 @@
+import '../theme/apex_motion.dart';
 import 'advisor_screen.dart';
 import 'learning_lab.dart';
 import 'learning_start.dart';
@@ -2046,7 +2047,12 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                   ? const Center(child: CircularProgressIndicator())
                   : SafeArea(
                       bottom: false,
-                      child: ListView(
+                      child: MotionBeat(
+                        event: tab,
+                        playOnMount: false,
+                        milliseconds: 225,
+                        builder: motionArrival,
+                        child: ListView(
                         key: ValueKey(tab),
                         controller: switch (tab) {
                           1 => planScroll,
@@ -2065,6 +2071,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                           if (profileComplete && tab == 3) report(),
                           if (profileComplete && tab == 4) account(),
                         ],
+                      ),
                       ),
                     ),
           bottomNavigationBar: !ready || !profileComplete

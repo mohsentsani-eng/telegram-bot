@@ -3,6 +3,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/equation_lesson.dart';
 import '../theme/apex_components.dart';
+import '../theme/apex_motion.dart';
+import '../theme/expedition.dart';
+import '../theme/learning_landmark.dart';
+import 'apex_dashboard.dart' show ProgressRing;
 import 'equation_screen.dart';
 
 class AdventureEntry extends StatelessWidget {
@@ -13,17 +17,17 @@ class AdventureEntry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListTile(
-    contentPadding: EdgeInsets.zero,
-    leading: const Icon(Icons.explore_outlined),
-    title: const Text('نقشهٔ ماجراجویی آوا'),
-    subtitle: const Text('انتخاب مسیر تمرین معادله'),
-    trailing: const Icon(Icons.chevron_left),
-    onTap: () => Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => AdventureScreen(scope: scope, studentId: studentId),
-      ),
-    ),
-  );
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.explore_outlined),
+        title: const Text('نقشهٔ ماجراجویی آوا'),
+        subtitle: const Text('انتخاب مسیر تمرین معادله'),
+        trailing: const Icon(Icons.chevron_left),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => AdventureScreen(scope: scope, studentId: studentId),
+          ),
+        ),
+      );
 }
 
 class AdventureScreen extends StatefulWidget {
@@ -55,7 +59,7 @@ class _AdventureScreenState extends State<AdventureScreen> {
           scope: widget.scope,
           studentId: widget.studentId,
           startingSkill: skill,
-        avatar: avatar.clamp(0, 2),
+          avatar: avatar.clamp(0, 2),
         ),
       ),
     );
@@ -68,43 +72,65 @@ class _AdventureScreenState extends State<AdventureScreen> {
 
   @override
   Widget build(BuildContext context) => Directionality(
-    textDirection: TextDirection.rtl,
-    child: Scaffold(
-      appBar: AppBar(title: const Text('نقشهٔ ماجراجویی آوا')),
-      body: FutureBuilder<EquationProgress>(
-        future: _progress,
-        builder: (context, snapshot) => ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(20),
-              child: Image.asset(
-                'assets/illustrations/observatory.webp',
-                cacheWidth: 960,
-                fit: BoxFit.cover,
-                height: 136,
-                excludeFromSemantics: true,
-              ),
-            ),
-            const ApexSection('معادلهٔ پایه نهم'),
-            if (snapshot.hasError) const Text('خواندن پیشرفت ممکن نشد.'),
-            for (final (skill, name, icon) in const [
-              (EquationSkill.balance, 'پل تساوی', Icons.balance),
-              (EquationSkill.brackets, 'رصدخانهٔ پرانتز', Icons.explore),
-            ])
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: CircleAvatar(child: Icon(icon)),
-                title: Text(name),
-                subtitle: Text(
-                  '${skill.label}\n${fa(snapshot.data?.independentVariants(skill) ?? 0)} حل مستقل',
-                ),
-                trailing: const Icon(Icons.chevron_left),
-                onTap: () => _open(skill),
-              ),
-          ],
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          appBar: AppBar(title: const Text('نقشهٔ ماجراجویی آوا')),
+          body: FutureBuilder<EquationProgress>(
+            future: _progress,
+            builder: (context, snapshot) {
+              final mastered = EquationSkill.values
+                  .where((skill) =>
+                      (snapshot.data?.independentVariants(skill) ?? 0) >= 2)
+                  .length;
+              return ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  const LearningLandmark(
+                    art: 'assets/illustrations/observatory.webp',
+                    title: 'مسیر معادله',
+                    subtitle: 'ایستگاه موردنظرت را انتخاب کن.',
+                    minHeight: 130,
+                  ),
+                  if (snapshot.hasData)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('مهارت‌های تثبیت‌شده'),
+                      subtitle:
+                          const Text('هر مهارت با دو حل مستقل ثبت می‌شود.'),
+                      trailing: ProgressRing(
+                        value: mastered / EquationSkill.values.length,
+                        label:
+                            '${fa(mastered)} از ${fa(EquationSkill.values.length)}',
+                      ),
+                    ),
+                  const ApexSection('معادلهٔ پایه نهم'),
+                  if (snapshot.hasError) const Text('خواندن پیشرفت ممکن نشد.'),
+                  for (final (index, (skill, name)) in const [
+                    (EquationSkill.balance, 'پل تساوی'),
+                    (EquationSkill.brackets, 'رصدخانهٔ پرانتز'),
+                  ].indexed)
+                    MotionPress(
+                      child: ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: ExpeditionSeal(
+                          stage: index,
+                          earned: (snapshot.data?.independentVariants(skill) ??
+                                  0) >=
+                              2,
+                          size: 44,
+                        ),
+                        title: Text(name),
+                        subtitle: Text(
+                          '${skill.label}\n${fa(snapshot.data?.independentVariants(skill) ?? 0)} حل مستقل',
+                        ),
+                        trailing: const Icon(Icons.chevron_left),
+                        onTap: () => _open(skill),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
         ),
-      ),
-    ),
-  );
+      );
 }

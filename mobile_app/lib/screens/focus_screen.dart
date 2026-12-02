@@ -6,14 +6,21 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/focus_session.dart';
 import '../theme/apex_components.dart';
+import '../theme/apex_motion.dart';
 import 'apex_dashboard.dart';
 
 class FocusScreen extends StatefulWidget {
-  const FocusScreen({super.key, required this.scope, this.challenge = false, this.initialMinutes});
+  const FocusScreen(
+      {super.key,
+      required this.scope,
+      this.challenge = false,
+      this.initialMinutes,
+      this.transient = false});
 
   final String scope;
   final bool challenge;
   final int? initialMinutes;
+  final bool transient;
 
   @override
   State<FocusScreen> createState() => _FocusScreenState();
@@ -33,8 +40,12 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _prefs = SharedPreferences.getInstance();
-    _load();
+    if (widget.transient) {
+      _busy = false;
+    } else {
+      _prefs = SharedPreferences.getInstance();
+      _load();
+    }
   }
 
   Future<void> _load() async {
@@ -62,6 +73,7 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
       return;
     }
     _ticker = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (ModalRoute.of(context)?.isCurrent == false) return;
       setState(() {});
       if (_session!.remaining(DateTime.now()) == 0) timer.cancel();
     });
@@ -86,6 +98,11 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
 
   Future<bool> _persist(FocusSession? next) async {
     if (_busy) return false;
+    if (widget.transient) {
+      setState(() => _session = next);
+      _refreshTicker();
+      return true;
+    }
     setState(() => _busy = true);
     try {
       final prefs = await _prefs;
@@ -162,10 +179,10 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
               complete
                   ? 'وقت یک نفس تازه'
                   : running
-                  ? 'آوا همراه توست'
-                  : session == null
-                  ? 'یک نوبت تمرکز'
-                  : 'مکث کوتاه',
+                      ? 'آوا همراه توست'
+                      : session == null
+                          ? 'یک نوبت تمرکز'
+                          : 'مکث کوتاه',
               detail: complete
                   ? 'می‌توانی زمان را به گزارش مطالعه منتقل کنی.'
                   : 'یک کار را انتخاب کن و به خودت برای ادامه زمان بده.',
@@ -180,14 +197,24 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        CircularProgressIndicator(
-                          value: session == null
-                              ? 0
-                              : 1 - remaining / session.total,
-                          strokeWidth: 9,
-                          strokeCap: StrokeCap.round,
-                          backgroundColor: colors.secondaryContainer,
-                          semanticsLabel: 'پیشرفت نوبت تمرکز',
+                        TweenAnimationBuilder<double>(
+                          tween: Tween<double>(
+                              begin: 0,
+                              end: session == null
+                                  ? 0
+                                  : (1 - remaining / session.total)
+                                      .clamp(0, 1)
+                                      .toDouble()),
+                          duration: motionDuration(context, 270),
+                          curve: Curves.easeOutCubic,
+                          builder: (_, value, __) => CircularProgressIndicator(
+                            value: value,
+                            strokeWidth: 9,
+                            strokeCap: StrokeCap.round,
+                            backgroundColor: colors.secondaryContainer,
+                            color: complete ? colors.tertiary : colors.primary,
+                            semanticsLabel: 'پیشرفت نوبت تمرکز',
+                          ),
                         ),
                         Center(
                           child: Column(
@@ -200,15 +227,34 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
                               ),
                               SizedBox(
                                 width: diameter * .72,
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Text(
-                                    clock,
-                                    textDirection: TextDirection.ltr,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .displaySmall
-                                        ?.copyWith(fontWeight: FontWeight.w700),
+                                child: Semantics(
+                                  label: clock,
+                                  child: ExcludeSemantics(
+                                    child: AnimatedSwitcher(
+                                      duration: motionDuration(context, 190),
+                                      transitionBuilder: (child, animation) =>
+                                          SlideTransition(
+                                        position: Tween<Offset>(
+                                                begin: const Offset(0, .13),
+                                                end: Offset.zero)
+                                            .animate(animation),
+                                        child: FadeTransition(
+                                            opacity: animation, child: child),
+                                      ),
+                                      child: FittedBox(
+                                        key: ValueKey(clock),
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          clock,
+                                          textDirection: TextDirection.ltr,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .displaySmall
+                                              ?.copyWith(
+                                                  fontWeight: FontWeight.w700),
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
@@ -229,31 +275,39 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
                   onSelect: (minutes) => setState(() => _minutes = minutes),
                 ),
               const SizedBox(height: 12),
-              FilledButton.icon(
-                onPressed: _busy
-                    ? null
-                    : () => _persist(
-                        FocusSession.start(_minutes, DateTime.now()),
-                      ),
-                icon: const Icon(Icons.play_arrow_rounded),
-                label: const Text('شروع تمرکز'),
-              ),
+              MotionPress(
+                  enabled: !_busy,
+                  child: FilledButton.icon(
+                    onPressed: _busy
+                        ? null
+                        : () => _persist(
+                              FocusSession.start(_minutes, DateTime.now()),
+                            ),
+                    icon: const Icon(Icons.play_arrow_rounded),
+                    label: const Text('شروع تمرکز'),
+                  )),
             ] else ...[
               if (!complete)
-                FilledButton.icon(
-                  icon: Icon(
-                    running ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                  ),
-                  label: Text(running ? 'مکث' : 'ادامهٔ تمرکز'),
-                  onPressed: _busy
-                      ? null
-                      : () {
-                          final now = DateTime.now();
-                          _persist(
-                            running ? session.pause(now) : session.resume(now),
-                          );
-                        },
-                ),
+                MotionPress(
+                    enabled: !_busy,
+                    child: FilledButton.icon(
+                      icon: Icon(
+                        running
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                      ),
+                      label: Text(running ? 'مکث' : 'ادامهٔ تمرکز'),
+                      onPressed: _busy
+                          ? null
+                          : () {
+                              final now = DateTime.now();
+                              _persist(
+                                running
+                                    ? session.pause(now)
+                                    : session.resume(now),
+                              );
+                            },
+                    )),
               if (elapsed > 0)
                 OutlinedButton.icon(
                   icon: const Icon(Icons.edit_note),

@@ -8,6 +8,7 @@ import 'package:shamsi_date/shamsi_date.dart';
 import '../services/study_momentum.dart';
 import '../theme/apex_components.dart';
 import '../theme/app_theme.dart';
+import '../theme/apex_motion.dart';
 import '../theme/journey_art.dart';
 
 class ApexDashboard extends StatelessWidget {
@@ -291,7 +292,14 @@ class MissionBoard extends StatelessWidget {
             ),
             const Divider(height: 20),
             if (count == steps.length)
-              ListTile(
+              MotionBeat(
+                event: count,
+                milliseconds: 620,
+                builder: (_, progress, child) => Transform.scale(
+                  scale: .88 + .12 * Curves.easeOutBack.transform(progress),
+                  child: child,
+                ),
+                child: ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: Icon(
                   Icons.workspace_premium_rounded,
@@ -299,9 +307,15 @@ class MissionBoard extends StatelessWidget {
                 ),
                 title: const Text('نشانِ مسیر کاملِ امروز'),
               ),
-            Text(
-              '${fa(momentum.pointsToday)} امتیاز تلاش امروز',
-              style: theme.textTheme.labelLarge,
+              ),
+            TweenAnimationBuilder<double>(
+              tween: Tween<double>(begin: 0, end: momentum.pointsToday.toDouble()),
+              duration: motionDuration(context, 380),
+              curve: Curves.easeOutCubic,
+              builder: (_, value, __) => Text(
+                '${fa(value.round())} امتیاز تلاش امروز',
+                style: theme.textTheme.labelLarge,
+              ),
             ),
           ],
         ),
@@ -540,7 +554,7 @@ Future<void> showAva(
   ),
 );
 
-class AvaCompanion extends StatelessWidget {
+class AvaCompanion extends StatefulWidget {
   const AvaCompanion({
     super.key,
     required this.celebrating,
@@ -553,28 +567,49 @@ class AvaCompanion extends StatelessWidget {
   final int? mood;
 
   @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-    child: AnimatedSwitcher(
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 180),
-      transitionBuilder: (child, animation) => ScaleTransition(
-        scale: Tween<double>(begin: .93, end: 1).animate(animation),
-        child: FadeTransition(opacity: animation, child: child),
-      ),
-      child: CustomPaint(
-        key: ValueKey((celebrating, focused, mood)),
-        size: Size.square(size),
-        painter: _AvaPainter(celebrating, focused, mood),
+  State<AvaCompanion> createState() => _AvaCompanionState();
+}
+
+class _AvaCompanionState extends State<AvaCompanion> {
+  int _greetings = 0;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: widget.celebrating ? 'آوا، همراه موفقیت' : 'آوا، همراه مطالعه',
+    hint: 'برای سلام به آوا لمس کن',
+    child: InkResponse(
+      radius: widget.size / 2,
+      onTap: () => setState(() => _greetings++),
+      child: RepaintBoundary(
+        child: MotionBeat(
+          event: (widget.celebrating, widget.focused, widget.mood, _greetings),
+          milliseconds: 680,
+          child: SizedBox.square(dimension: widget.size),
+          builder: (_, progress, child) {
+            final lift = progress == 1 ? 0.0 : math.sin(math.pi * progress);
+            return CustomPaint(
+              painter: _AvaPainter(
+                widget.celebrating, widget.focused, widget.mood,
+                lift: lift,
+                tilt: lift * math.sin(2 * math.pi * progress),
+                greeting: _greetings.isOdd,
+              ),
+              child: child,
+            );
+          },
+        ),
       ),
     ),
   );
 }
 
 class _AvaPainter extends CustomPainter {
-  const _AvaPainter(this.celebrating, this.focused, this.mood);
+  const _AvaPainter(this.celebrating, this.focused, this.mood,
+      {required this.lift, required this.tilt, required this.greeting});
   final int? mood;
-  final bool celebrating, focused;
+  final bool celebrating, focused, greeting;
+  final double lift, tilt;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -585,15 +620,22 @@ class _AvaPainter extends CustomPainter {
       ..style = PaintingStyle.stroke;
     canvas.save();
     canvas.translate(50, 50);
-    canvas.rotate(-.6);
+    canvas.rotate(-.6 + tilt * .22);
     canvas.drawOval(const Rect.fromLTWH(-44, -26, 88, 52), orbit);
+    final comet = Offset(-41 + 82 * lift, -10 - 16 * lift);
+    canvas.drawCircle(comet, 2.4 + lift, Paint()..color = const Color(0xFFFCC66E));
     canvas.restore();
 
+    canvas.save();
+    canvas.translate(2 * tilt, -6.5 * lift);
+    canvas.translate(50, 50);
+    canvas.rotate(tilt * .13);
+    canvas.translate(-50, -50);
     final paint = Paint()..color = const Color(0xFF5BC7AE);
     canvas.drawPath(
       Path()
         ..moveTo(65, 38)
-        ..quadraticBezierTo(80, 43, 93, 20)
+        ..quadraticBezierTo(80, 43 - 8 * lift, 93 - 5 * lift, 20 - 7 * lift)
         ..quadraticBezierTo(89, 51, 78, 59)
         ..lineTo(82, 60)
         ..quadraticBezierTo(73, 71, 58, 72)
@@ -611,7 +653,7 @@ class _AvaPainter extends CustomPainter {
       paint,
     );
     final scarf = Path()..moveTo(23,70)..quadraticBezierTo(43,85,69,68)
-      ..lineTo(60,80)..lineTo(67,90)..lineTo(55,87)..lineTo(49,79)
+      ..lineTo(60,80)..lineTo(67 + 7 * lift,90 - 7 * lift)..lineTo(55,87)..lineTo(49,79)
       ..quadraticBezierTo(29,82,23,70)..close();
     canvas.drawPath(scarf, paint..color = const Color(0xffffa267));
     canvas.drawPath(Path()..moveTo(24,36)..quadraticBezierTo(32,12,53,21)
@@ -645,7 +687,7 @@ class _AvaPainter extends CustomPainter {
       ..strokeWidth = 2.4
       ..strokeCap = StrokeCap.round;
     for (final x in [34.0, 55.0]) {
-      if (mood == 1 || mood == 2 || mood == 4 || mood == 5 || celebrating || focused) {
+      if (mood == 1 || mood == 2 || mood == 4 || mood == 5 || celebrating || focused || (greeting && x == 55)) {
         canvas.drawArc(
           Rect.fromCenter(center: Offset(x, 54), width: 9, height: 8),
           (mood == 5 || mood == 4 || (celebrating && mood == null)) ? math.pi : 0,
@@ -669,11 +711,13 @@ class _AvaPainter extends CustomPainter {
     } else {
       canvas.drawArc(const Rect.fromLTWH(41, 55, 8, 9), 0, math.pi, false, line);
     }
+    canvas.restore();
   }
 
   @override
   bool shouldRepaint(_AvaPainter oldDelegate) =>
-      oldDelegate.celebrating != celebrating || oldDelegate.focused != focused || oldDelegate.mood != mood;
+      oldDelegate.celebrating != celebrating || oldDelegate.focused != focused || oldDelegate.mood != mood ||
+      oldDelegate.lift != lift || oldDelegate.tilt != tilt || oldDelegate.greeting != greeting;
 }
 
 class ApexWeekChart extends StatefulWidget {

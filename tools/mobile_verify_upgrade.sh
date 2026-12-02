@@ -29,12 +29,12 @@ test "$(adb shell getconf PAGE_SIZE | tr -d '\r')" = 16384
 adb shell cmd connectivity airplane-mode enable
 adb shell svc wifi disable
 adb shell svc data disable
-for source in release29 release30; do
+for source in release30 release31; do
   apk="$source/app-x86_64-debug.apk"
-  if [ "$source" = release29 ]; then
-    code=59
-  else
+  if [ "$source" = release30 ]; then
     code=60
+  else
+    code=61
   fi
   adb install "$apk"
   adb shell dumpsys package "$pkg" | grep -E "^[[:space:]]*versionCode=$code([[:space:]]|$)"
@@ -49,14 +49,14 @@ XML
   before=$(adb exec-out run-as "$pkg" cat "$prefs" | sha256sum)
   adb install -r current/app-x86_64-debug.apk
   package_info=$(adb shell dumpsys package "$pkg")
-  grep -E '^[[:space:]]*versionCode=61([[:space:]]|$)' <<< "$package_info"
-  grep -E '^[[:space:]]*versionName=0\.31\.0[[:space:]]*$' <<< "$package_info"
+  grep -E '^[[:space:]]*versionCode=62([[:space:]]|$)' <<< "$package_info"
+  grep -E '^[[:space:]]*versionName=0\.32\.0[[:space:]]*$' <<< "$package_info"
   check_app_started
   after=$(adb exec-out run-as "$pkg" cat "$prefs" | sha256sum)
   test "$before" = "$after"
   echo "Upgrade from code $code preserved the synthetic offline record."
   if downgrade=$(adb install -r "$apk" 2>&1); then
-    echo "Android unexpectedly installed build $code over build 61." >&2
+    echo "Android unexpectedly installed build $code over build 62." >&2
     exit 1
   fi
   printf "%s\n" "$downgrade"

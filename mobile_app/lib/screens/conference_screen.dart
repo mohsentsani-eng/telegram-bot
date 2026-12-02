@@ -1,3 +1,6 @@
+import '../services/study_momentum.dart';
+import '../theme/apex_motion.dart';
+import 'focus_screen.dart';
 import 'advisor_screen.dart';
 import 'package:flutter/material.dart';
 
@@ -56,7 +59,8 @@ class _ConferenceScreenState extends State<ConferenceScreen> {
               label: const Text('شروع تمرین نمونه'),
             ),
             OutlinedButton.icon(
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              onPressed: () =>
+                  Navigator.of(context).push(MaterialPageRoute<void>(
                 builder: (route) => Directionality(
                   textDirection: TextDirection.rtl,
                   child: AdvisorScreen(
@@ -67,6 +71,13 @@ class _ConferenceScreenState extends State<ConferenceScreen> {
               )),
               icon: const Icon(Icons.support_agent),
               label: const Text('مشاور نمونه · تمرین ضبط'),
+            ),
+            MotionPress(
+              child: OutlinedButton.icon(
+                onPressed: () => _open(const _ConferenceTrail()),
+                icon: const Icon(Icons.explore_outlined),
+                label: const Text('آزمودن حرکت نقشه و تایمر'),
+              ),
             ),
             const ApexSection('تقویم نمونهٔ مشاور'),
             ColoredBox(
@@ -107,6 +118,66 @@ class _ConferenceScreenState extends State<ConferenceScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _ConferenceTrail extends StatefulWidget {
+  const _ConferenceTrail();
+
+  @override
+  State<_ConferenceTrail> createState() => _ConferenceTrailState();
+}
+
+class _ConferenceTrailState extends State<_ConferenceTrail> {
+  bool _completed = false;
+
+  void _focus() => Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => const FocusScreen(
+          scope: 'conference_motion',
+          challenge: true,
+          transient: true,
+        ),
+      ));
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    return Scaffold(
+      appBar: AppBar(title: const Text('مسیر نمونهٔ آوا')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const Text('نمایش همایش · فعالیت ساختگی'),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: AvaCompanion(celebrating: _completed, size: 50),
+            title:
+                Text(_completed ? 'تلاش نمونه ثبت شد' : 'یک قدم نمونه بردار'),
+          ),
+          MotionPress(
+            enabled: !_completed,
+            child: FilledButton.icon(
+              onPressed:
+                  _completed ? null : () => setState(() => _completed = true),
+              icon: const Icon(Icons.check_rounded),
+              label: const Text('ثبت تمرین نمونه'),
+            ),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+              onPressed: _focus,
+              icon: const Icon(Icons.timer_outlined),
+              label: const Text('زمان‌سنج نمونه')),
+          MissionBoard(
+            momentum: StudyMomentum([
+              if (_completed) (day: now, minutes: 25, tests: 2),
+            ], now),
+            onFocus: _focus,
+            onReport: () => setState(() => _completed = true),
+          ),
+        ],
       ),
     );
   }
