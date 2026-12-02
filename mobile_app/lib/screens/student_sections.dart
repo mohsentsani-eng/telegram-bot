@@ -237,6 +237,7 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
             world: World.calendar,
             title: plan?['title']?.toString() ?? 'مسیر مطالعه با مشاور',
             subtitle: _offline ? 'برنامهٔ ذخیره‌شده' : 'تقویم و تکلیف‌ها',
+            sceneEvent: (selectedDate, _weekOffset, plan?['received_at']),
           ),
           if (plan != null && plan['received_at'] == null)
             const ListTile(
@@ -594,7 +595,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
     body: ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
       children: [
-        const WorldScene(world: World.journal, title: 'چه چیزی مطالعه کردی؟', detail: 'درس و زمان را انتخاب کن. گزارش ابتدا روی گوشی ذخیره می‌شود.'),
+        WorldScene(world: World.journal, title: 'چه چیزی مطالعه کردی؟', detail: 'درس و زمان را انتخاب کن. گزارش ابتدا روی گوشی ذخیره می‌شود.', event: (_activityType, _activities.length)),
         Wrap(
           spacing: 8,
           children: [

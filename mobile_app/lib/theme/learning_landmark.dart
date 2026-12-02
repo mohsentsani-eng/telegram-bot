@@ -12,6 +12,7 @@ class LearningLandmark extends StatelessWidget {
     this.minHeight = 192,
     this.world = World.observatory,
     this.mood,
+    this.sceneEvent,
   });
 
   final String title, subtitle;
@@ -19,14 +20,15 @@ class LearningLandmark extends StatelessWidget {
   final double minHeight;
   final World world;
   final int? mood;
+  final Object? sceneEvent;
 
   @override
   Widget build(BuildContext context) => WorldScene(
-        world: world,
-        title: title,
-        detail: subtitle,
-        height: minHeight,
-        event: (celebrating, mood),
-        companion: AvaCompanion(celebrating: celebrating, mood: mood, size: 78),
-      );
+    world: world,
+    title: title,
+    detail: subtitle,
+    height: minHeight,
+    event: (celebrating, mood, sceneEvent),
+    companion: AvaCompanion(celebrating: celebrating, mood: mood, size: 78),
+  );
 }

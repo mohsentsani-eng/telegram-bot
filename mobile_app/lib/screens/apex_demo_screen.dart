@@ -844,7 +844,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
   Widget plan() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const WorldScene(world: World.calendar, title: 'برنامه شخصی روزانه', detail: 'یک روز را انتخاب کن و قدم‌های همان روز را ببین.'),
+          WorldScene(world: World.calendar, title: 'برنامه شخصی روزانه', detail: 'یک روز را انتخاب کن و قدم‌های همان روز را ببین.', event: (filterDay, tasks.length)),
           weekCalendar(),
           Wrap(
             spacing: 8,
@@ -1008,7 +1008,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
   Widget report() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const WorldScene(world: World.journal, title: 'ثبت گزارش روزانه', detail: 'درس و زمان مطالعه را انتخاب کن.'),
+          WorldScene(world: World.journal, title: 'ثبت گزارش روزانه', detail: 'درس و زمان مطالعه را انتخاب کن.', event: (reports.length, satisfaction)),
           subjectSuggestions(subjectController),
           TextField(
             controller: subjectController,

@@ -627,6 +627,19 @@ class _AvaPainter extends CustomPainter {
     canvas.rotate(-.6 + tilt * .22);
     canvas.drawOval(const Rect.fromLTWH(-44, -26, 88, 52), orbit);
     final comet = Offset(-41 + 82 * lift, -10 - 16 * lift);
+    final trail = Paint()
+      ..color = const Color(0xFFFCC66E).withValues(alpha: .74 * lift)
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    if (lift > 0) {
+      canvas.drawPath(
+        Path()
+          ..moveTo(comet.dx - 18 * lift, comet.dy + 6)
+          ..quadraticBezierTo(comet.dx - 8, comet.dy - 3, comet.dx, comet.dy),
+        trail,
+      );
+    }
     canvas.drawCircle(comet, 2.4 + lift, Paint()..color = const Color(0xFFFCC66E));
     canvas.restore();
 
@@ -637,7 +650,13 @@ class _AvaPainter extends CustomPainter {
     canvas.translate(-50, -50);
     final paint = Paint();
     final shell = Rect.fromLTWH(13, 20, 72, 65);
-    final glow = focused ? const Color(0xff9aecff) : const Color(0xffbcffe5);
+    final glow = celebrating
+        ? const Color(0xffffd994)
+        : switch (mood) {
+            1 || 2 => const Color(0xffc7c7ff),
+            4 || 5 => const Color(0xffade9ff),
+            _ => focused ? const Color(0xff9aecff) : const Color(0xffbcffe5),
+          };
     canvas.drawOval(
       Rect.fromCenter(center: const Offset(50, 88), width: 52 - lift * 8, height: 7),
       Paint()..shader = RadialGradient(
@@ -672,6 +691,21 @@ class _AvaPainter extends CustomPainter {
         ..cubicTo(67, 85, 23, 86, 18, 61)
         ..close(),
       paint,
+    );
+    final rim = Paint()
+      ..color = const Color(0xffeffaff).withValues(alpha: .57 + .23 * lift)
+      ..strokeWidth = 1.65
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    canvas.drawPath(
+      Path()..moveTo(20, 52)..quadraticBezierTo(28, 33, 45, 31),
+      rim,
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(73, 46)
+        ..quadraticBezierTo(85 - 4 * lift, 35 - 4 * lift, 91 - 5 * lift, 24 - 7 * lift),
+      rim,
     );
     paint.shader = null;
     final visor = RRect.fromRectAndRadius(

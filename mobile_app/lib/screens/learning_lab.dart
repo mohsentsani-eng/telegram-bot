@@ -285,7 +285,7 @@ class _LearningLabState extends State<LearningLab> {
             world: World.learning,
             title: _quiz ? 'تالار آزمون' : 'کتابخانهٔ مرور',
             detail: 'ریاضی · پایهٔ ${fa(_grade)}',
-            event: (_grade, _track, _quiz, _finished),
+            event: (_grade, _track, _quiz, _finished, _answer, _revealed),
             companion: AvaCompanion(
               celebrating: _finished || _answer == card.correct,
               focused: _quiz && _answer == null,

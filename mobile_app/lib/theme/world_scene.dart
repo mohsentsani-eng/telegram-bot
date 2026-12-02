@@ -7,6 +7,7 @@ import 'apex_motion.dart';
 enum World {
   observatory('observatory', Color(0xff171333), Color(0xffeed3ff)),
   focus('focus', Color(0xff102c31), Color(0xffa4f3d9)),
+  pause('pause', Color(0xff222039), Color(0xffffd6a2)),
   advisor('advisor', Color(0xff132342), Color(0xffbddbff)),
   learning('learning', Color(0xff182940), Color(0xffb3e4ff)),
   calendar('calendar', Color(0xff3e202d), Color(0xffffd6aa)),
@@ -23,7 +24,7 @@ enum World {
 
 /// The scene moves into place once. Meaningful state changes can replay its
 /// lighting without waking a timer while the student reads or works.
-class WorldScene extends StatelessWidget {
+class WorldScene extends StatefulWidget {
   const WorldScene({
     super.key,
     required this.world,
@@ -44,7 +45,24 @@ class WorldScene extends StatelessWidget {
   final Object? event;
 
   @override
+  State<WorldScene> createState() => _WorldSceneState();
+}
+
+class _WorldSceneState extends State<WorldScene> {
+  int _lights = 0;
+
+  @override
   Widget build(BuildContext context) {
+    final WorldScene(
+      :world,
+      :title,
+      :detail,
+      :label,
+      :companion,
+      :footer,
+      :height,
+      :event,
+    ) = widget;
     final text = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
@@ -57,8 +75,8 @@ class WorldScene extends StatelessWidget {
               Positioned.fill(
                 child: RepaintBoundary(
                   child: MotionBeat(
-                    event: (world, event),
-                    milliseconds: 740,
+                    event: (world, event, _lights),
+                    milliseconds: 920,
                     child: Image.asset(
                       'assets/worlds/${world.art}.webp',
                       fit: BoxFit.cover,
@@ -70,13 +88,23 @@ class WorldScene extends StatelessWidget {
                       return Stack(
                         fit: StackFit.expand,
                         children: [
-                          Transform.scale(
-                            scale: 1 + .13 * (1 - arrival),
-                            alignment: Alignment.centerRight,
-                            child: child,
+                          Transform.translate(
+                            offset: Offset(
+                              -10 * math.sin(math.pi * arrival),
+                              0,
+                            ),
+                            child: Transform.scale(
+                              scale: 1.04 + .14 * (1 - arrival),
+                              alignment: Alignment.centerRight,
+                              child: child,
+                            ),
                           ),
                           CustomPaint(
-                            painter: _Atmosphere(world, arrival),
+                            painter: _Atmosphere(
+                              world,
+                              progress,
+                              _lights.isOdd,
+                            ),
                           ),
                         ],
                       );
@@ -118,17 +146,26 @@ class WorldScene extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 if (label != null)
-                                  Text(label!,
-                                      style: text.labelMedium
-                                          ?.copyWith(color: world.light)),
-                                Text(title,
-                                    style: text.headlineSmall
-                                        ?.copyWith(color: Colors.white)),
+                                  Text(
+                                    label!,
+                                    style: text.labelMedium?.copyWith(
+                                      color: world.light,
+                                    ),
+                                  ),
+                                Text(
+                                  title,
+                                  style: text.headlineSmall?.copyWith(
+                                    color: Colors.white,
+                                  ),
+                                ),
                                 if (detail != null) ...[
                                   const SizedBox(height: 3),
-                                  Text(detail!,
-                                      style: text.bodyMedium?.copyWith(
-                                          color: const Color(0xfff0edf8))),
+                                  Text(
+                                    detail!,
+                                    style: text.bodyMedium?.copyWith(
+                                      color: const Color(0xfff0edf8),
+                                    ),
+                                  ),
                                 ],
                               ],
                             ),
@@ -147,6 +184,26 @@ class WorldScene extends StatelessWidget {
                   ),
                 ),
               ),
+              PositionedDirectional(
+                top: 4,
+                end: 5,
+                child: IconButton(
+                  tooltip: _lights.isOdd
+                      ? 'خاموش کردن نور صحنه'
+                      : 'روشن کردن نور صحنه',
+                  color: world.light,
+                  style: IconButton.styleFrom(
+                    backgroundColor: world.ink.withValues(alpha: .85),
+                  ),
+                  icon: Icon(
+                    _lights.isOdd
+                        ? Icons.auto_awesome
+                        : Icons.auto_awesome_outlined,
+                    size: 19,
+                  ),
+                  onPressed: () => setState(() => _lights++),
+                ),
+              ),
             ],
           ),
         ),
@@ -156,23 +213,42 @@ class WorldScene extends StatelessWidget {
 }
 
 class _Atmosphere extends CustomPainter {
-  const _Atmosphere(this.world, this.progress);
+  const _Atmosphere(this.world, this.progress, this.lit);
   final World world;
   final double progress;
+  final bool lit;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final origin = Offset(size.width * .72, size.height * .18);
+    final origin = Offset(
+      size.width * (.14 + .58 * progress),
+      size.height * .20,
+    );
+    final foreground = Offset(size.width * .20, size.height * .35);
     final pulse = math.sin(math.pi * progress);
     final radius = size.width * (.3 + .18 * progress);
     final glow = Paint()
       ..shader = RadialGradient(
         colors: [
-          world.light.withValues(alpha: .20 * pulse),
-          world.light.withValues(alpha: 0)
+          world.light.withValues(alpha: .37 * pulse + (lit ? .17 : 0)),
+          world.light.withValues(alpha: 0),
         ],
       ).createShader(Rect.fromCircle(center: origin, radius: radius));
     canvas.drawCircle(origin, radius, glow);
+    if (lit) {
+      final halo = Paint()
+        ..color = world.light.withValues(alpha: .18 + .35 * pulse)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.3;
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: foreground,
+          width: 42 + 34 * progress,
+          height: 19 + 21 * progress,
+        ),
+        halo,
+      );
+    }
     final paint = Paint()
       ..color = world.light.withValues(alpha: .21 + .45 * pulse);
     for (final (x, y, scale) in const [
@@ -180,10 +256,12 @@ class _Atmosphere extends CustomPainter {
       (.34, .18, .8),
       (.78, .35, 1.0),
       (.88, .22, .8),
-      (.65, .11, .65)
+      (.65, .11, .65),
     ]) {
-      final center = Offset(size.width * x + 13 * (1 - progress),
-          size.height * y + 20 * (1 - progress));
+      final center = Offset(
+        size.width * x + 13 * (1 - progress),
+        size.height * y + 20 * (1 - progress),
+      );
       final reach = scale * (2.1 + 1.4 * pulse);
       canvas.drawPath(
         Path()
@@ -203,5 +281,7 @@ class _Atmosphere extends CustomPainter {
 
   @override
   bool shouldRepaint(_Atmosphere oldDelegate) =>
-      oldDelegate.world != world || oldDelegate.progress != progress;
+      oldDelegate.world != world ||
+      oldDelegate.progress != progress ||
+      oldDelegate.lit != lit;
 }

@@ -3,7 +3,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/equation_lesson.dart';
 import '../services/study_coaching.dart';
+import '../theme/apex_motion.dart';
 import '../theme/education_profile.dart';
+import '../theme/world_scene.dart';
+import 'apex_dashboard.dart' show AvaCompanion;
 import 'equation_screen.dart';
 
 class LearningStart extends StatefulWidget {
@@ -60,18 +63,20 @@ class _LearningStartState extends State<LearningStart> {
       final prefs = await SharedPreferences.getInstance();
       final avatar = prefs.getInt('apex360_avatar_v1_${widget.scope}') ?? 0;
       if (!mounted) return;
-      await Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) => Directionality(
-          textDirection: TextDirection.rtl,
-          child: EquationScreen(
-            scope: widget.scope,
-            studentId: widget.studentId,
-            minutes: minutes,
-            gentle: gentle,
-            avatar: avatar.clamp(0, 2),
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => Directionality(
+            textDirection: TextDirection.rtl,
+            child: EquationScreen(
+              scope: widget.scope,
+              studentId: widget.studentId,
+              minutes: minutes,
+              gentle: gentle,
+              avatar: avatar.clamp(0, 2),
+            ),
           ),
         ),
-      ));
+      );
       if (mounted) {
         setState(() {
           _progress = _load();
@@ -81,7 +86,8 @@ class _LearningStartState extends State<LearningStart> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-              content: Text('باز کردن تمرین ممکن نشد. دوباره تلاش کن.')),
+            content: Text('باز کردن تمرین ممکن نشد. دوباره تلاش کن.'),
+          ),
         );
       }
     } finally {
@@ -102,7 +108,8 @@ class _LearningStartState extends State<LearningStart> {
               .where((date) => !date.isAfter(now));
           final returning = dates.isNotEmpty &&
               dates.every(
-                  (date) => now.difference(date) >= const Duration(days: 7));
+                (date) => now.difference(date) >= const Duration(days: 7),
+              );
           final gentle = _gentle || widget.lowEnergy || returning;
           final plan = recommendLearning(
             now: now,
@@ -121,21 +128,51 @@ class _LearningStartState extends State<LearningStart> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('پیشنهاد آوا: ${plan.subject}'),
                   if (gentle)
-                    const Text(
-                        'هر زمان آماده‌ای، یک قدم کافی است. می‌توانی بعد از همان قدم توقف کنی.'),
+                    WorldScene(
+                      world: World.pause,
+                      title: 'پیشنهاد آوا: ${plan.subject}',
+                      detail:
+                          'همین یک قدم کافی است. پس از آن می‌توانی توقف کنی.',
+                      companion: const AvaCompanion(
+                          size: 54, celebrating: false, mood: 2),
+                      height: 149,
+                    )
+                  else
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'پیشنهاد آوا: ${plan.subject}',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                        ),
+                        const AvaCompanion(size: 48, celebrating: false),
+                      ],
+                    ),
+                  const SizedBox(height: 4),
+                  SizedBox(
+                    width: double.infinity,
+                    child: MotionPress(
+                      child: FilledButton.icon(
+                        onPressed: () => plan.equation
+                            ? _open(5, gentle: gentle)
+                            : widget.onFocus(5),
+                        icon: const Icon(Icons.play_arrow_rounded),
+                        label: const Text('شروع پنج‌دقیقه‌ای'),
+                      ),
+                    ),
+                  ),
                   Wrap(
                     spacing: 8,
                     children: [
                       for (final (label, minutes) in [
-                        ('شروع پنج‌دقیقه‌ای', 5),
                         ('شروع پانزده‌دقیقه‌ای', 15),
                         ('مطالعهٔ جدی', 25),
                       ])
-                        OutlinedButton(
+                        TextButton(
                           onPressed: () => plan.equation
-                              ? _open(minutes, gentle: gentle && minutes == 5)
+                              ? _open(minutes, gentle: false)
                               : widget.onFocus(minutes),
                           child: Text(label),
                         ),
@@ -156,9 +193,11 @@ class _LearningStartState extends State<LearningStart> {
                           progress.requests.isNotEmpty))
                     TextButton(
                       onPressed: () => _open(5, gentle: gentle),
-                      child: Text(progress.requests.isEmpty
-                          ? 'مرور و نقشهٔ مهارت‌ها'
-                          : 'مرور، نقشهٔ مهارت‌ها و محل‌های توقف'),
+                      child: Text(
+                        progress.requests.isEmpty
+                            ? 'مرور و نقشهٔ مهارت‌ها'
+                            : 'مرور، نقشهٔ مهارت‌ها و محل‌های توقف',
+                      ),
                     ),
                 ],
               ),
