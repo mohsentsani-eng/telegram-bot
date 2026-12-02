@@ -147,7 +147,7 @@ class _WorldSceneState extends State<WorldScene> {
                               children: [
                                 if (label != null)
                                   Text(
-                                    label!,
+                                    label,
                                     style: text.labelMedium?.copyWith(
                                       color: world.light,
                                     ),
@@ -161,7 +161,7 @@ class _WorldSceneState extends State<WorldScene> {
                                 if (detail != null) ...[
                                   const SizedBox(height: 3),
                                   Text(
-                                    detail!,
+                                    detail,
                                     style: text.bodyMedium?.copyWith(
                                       color: const Color(0xfff0edf8),
                                     ),
@@ -172,13 +172,13 @@ class _WorldSceneState extends State<WorldScene> {
                           ),
                           if (companion != null) ...[
                             const SizedBox(width: 8),
-                            companion!,
+                            companion,
                           ],
                         ],
                       ),
                       if (footer != null) ...[
                         const SizedBox(height: 10),
-                        footer!,
+                        footer,
                       ],
                     ],
                   ),
