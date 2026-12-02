@@ -498,9 +498,14 @@ def test_v18_central_https_with_synthetic_accounts(tmp_path, monkeypatch, https_
     assert central.post(messages_path, json=message_payload, headers=other_headers).status_code == 404
     assert central.post(messages_path, json={**message_payload, "audio": "AA=="}, headers=headers).status_code == 422
     assert central.post(messages_path, content=b"x" * 864_001, headers=headers).status_code == 413
+    sent_ids = set()
     for _ in range(2):
         response = central.post(messages_path, json=message_payload, headers=headers)
         assert response.status_code == 200 and response.json()["event_id"] == message_payload["event_id"]
+        sent_ids.add(response.json()["message_id"])
+    assert len(sent_ids) == 1
+    sent_id = sent_ids.pop()
+    assert central.get(f"{messages_path}/{sent_id}/audio", headers=headers).content == wav
     assert central.post(messages_path, json={**message_payload, "text": "changed"}, headers=headers).status_code == 409
     thread = central.get(messages_path, headers=headers).json()["messages"]
     assert len(thread) == 1 and thread[0]["has_audio"] and "audio" not in thread[0]
@@ -574,6 +579,17 @@ def test_v18_central_https_with_synthetic_accounts(tmp_path, monkeypatch, https_
     ]
 
     assert '<td>45</td><td>12</td><td>ثبت شده</td>' in manager.get(admin_reports).text
+
+    # A counselor can start an exchange instead of waiting for a student reply.
+    unthreaded = {**voice_reply, "event_id": "ba" * 16, "reply_to": ""}
+    response = counselor_web.post(
+        f"{portal}/messages", data=unthreaded,
+        files={"audio": ("sample.aac", aac, "audio/aac")}, follow_redirects=False,
+    )
+    assert response.status_code == 303
+    item = central.get(messages_path, headers=headers).json()["messages"][0]
+    assert item["author"] == "counselor" and item["reply_to"] is None
+    assert central.get(f"{messages_path}/{item['id']}/audio", headers=headers).content == aac
 
     db.assign_counselor(student, db.add_counselor("مشاور دوم"))
     assert central.post(task_path, headers=headers).status_code == 404

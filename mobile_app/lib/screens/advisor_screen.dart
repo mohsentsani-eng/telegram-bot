@@ -26,7 +26,7 @@ class AdvisorScreen extends StatefulWidget {
   final int? studentId;
   final VoidCallback? onSignIn;
   final bool simulation;
-  final VoidCallback onPlan;
+  final FutureOr<void> Function() onPlan;
   final MobileAuthService? auth;
 
   @override
@@ -55,6 +55,9 @@ class _AdvisorScreenState extends State<AdvisorScreen>
   Map<String, dynamic> _data = {};
   Map<String, dynamic>? _assignment;
   bool _busy = false;
+  bool _refreshing = false;
+  Future<void> _writes = Future.value();
+  Map<String, dynamic>? _plan;
   bool _confirming = false;
   bool _recording = false;
   bool _audioBusy = false;
@@ -111,6 +114,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
       setState(() {
         _data = stored;
         _assignment = cached?['assignment'] as Map<String, dynamic>?;
+        _plan = cached?['plan'] as Map<String, dynamic>?;
         _draft = draft;
         _ready = true;
         _storageAvailable = true;
@@ -128,11 +132,22 @@ class _AdvisorScreenState extends State<AdvisorScreen>
     }
   }
 
-  Future<void> _save(Map<String, dynamic> data) async {
-    if (!widget.simulation && !_storageAvailable)
-      throw StateError('Draft storage unavailable');
-    if (!widget.simulation) await _inbox.save(data);
-    if (mounted) setState(() => _data = data);
+  Future<void> _save(
+      Map<String, dynamic> Function(Map<String, dynamic>) change) {
+    final write = _writes.then((_) async {
+      if (!widget.simulation && !_storageAvailable) {
+        throw StateError('Draft storage unavailable');
+      }
+      final data = change(_data);
+      if (!widget.simulation) await _inbox.save(data);
+      if (mounted) {
+        setState(() => _data = data);
+      } else {
+        _data = data;
+      }
+    });
+    _writes = write.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    return write;
   }
 
   Future<void> _refresh() async {
@@ -140,11 +155,12 @@ class _AdvisorScreenState extends State<AdvisorScreen>
         _local ||
         !_storageAvailable ||
         _busy ||
+        _refreshing ||
         _recording ||
         _audioBusy) return;
     if (ModalRoute.of(context)?.isCurrent != true) return;
     setState(() {
-      _busy = true;
+      _refreshing = true;
       _notice = null;
     });
     try {
@@ -152,22 +168,25 @@ class _AdvisorScreenState extends State<AdvisorScreen>
       final context = await _auth.fetchCounselor(id);
       final assignment = context['assignment'] as Map<String, dynamic>?;
       if (!mounted) return;
-      setState(() => _assignment = assignment);
+      setState(() {
+        _assignment = assignment;
+        _plan = context['plan'] as Map<String, dynamic>?;
+      });
       final assignmentId = assignment?['id'];
       final thread = await _auth.fetchAdvisorMessages(id);
       if (!mounted) return;
       if (thread['assignment_id'] != assignmentId) {
         throw StateError('Assignment changed');
       }
-      await _save({
-        ..._data,
-        'assignment_id': assignmentId,
-        'messages': thread['messages'],
-      });
+      await _save((current) => {
+            ...current,
+            'assignment_id': assignmentId,
+            'messages': thread['messages'],
+          });
       final eligible = _rows('queue')
           .where((row) => row['assignment_id'] == assignmentId)
           .toList();
-      var sent = false;
+      var legacyAck = false;
       for (final message in eligible) {
         if (!mounted) return;
         if (message['attachment'] != null && thread['attachments'] != true) {
@@ -177,47 +196,79 @@ class _AdvisorScreenState extends State<AdvisorScreen>
           );
           continue;
         }
-        await _auth.sendAdvisorMessage(id, message);
-        sent = true;
-        final queue = _rows('queue')
-            .where((row) => row['event_id'] != message['event_id'])
-            .toList();
-        final messages = [
-          {
-            'author': 'student',
-            'text': message['text'],
-            'has_audio': message['audio'] != null,
-            'attachment_type': message['attachment'] != null ? 'sent' : null,
-            'event_id': message['event_id'],
-          },
-          ..._rows('messages')
-              .where((row) => row['event_id'] != message['event_id']),
-        ];
-        await _save({
-          ..._data,
-          'queue': queue,
-          'messages': messages.take(60).toList(),
-        });
+        final messageId = await _auth.sendAdvisorMessage(id, message);
+        legacyAck = legacyAck || messageId == null;
+        await _save((current) => {
+              ...current,
+              'queue': _rows('queue')
+                  .where((row) => row['event_id'] != message['event_id'])
+                  .toList(),
+              'messages': [
+                {
+                  'author': 'student',
+                  'text': message['text'],
+                  'has_audio': message['audio'] != null,
+                  'attachment_type': switch (message['attachment']) {
+                    String value when value.startsWith('iVBORw0KGgo') =>
+                      'image/png',
+                    String value when value.startsWith('/9j/') => 'image/jpeg',
+                    String value when value.startsWith('JVBERi0') =>
+                      'application/pdf',
+                    _ => null,
+                  },
+                  'event_id': message['event_id'],
+                  if (messageId != null) 'id': messageId,
+                },
+                ..._rows('messages')
+                    .where((row) => row['event_id'] != message['event_id']),
+              ].take(60).toList(),
+            });
       }
-      if (sent && mounted) {
+      if (legacyAck && mounted) {
         final delivered = await _auth.fetchAdvisorMessages(id);
         if (!mounted) return;
         if (delivered['assignment_id'] == assignmentId &&
             (delivered['messages'] as List).isNotEmpty) {
-          await _save({..._data, 'messages': delivered['messages']});
+          await _save(
+              (current) => {...current, 'messages': delivered['messages']});
         }
       }
       if (mounted) setState(() => _offline = false);
-    } catch (_) {
+    } catch (error) {
       if (mounted)
         setState(() {
           _offline = true;
-          _notice = _rows('queue').isEmpty
-              ? 'ارتباط با سامانه برقرار نشد. ضبط و پیش‌نمایش روی گوشی در دسترس است.'
-              : 'ارسال تأیید نشد. پیام در صف مانده است. پس از اتصال تازه‌سازی کن.';
+          _notice = error is StateError
+              ? error.message
+              : _rows('queue').isEmpty
+                  ? 'ارتباط با سامانه برقرار نشد. ضبط و پیش‌نمایش روی گوشی در دسترس است.'
+                  : 'ارسال تأیید نشد. پیام در صف مانده است. پس از اتصال تازه‌سازی کن.';
         });
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _refreshing = false);
+    }
+  }
+
+  Future<void> _openPlan() async {
+    await widget.onPlan();
+    if (mounted && !_local) await _refresh();
+  }
+
+  Future<void> _checkConnection() async {
+    if (_refreshing) return;
+    setState(() => _refreshing = true);
+    try {
+      await _auth.checkCentralWorkflow();
+      if (mounted)
+        setState(() =>
+            _notice = 'سامانه پاسخ داد. پیام‌ها و برنامه را دوباره دریافت کن.');
+    } catch (error) {
+      if (mounted)
+        setState(() => _notice = error is StateError
+            ? error.message
+            : 'سامانه پاسخ نداد. اتصال اینترنت را بررسی کن.');
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
     }
   }
 
@@ -272,11 +323,11 @@ class _AdvisorScreenState extends State<AdvisorScreen>
         _draft,
         attachment: _attachment,
       );
-      await _save({
-        ..._data,
-        'queue': [..._rows('queue'), message],
-        'draft_audio': null,
-      });
+      await _save((current) => {
+            ...current,
+            'queue': [..._rows('queue'), message],
+            'draft_audio': null,
+          });
       if (!mounted) return;
       _text.clear();
       setState(() {
@@ -300,14 +351,15 @@ class _AdvisorScreenState extends State<AdvisorScreen>
   }
 
   Future<void> _discardQueued(String eventId) async {
-    if (_busy) return;
+    if (_busy || _refreshing) return;
     setState(() => _busy = true);
     try {
-      await _save({
-        ..._data,
-        'queue':
-            _rows('queue').where((row) => row['event_id'] != eventId).toList(),
-      });
+      await _save((current) => {
+            ...current,
+            'queue': _rows('queue')
+                .where((row) => row['event_id'] != eventId)
+                .toList(),
+          });
     } catch (_) {
       if (mounted) setState(() => _notice = 'حذف پیام ممکن نشد.');
     } finally {
@@ -376,7 +428,8 @@ class _AdvisorScreenState extends State<AdvisorScreen>
         setState(() => _notice = 'صدایی ثبت نشد. دوباره تلاش کن.');
       } else {
         setState(() => _draft = bytes);
-        await _save({..._data, 'draft_audio': base64Encode(bytes)});
+        await _save(
+            (current) => {...current, 'draft_audio': base64Encode(bytes)});
         if (mounted)
           setState(() => _notice = widget.simulation
               ? 'پیش‌نویس این نمایش آماده است.'
@@ -456,7 +509,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
         return;
       }
       final bytes = base64Decode(raw);
-      await _save({..._data, 'draft_audio': raw});
+      await _save((current) => {...current, 'draft_audio': raw});
       if (mounted)
         setState(() {
           _draft = bytes;
@@ -473,7 +526,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
     if (_audioBusy || _busy) return;
     setState(() => _audioBusy = true);
     try {
-      await _save({..._data, 'draft_audio': null});
+      await _save((current) => {...current, 'draft_audio': null});
       if (mounted)
         setState(() {
           _draft = null;
@@ -604,9 +657,9 @@ class _AdvisorScreenState extends State<AdvisorScreen>
           if (!_local)
             IconButton(
               tooltip: 'تازه‌سازی پیام‌ها',
-              onPressed: _busy
+              onPressed: _busy || _refreshing || _recording || _audioBusy
                   ? null
-                  : _ready
+                  : _storageAvailable
                       ? _refresh
                       : _load,
               icon: const Icon(Icons.refresh),
@@ -617,6 +670,8 @@ class _AdvisorScreenState extends State<AdvisorScreen>
         padding: const EdgeInsets.all(16),
         children: [
           LearningLandmark(
+            art: 'assets/illustrations/moon-pavilion.webp',
+            minHeight: 125,
             title: _assignment?['name']?.toString() ?? 'استودیوی گزارش',
             subtitle: widget.simulation
                 ? 'نمایش همایش · ارتباط شبیه‌سازی‌شده'
@@ -629,13 +684,33 @@ class _AdvisorScreenState extends State<AdvisorScreen>
           ),
           const SizedBox(height: 8),
           FilledButton.tonalIcon(
-            onPressed: _recording || _audioBusy ? null : widget.onPlan,
+            onPressed: _recording || _audioBusy ? null : _openPlan,
             icon: const Icon(Icons.calendar_today_outlined),
             label: Text(_local && !widget.simulation
                 ? 'برنامهٔ شخصی'
                 : 'برنامهٔ امروز و هفته'),
           ),
           if (_busy && !_confirming) const LinearProgressIndicator(),
+          if (_refreshing)
+            const LinearProgressIndicator(
+                semanticsLabel: 'دریافت پیام و برنامه'),
+          if (_plan case final Map<String, dynamic> plan)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(plan['title']?.toString() ?? 'برنامهٔ مشاور'),
+              subtitle: Text(plan['received_at'] == null
+                  ? 'در انتظار تأیید دریافت'
+                  : 'دریافت برنامه تأیید شد'),
+              leading: const Icon(Icons.event_note_outlined),
+              onTap: _recording || _audioBusy ? null : _openPlan,
+            ),
+          if (!_local && _offline)
+            TextButton(
+              onPressed: _refreshing || _recording || _audioBusy
+                  ? null
+                  : _checkConnection,
+              child: const Text('بررسی اتصال سامانه'),
+            ),
           if (_notice != null)
             Semantics(liveRegion: true, child: Text(_notice!)),
           if (_local && widget.onSignIn != null)
@@ -758,7 +833,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                     ),
               trailing: IconButton(
                 tooltip: 'حذف از صف',
-                onPressed: _busy
+                onPressed: _busy || _refreshing
                     ? null
                     : () => _discardQueued(item['event_id'] as String),
                 icon: const Icon(Icons.delete_outline),

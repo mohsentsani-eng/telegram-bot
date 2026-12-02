@@ -202,6 +202,17 @@ def student_page(req: Request, student_id: int):
         for h in equation_help
     )
     help_card = f'<div class="card"><h3>محل توقف در تمرین معادله</h3><ul>{help_rows}</ul></div>' if help_rows else ""
+    def composer(reply_to=None):
+        label = "ارسال پیام" if reply_to is None else "ارسال پاسخ"
+        return f"""<form method="post" enctype="multipart/form-data" action="/counselor/student/{student_id}/messages">
+        <input type="hidden" name="csrf" value="{_esc(plan_token)}">
+        <input type="hidden" name="assignment_id" value="{s['assignment_id']}">
+        <input type="hidden" name="event_id" value="{secrets.token_hex(16)}">
+        <input type="hidden" name="reply_to" value="{_esc(reply_to)}">
+        <textarea name="text" aria-label="{label}" maxlength="1000"></textarea>
+        <label>صوت یا پیوست (AAC، WAV، PDF، PNG، JPEG)<input type="file" name="audio" accept=".aac,.wav,.pdf,.png,.jpg,.jpeg"></label>
+        <button>{label}</button></form>"""
+
     message_rows = []
     for message in thread:
         mid = message["id"]
@@ -210,20 +221,10 @@ def student_page(req: Request, student_id: int):
                  if message["has_audio"] else "")
         attachment = (f"<a href='/counselor/student/{student_id}/messages/{mid}/attachment'>دریافت پیوست</a>"
                       if message["attachment_type"] else "")
-        reply = ""
-        if message["author"] == "student":
-            reply = f"""<form method="post" enctype="multipart/form-data" action="/counselor/student/{student_id}/messages">
-            <input type="hidden" name="csrf" value="{_esc(plan_token)}">
-            <input type="hidden" name="assignment_id" value="{s['assignment_id']}">
-            <input type="hidden" name="event_id" value="{secrets.token_hex(16)}">
-            <input type="hidden" name="reply_to" value="{mid}">
-            <textarea name="text" aria-label="پاسخ مشاور" maxlength="1000"></textarea>
-            <label>پاسخ صوتی یا پیوست (AAC، WAV، PDF، PNG، JPEG)<input type="file" name="audio" accept=".aac,.wav,.pdf,.png,.jpg,.jpeg"></label>
-            <button>ارسال پاسخ</button></form>"""
+        reply = composer(mid) if message["author"] == "student" else ""
         message_rows.append(f"<li>{kind} · {_esc(message['created_at'])}"
                             f"<p>{_esc(message['text'])}</p>{audio}{attachment}{reply}</li>")
-    advisor_card = (f'<div class="card"><h3>پیام‌های Apex360</h3><ul>{"".join(message_rows)}</ul></div>'
-                    if message_rows else "")
+    advisor_card = f'<div class="card"><h3>پیام‌های Apex360</h3>{composer()}<ul>{"".join(message_rows)}</ul></div>'
     nrows = "".join(f"<li>{_esc(n['note'])} <span class='muted'>({_esc(n['created_at'])})</span></li>" for n in notes)
     furows = "".join(f"<tr><td>{_esc(f['followup_type'])}</td><td>{_esc(f['priority'])}</td><td>{_esc(f['due_at'] or '—')}</td><td>{_esc(f['note'])}</td><td><form method='post' action='/counselor/followup/{f['id']}/complete'><input type='hidden' name='student_id' value='{student_id}'><button>تکمیل شد</button></form></td></tr>" for f in followups)
     body = f"""<h2>پرونده {_esc(s['first_name'])} {_esc(s['last_name'])}</h2><p>پایه: {_esc(s['grade'])} | رشته: {_esc(s['track'])}</p>
@@ -307,7 +308,8 @@ async def advisor_reply(req: Request, student_id: int):
             raise HTTPException(422, "invalid_message")
         try:
             assignment_id = int(form["assignment_id"])
-            reply_to = int(form["reply_to"])
+            target = form.get("reply_to")
+            reply_to = int(target) if target else None
         except (ValueError, KeyError, TypeError):
             raise HTTPException(422, "invalid_message")
         upload = form.get("audio")
@@ -316,7 +318,7 @@ async def advisor_reply(req: Request, student_id: int):
         attachment = media if media is not None and advisor_messages.attachment_type(media) else None
         if (media is not None and audio is None and attachment is None) or (media is None and not text.strip()):
             raise HTTPException(422, "invalid_message")
-        outcome = await run_in_threadpool(
+        outcome, _ = await run_in_threadpool(
             advisor_messages.save, student_id, assignment_id, event_id, "counselor", text.strip(),
             audio, counselor_id=counselor["id"], reply_to=reply_to, attachment=attachment,
         )

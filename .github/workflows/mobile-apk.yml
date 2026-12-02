@@ -151,7 +151,7 @@ jobs:
             python3 ../tools/mobile_audit_apk.py "$apk" "$abi"
             "$tools/zipalign" -c -P 16 4 "$apk"
             metadata="$("$tools/aapt" dump badging "$apk")"
-            grep -F "package: name='ir.taranomhamdeli.taranom_hamdeli' versionCode='60' versionName='0.30.0'" <<< "$metadata"
+            grep -F "package: name='ir.taranomhamdeli.taranom_hamdeli' versionCode='61' versionName='0.31.0'" <<< "$metadata"
             grep -Fx "targetSdkVersion:'36'" <<< "$metadata"
             grep -F "uses-permission: name='android.permission.RECORD_AUDIO'" <<< "$metadata"
             manifest="$("$tools/aapt" dump xmltree "$apk" AndroidManifest.xml)"
@@ -177,21 +177,21 @@ jobs:
       - name: Upload ARMv7 handset APK
         uses: actions/upload-artifact@v4
         with:
-          name: candidate-apex360-0.30.0-60-armv7
+          name: candidate-apex360-0.31.0-61-armv7
           path: mobile_app/build/app/outputs/flutter-apk/app-armeabi-v7a-debug.apk
           if-no-files-found: error
           retention-days: 14
       - name: Upload ARM64 handset APK
         uses: actions/upload-artifact@v4
         with:
-          name: candidate-apex360-0.30.0-60-arm64
+          name: candidate-apex360-0.31.0-61-arm64
           path: mobile_app/build/app/outputs/flutter-apk/app-arm64-v8a-debug.apk
           if-no-files-found: error
           retention-days: 14
       - name: Upload x86-64 emulator APK
         uses: actions/upload-artifact@v4
         with:
-          name: candidate-apex360-0.30.0-60-x86_64
+          name: candidate-apex360-0.31.0-61-x86_64
           path: mobile_app/build/app/outputs/flutter-apk/app-x86_64-debug.apk
           if-no-files-found: error
           retention-days: 14
@@ -203,9 +203,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: candidate-apex360-0.28.0-58-x86_64
-          path: release28
-          run-id: 46503052269
+          name: candidate-apex360-0.30.0-60-x86_64
+          path: release30
+          run-id: 46653208338
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@v4
         with:
@@ -215,7 +215,7 @@ jobs:
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@v4
         with:
-          name: candidate-apex360-0.30.0-60-x86_64
+          name: candidate-apex360-0.31.0-61-x86_64
           path: current
       - name: Enable Android emulator acceleration
         run: |
@@ -237,12 +237,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: candidate-apex360-0.30.0-60-*
+          pattern: candidate-apex360-0.31.0-61-*
           path: verified
           merge-multiple: true
       - uses: actions/upload-artifact@v4
         with:
-          name: apex360-0.30.0-60-staging
+          name: apex360-0.31.0-61-staging
           path: verified/*.apk
           if-no-files-found: error
           retention-days: 14

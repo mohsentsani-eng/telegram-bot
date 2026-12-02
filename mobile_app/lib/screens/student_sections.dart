@@ -1,4 +1,5 @@
 import '../theme/atlas.dart';
+import '../theme/learning_landmark.dart';
 import 'dart:async';
 
 import '../services/mobile_auth_service.dart';
@@ -229,6 +230,11 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          LearningLandmark(
+            art: 'assets/illustrations/moon-pavilion.webp',
+            title: plan?['title']?.toString() ?? 'مسیر مطالعه با مشاور',
+            subtitle: _offline ? 'برنامهٔ ذخیره‌شده' : 'تقویم و تکلیف‌ها',
+          ),
           if (plan != null && plan['received_at'] == null)
             const ListTile(
               contentPadding: EdgeInsets.zero,
@@ -266,14 +272,6 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
             const Text('هنوز مشاوری به حساب شما تخصیص داده نشده است.'),
           if (assignment != null && plan == null)
             const Text('مشاور هنوز برنامه‌ای منتشر نکرده است.'),
-          if (plan != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 16),
-              child: Text(
-                plan['title'] as String,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-            ),
           if (plan != null && (schedule.isNotEmpty || tasks.isNotEmpty)) ...[
             Row(
               children: [

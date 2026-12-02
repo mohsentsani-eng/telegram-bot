@@ -116,33 +116,35 @@ def save(student_id, assignment_id, event_id, author, text, audio=None,
         c.execute("BEGIN IMMEDIATE")
         active = assignment(c, student_id, counselor_id=counselor_id)
         if active is None or active["id"] != assignment_id:
-            return "unavailable"
+            return "unavailable", None
         existing = c.execute(
-            """SELECT m.text,m.audio,m.reply_to,att.payload FROM mobile_advisor_messages m
+            """SELECT m.id,m.text,m.audio,m.reply_to,att.payload FROM mobile_advisor_messages m
                LEFT JOIN mobile_advisor_attachments att ON att.message_id=m.id
                WHERE m.assignment_id=? AND m.author=? AND m.event_id=?""",
             (assignment_id, author, event_id),
         ).fetchone()
         if existing:
-            return "saved" if tuple(existing) == (text, audio, reply_to, attachment) else "conflict"
+            if tuple(existing)[1:] == (text, audio, reply_to, attachment):
+                return "saved", existing["id"]
+            return "conflict", None
         if reply_to is not None and not c.execute(
             "SELECT 1 FROM mobile_advisor_messages WHERE id=? AND assignment_id=? AND author='student'",
             (reply_to, assignment_id),
         ).fetchone():
-            return "unavailable"
+            return "unavailable", None
         count = c.execute(
             "SELECT COUNT(*) FROM mobile_advisor_messages WHERE assignment_id=? AND author=?",
             (assignment_id, author),
         ).fetchone()[0]
         if count >= MAX_MESSAGES:
-            return "full"
+            return "full", None
         if (audio is not None or attachment is not None) and c.execute(
             """SELECT COUNT(*) FROM mobile_advisor_messages m
                LEFT JOIN mobile_advisor_attachments att ON att.message_id=m.id
                WHERE m.assignment_id=? AND (m.audio IS NOT NULL OR att.message_id IS NOT NULL)""",
             (assignment_id,),
         ).fetchone()[0] >= MAX_VOICE_MESSAGES:
-            return "full"
+            return "full", None
         inserted = c.execute(
             """INSERT INTO mobile_advisor_messages(assignment_id,event_id,author,text,audio,reply_to)
                VALUES(?,?,?,?,?,?)""", (assignment_id, event_id, author, text, audio, reply_to),
@@ -152,4 +154,4 @@ def save(student_id, assignment_id, event_id, author, text, audio=None,
                 "INSERT INTO mobile_advisor_attachments VALUES(?,?,?)",
                 (inserted.lastrowid, attachment, attachment_type(attachment)),
             )
-        return "saved"
+        return "saved", inserted.lastrowid

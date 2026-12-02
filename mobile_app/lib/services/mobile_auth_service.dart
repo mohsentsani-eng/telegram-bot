@@ -413,7 +413,7 @@ class MobileAuthService {
     return response.bodyBytes;
   }
 
-  Future<void> sendAdvisorMessage(int studentId, Map<String, dynamic> message) async {
+  Future<int?> sendAdvisorMessage(int studentId, Map<String, dynamic> message) async {
     final response = await _authenticatedRequest(
       (token) => _post(
         Uri.parse('$_endpoint/api/v1/mobile/student/counselor/messages'),
@@ -425,10 +425,22 @@ class MobileAuthService {
       ).timeout(const Duration(seconds: 15)),
       studentId: studentId,
     );
-    if (response.statusCode != 200 ||
-        (jsonDecode(response.body) as Map)['event_id'] != message['event_id']) {
-      throw StateError('ارسال پیام تأیید نشد.');
+    if (response.statusCode != 200) {
+      throw StateError(switch (response.statusCode) {
+        404 => 'مسیر پیام یا تخصیص مشاور در دسترس نیست. پس از اتصال تازه‌سازی کن.',
+        409 => 'این پیام با اطلاعات قبلی هم‌خوان نیست و در صف مانده است.',
+        422 => 'قالب یا اندازهٔ پیام پذیرفته نشد. پیام تازه‌ای آماده کن.',
+        429 => 'ظرفیت صندوق مشاور پر است. پیام در صف می‌ماند.',
+        _ => 'ارسال پیام تأیید نشد.',
+      });
     }
+    final ack = jsonDecode(response.body) as Map;
+    if (ack['event_id'] != message['event_id']) {
+      throw StateError('تأیید سرور با این پیام هم‌خوان نیست.');
+    }
+    final id = ack['message_id'];
+    return id is int && id > 0 ? id : null;
+
   }
 
   Future<void> sendEquationHelp(
@@ -591,7 +603,10 @@ class MobileAuthService {
       Uri.parse('$_endpoint/api/v1/mobile/capabilities'),
     ).timeout(const Duration(seconds: 8));
     if (response.statusCode == 404) {
-      throw StateError('مسیر /api/v1/mobile/capabilities روی نشانی این ساخت پاسخ ۴۰۴ داد. می‌توانی از داشبورد آفلاین استفاده کنی.');
+      if (response.headers['x-railway-fallback'] == 'true') {
+        throw StateError('میزبان آزمایشی سرویس فعالی ندارد (۴۰۴). ضبط محلی و یادگیری آفلاین در دسترس‌اند.');
+      }
+      throw StateError('مسیر قابلیت‌های سامانه در دسترس نیست (۴۰۴). می‌توانی آفلاین ادامه بدهی.');
     }
     if (response.statusCode != 200) {
       throw StateError(

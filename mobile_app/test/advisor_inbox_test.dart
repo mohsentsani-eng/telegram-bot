@@ -70,6 +70,7 @@ void main() {
           return http.Response(
             jsonEncode({
               'event_id': correctAck ? message['event_id'] : 'other',
+              if (correctAck) 'message_id': 100 + sent.length,
             }),
             200,
           );
@@ -153,6 +154,7 @@ void main() {
       await tester.tap(find.byTooltip('تازه‌سازی پیام‌ها'));
       await tester.pumpAndSettle();
       expect(sent, hasLength(3));
+      expect(find.byTooltip('پخش پیام صوتی'), findsOneWidget);
       expect(sent.last['text'], 'پیام ساختگی');
       expect((await store.load())['queue'], isEmpty);
       expect((await AdvisorInbox(auth.studyToolScope(15)).load()), isEmpty);

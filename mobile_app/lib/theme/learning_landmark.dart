@@ -9,11 +9,13 @@ class LearningLandmark extends StatelessWidget {
     required this.subtitle,
     this.celebrating = false,
     this.minHeight = 96,
+    this.art = 'assets/illustrations/study-garden.webp',
   });
 
   final String title, subtitle;
   final bool celebrating;
   final double minHeight;
+  final String art;
 
   @override
   Widget build(BuildContext context) => ClipRRect(
@@ -22,7 +24,7 @@ class LearningLandmark extends StatelessWidget {
           children: [
             Positioned.fill(
               child: Image.asset(
-                'assets/illustrations/study-garden.webp',
+                art,
                 fit: BoxFit.cover,
                 cacheWidth: 720,
                 excludeFromSemantics: true,

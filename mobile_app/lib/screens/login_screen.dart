@@ -71,6 +71,29 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  Future<void> _checkConnection() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+      _status = 'در حال بررسی سامانه…';
+    });
+    try {
+      await _auth.checkCentralWorkflow();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('سامانه پاسخ داد. می‌توانی وارد شوی.')),
+      );
+    } catch (error) {
+      if (mounted) setState(() => _error = error is StateError
+          ? error.message : 'سامانه پاسخ نداد. اتصال را بررسی کن.');
+    } finally {
+      if (mounted) setState(() {
+        _status = null;
+        _busy = false;
+      });
+    }
+  }
+
   Future<void> _register() async {
     try {
       await _auth.openRegistration();
@@ -193,6 +216,12 @@ class _LoginScreenState extends State<LoginScreen> {
                           : (_local ? 'ورود آزمایشی' : 'ورود با تلگرام'),
                     ),
                   ),
+                  if (connected)
+                    TextButton.icon(
+                      onPressed: _busy ? null : _checkConnection,
+                      icon: const Icon(Icons.wifi_tethering),
+                      label: const Text('بررسی اتصال سامانه'),
+                    ),
                   if (connected)
                     TextButton(
                       onPressed: _busy ? null : _register,

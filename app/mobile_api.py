@@ -390,12 +390,12 @@ async def post_advisor_message(request: Request, authorization: str | None = Hea
             or (audio is not None and (attachment is not None or not advisor_messages.valid_audio(audio)))
             or (attachment is not None and not advisor_messages.attachment_type(attachment))):
         raise HTTPException(422, "invalid_message")
-    outcome = await run_in_threadpool(
+    outcome, message_id = await run_in_threadpool(
         advisor_messages.save, student["id"], payload.assignment_id, payload.event_id, "student", text, audio, attachment=attachment,
     )
     if outcome != "saved":
         raise HTTPException({"unavailable": 404, "conflict": 409, "full": 429}[outcome], outcome)
-    return {"event_id": payload.event_id}
+    return {"event_id": payload.event_id, "message_id": message_id}
 
 
 class EquationHelp(BaseModel):
