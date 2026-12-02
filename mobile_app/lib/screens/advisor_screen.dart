@@ -177,7 +177,9 @@ class _AdvisorScreenState extends State<AdvisorScreen>
       final thread = await _auth.fetchAdvisorMessages(id);
       if (!mounted) return;
       if (thread['assignment_id'] != assignmentId) {
-        throw StateError('Assignment changed');
+        throw StateError(
+          'تخصیص مشاور هنگام دریافت پیام تغییر کرد. صفحه را تازه‌سازی کن.',
+        );
       }
       await _save((current) => {
             ...current,
