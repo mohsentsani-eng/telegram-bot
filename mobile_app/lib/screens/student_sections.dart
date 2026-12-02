@@ -1,4 +1,3 @@
-import '../theme/atlas.dart';
 import '../theme/apex_motion.dart';
 import 'apex_dashboard.dart' show AvaCompanion;
 import '../theme/learning_landmark.dart';
@@ -14,6 +13,8 @@ import 'package:shamsi_date/shamsi_date.dart';
 
 import '../theme/apex_components.dart';
 import '../theme/education_profile.dart';
+import '../theme/world_scene.dart';
+import 'preferences_screen.dart';
 
 class StudyPlanScreen extends StatefulWidget {
   const StudyPlanScreen({super.key, this.active = true, this.onPersonal, this.onNewPlan});
@@ -233,7 +234,7 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
         padding: const EdgeInsets.all(16),
         children: [
           LearningLandmark(
-            art: 'assets/illustrations/moon-pavilion.webp',
+            world: World.calendar,
             title: plan?['title']?.toString() ?? 'مسیر مطالعه با مشاور',
             subtitle: _offline ? 'برنامهٔ ذخیره‌شده' : 'تقویم و تکلیف‌ها',
           ),
@@ -593,7 +594,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
     body: ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
       children: [
-        const AtlasPanel(title: 'چه چیزی مطالعه کردی؟', detail: 'درس و زمان را انتخاب کن. گزارش ابتدا روی گوشی ذخیره می‌شود.', terrain: 3),
+        const WorldScene(world: World.journal, title: 'چه چیزی مطالعه کردی؟', detail: 'درس و زمان را انتخاب کن. گزارش ابتدا روی گوشی ذخیره می‌شود.'),
         Wrap(
           spacing: 8,
           children: [
@@ -883,7 +884,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
         return ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            const AtlasPanel(title: 'پروفایل دانش‌آموز', terrain: 1),
+            const WorldScene(world: World.sanctuary, title: 'پروفایل دانش‌آموز'),
             Card(
               child: ListTile(
                 leading: SubjectMark(fullName),
@@ -899,6 +900,21 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
             if (!isNinthGrade(value('grade')))
               _profileItem('رشته تحصیلی', value('track')),
             _profileItem('شهر', value('city')),
+            if (widget.onThemeChanged case final ValueChanged<bool> changeTheme)
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.tune_rounded),
+                  title: const Text('تنظیمات ظاهر'),
+                  trailing: const Icon(Icons.chevron_left),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => PreferencesScreen(
+                      dark: Theme.of(context).brightness == Brightness.dark,
+                      onThemeChanged: changeTheme,
+                    ),
+                  )),
+                ),
+              ),
+
             const SizedBox(height: 18),
             const Text(
               'این اطلاعات از پرونده ثبت‌شده شما در مرکز دریافت می‌شود. '

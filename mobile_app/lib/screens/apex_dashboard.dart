@@ -1,5 +1,4 @@
 import '../theme/expedition.dart';
-import '../theme/atlas.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -10,6 +9,7 @@ import '../theme/apex_components.dart';
 import '../theme/app_theme.dart';
 import '../theme/apex_motion.dart';
 import '../theme/journey_art.dart';
+import '../theme/world_scene.dart';
 
 class ApexDashboard extends StatelessWidget {
   const ApexDashboard({
@@ -177,16 +177,19 @@ class AvaHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AtlasPanel(
+    return WorldScene(
+      world: World.observatory,
+      height: 240,
+      event: (celebrating, mood),
       title: title,
-      badge: 'Apex360  ·  همراه من، آوا',
+      label: 'Apex360  ·  همراه من، آوا',
       detail: guidance,
       companion: IconButton(
         tooltip: 'از آوا کمک بگیر',
         onPressed: () => showAva(context, guidance: guidance, onPlan: onPlan, onReport: onReport),
         icon: AvaCompanion(celebrating: celebrating, mood: mood, size: 78),
       ),
-      actions: Wrap(spacing: 8, runSpacing: 4, children: [
+      footer: Wrap(spacing: 8, runSpacing: 4, children: [
         FilledButton.icon(
           style: FilledButton.styleFrom(backgroundColor: AppColors.mint, foregroundColor: AppColors.night),
           onPressed: onFocus, icon: const Icon(Icons.play_arrow_rounded),
@@ -381,12 +384,13 @@ class StudyAchievements extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'دفتر نشان‌های من',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            Text(
-              '${fa(momentum.points)} امتیاز تلاش · ${fa(momentum.activeDays)} روز مطالعه',
+            WorldScene(
+              world: World.reward,
+              title: 'دفتر نشان‌های من',
+              detail: '${fa(momentum.points)} امتیاز تلاش · ${fa(momentum.activeDays)} روز مطالعه',
+              event: (momentum.points, momentum.activeDays),
+              height: 159,
+              companion: AvaCompanion(celebrating: momentum.activeDays > 0),
             ),
             Wrap(spacing: 18, runSpacing: 8, children: [
               for (final (index, item) in [(1,'ره‌جو'),(3,'راه‌بلد'),(7,'کاوشگر')].indexed)
@@ -584,7 +588,7 @@ class _AvaCompanionState extends State<AvaCompanion> {
       child: RepaintBoundary(
         child: MotionBeat(
           event: (widget.celebrating, widget.focused, widget.mood, _greetings),
-          milliseconds: 680,
+          milliseconds: 840,
           child: SizedBox.square(dimension: widget.size),
           builder: (_, progress, child) {
             final lift = progress == 1 ? 0.0 : math.sin(math.pi * progress);
@@ -627,11 +631,24 @@ class _AvaPainter extends CustomPainter {
     canvas.restore();
 
     canvas.save();
-    canvas.translate(2 * tilt, -6.5 * lift);
+    canvas.translate(3 * tilt, -10 * lift);
     canvas.translate(50, 50);
     canvas.rotate(tilt * .13);
     canvas.translate(-50, -50);
-    final paint = Paint()..color = const Color(0xFF5BC7AE);
+    final paint = Paint();
+    final shell = Rect.fromLTWH(13, 20, 72, 65);
+    final glow = focused ? const Color(0xff9aecff) : const Color(0xffbcffe5);
+    canvas.drawOval(
+      Rect.fromCenter(center: const Offset(50, 88), width: 52 - lift * 8, height: 7),
+      Paint()..shader = RadialGradient(
+        colors: [glow.withValues(alpha: .42), Colors.transparent],
+      ).createShader(const Rect.fromLTWH(23, 80, 54, 16)),
+    );
+    paint.shader = LinearGradient(
+      begin: Alignment.topRight,
+      end: Alignment.bottomLeft,
+      colors: [glow, const Color(0xff255780), const Color(0xff201c51)],
+    ).createShader(shell);
     canvas.drawPath(
       Path()
         ..moveTo(65, 38)
@@ -642,7 +659,11 @@ class _AvaPainter extends CustomPainter {
         ..close(),
       paint,
     );
-    paint.color = AppColors.mint;
+    paint.shader = LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [const Color(0xfff0fcff), glow, const Color(0xff25748d)],
+    ).createShader(shell);
     canvas.drawPath(
       Path()
         ..moveTo(18, 61)
@@ -651,6 +672,17 @@ class _AvaPainter extends CustomPainter {
         ..cubicTo(67, 85, 23, 86, 18, 61)
         ..close(),
       paint,
+    );
+    paint.shader = null;
+    final visor = RRect.fromRectAndRadius(
+      const Rect.fromLTWH(24, 42, 42, 25), const Radius.circular(12),
+    );
+    canvas.drawRRect(visor, paint..color = const Color(0xff171d39));
+    canvas.drawRRect(
+      visor,
+      Paint()..color = glow.withValues(alpha: .73)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.15,
     );
     final scarf = Path()..moveTo(23,70)..quadraticBezierTo(43,85,69,68)
       ..lineTo(60,80)..lineTo(67 + 7 * lift,90 - 7 * lift)..lineTo(55,87)..lineTo(49,79)
@@ -680,9 +712,9 @@ class _AvaPainter extends CustomPainter {
         paint,
       );
     }
-    paint.color = AppColors.night;
+    paint.color = glow;
     final line = Paint()
-      ..color = AppColors.night
+      ..color = glow
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.4
       ..strokeCap = StrokeCap.round;

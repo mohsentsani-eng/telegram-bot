@@ -28,9 +28,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/illustrations/observatory.webp
-    - assets/illustrations/study-garden.webp
-    - assets/illustrations/moon-pavilion.webp
+    - assets/worlds/
   fonts:
     - family: Vazirmatn
       fonts:

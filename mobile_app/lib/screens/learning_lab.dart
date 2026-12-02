@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../theme/apex_components.dart';
+import '../theme/apex_motion.dart';
+import '../theme/world_scene.dart';
+import 'apex_dashboard.dart' show AvaCompanion;
 
 typedef ReviewCard = ({
   String id,
@@ -278,14 +281,15 @@ class _LearningLabState extends State<LearningLab> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: Image.asset(
-              'assets/illustrations/study-garden.webp',
-              height: 96,
-              fit: BoxFit.cover,
-              cacheWidth: 720,
-              excludeFromSemantics: true,
+          WorldScene(
+            world: World.learning,
+            title: _quiz ? 'تالار آزمون' : 'کتابخانهٔ مرور',
+            detail: 'ریاضی · پایهٔ ${fa(_grade)}',
+            event: (_grade, _track, _quiz, _finished),
+            companion: AvaCompanion(
+              celebrating: _finished || _answer == card.correct,
+              focused: _quiz && _answer == null,
+              mood: _answer != null && _answer != card.correct ? 2 : null,
             ),
           ),
           const ApexSection('ریاضی'),
@@ -349,7 +353,16 @@ class _LearningLabState extends State<LearningLab> {
                 onPressed: () => setState(_reset),
                 child: const Text('شروع دوباره')),
           ] else ...[
-            Text(card.question, style: Theme.of(context).textTheme.titleLarge),
+            MotionBeat(
+              event: (card.id, _quiz),
+              builder: motionArrival,
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Text(card.question, style: Theme.of(context).textTheme.titleLarge),
+                ),
+              ),
+            ),
             if (_quiz)
               for (final (index, option) in card.options.indexed)
                 OutlinedButton(
@@ -366,10 +379,17 @@ class _LearningLabState extends State<LearningLab> {
                   onPressed: () => setState(() => _revealed = true),
                   child: const Text('نمایش پاسخ')),
             if (_answer != null || _revealed) ...[
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(card.options[card.correct]),
-                subtitle: Text(card.explanation),
+              MotionBeat(
+                event: (card.id, _answer, _revealed),
+                builder: motionArrival,
+                child: Card(
+                  color: Theme.of(context).colorScheme.secondaryContainer,
+                  child: ListTile(
+                    leading: const Icon(Icons.lightbulb_outline),
+                    title: Text(card.options[card.correct]),
+                    subtitle: Text(card.explanation),
+                  ),
+                ),
               ),
               if (_quiz)
                 FilledButton(

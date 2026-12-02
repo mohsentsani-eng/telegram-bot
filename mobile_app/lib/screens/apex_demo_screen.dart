@@ -3,7 +3,6 @@ import 'advisor_screen.dart';
 import 'learning_lab.dart';
 import 'learning_start.dart';
 import 'adventure_screen.dart';
-import '../theme/atlas.dart';
 import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
@@ -21,6 +20,8 @@ import 'focus_screen.dart';
 import 'wellbeing_screen.dart';
 import '../theme/journey_art.dart';
 import '../theme/education_profile.dart';
+import '../theme/world_scene.dart';
+import 'preferences_screen.dart';
 
 /// Offline-only workspace; does not contact the production bot or API.
 class ApexDemoScreen extends StatefulWidget {
@@ -681,6 +682,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                         label:
                             '$name ${persianDate(key)}، ${fa(done)} از ${fa(entries.length)} تکلیف انجام شد',
                         child: Material(
+                          animationDuration: motionDuration(context, 220),
                           color: selected
                               ? colors.primaryContainer
                               : colors.surface,
@@ -842,7 +844,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
   Widget plan() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const AtlasPanel(title: 'برنامه شخصی روزانه', detail: 'یک روز را انتخاب کن و قدم‌های همان روز را ببین.', terrain: 1),
+          const WorldScene(world: World.calendar, title: 'برنامه شخصی روزانه', detail: 'یک روز را انتخاب کن و قدم‌های همان روز را ببین.'),
           weekCalendar(),
           Wrap(
             spacing: 8,
@@ -1006,7 +1008,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
   Widget report() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const AtlasPanel(title: 'ثبت گزارش روزانه', detail: 'درس و زمان مطالعه را انتخاب کن.', terrain: 2),
+          const WorldScene(world: World.journal, title: 'ثبت گزارش روزانه', detail: 'درس و زمان مطالعه را انتخاب کن.'),
           subjectSuggestions(subjectController),
           TextField(
             controller: subjectController,
@@ -1289,7 +1291,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SavedEquationSkillMap(scope: 'personal'),
-        const AtlasPanel(title: 'پیشرفت هفت روز گذشته', detail: 'زمان و تمرین‌های خودت را دنبال کن.', terrain: 3),
+        const WorldScene(world: World.trail, title: 'پیشرفت هفت روز گذشته', detail: 'زمان و تمرین‌های خودت را دنبال کن.'),
         ApexWeekChart(
           title: 'زمان مطالعه',
           unit: 'دقیقه',
@@ -1751,7 +1753,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
   Widget account() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const AtlasPanel(title: 'حساب محلی', detail: 'برنامه و گزارش‌های شخصی روی همین گوشی ذخیره می‌شوند.', terrain: 3),
+          const WorldScene(world: World.sanctuary, title: 'حساب محلی', detail: 'برنامه و گزارش‌های شخصی روی همین گوشی ذخیره می‌شوند.'),
           Card(
             child: ListTile(
               leading: const Icon(Icons.person_rounded),
@@ -1840,6 +1842,16 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                   child: const Text('ذخیره مشخصات روی گوشی'),
                 ),
               ],
+            ),
+          ),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.tune_rounded),
+              title: const Text('تنظیمات ظاهر'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => PreferencesScreen(dark: isDark, onThemeChanged: toggleTheme),
+              )),
             ),
           ),
           Card(

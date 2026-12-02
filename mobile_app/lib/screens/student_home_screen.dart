@@ -21,6 +21,7 @@ import 'apex_dashboard.dart';
 import 'focus_screen.dart';
 import 'wellbeing_screen.dart';
 import '../theme/journey_art.dart';
+import '../theme/world_scene.dart';
 
 class StudentHomeScreen extends StatefulWidget {
   const StudentHomeScreen({
@@ -389,6 +390,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              const WorldScene(world: World.trail, title: 'پیشرفت مطالعه', detail: 'مهارت‌ها و آمار هفتگی خودت را مرور کن.'),
               if (_learningScope case final String scope)
                 SavedEquationSkillMap(scope: scope),
               StudyAchievements(momentum: momentum),
@@ -446,28 +448,47 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
             title: active ? 'قدم امروز ثبت شد' : 'مسیر امروز',
             subtitle: fa('${jalali.year}/${jalali.month}/${jalali.day}'),
             celebrating: active,
+            world: World.observatory,
+            minHeight: 222,
           ),
           const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              FilledButton.tonalIcon(
-                onPressed: _openAdvisor,
-                icon: const Icon(Icons.support_agent),
-                label: const Text('مشاور من'),
-              ),
-              OutlinedButton.icon(
-                onPressed: () => _goToTab(1),
-                icon: const Icon(Icons.calendar_today_outlined),
-                label: Text(_newPlan ? 'برنامهٔ جدید مشاور' : 'برنامه من'),
-              ),
-              OutlinedButton.icon(
-                onPressed: openProgress,
-                icon: const Icon(Icons.insights_outlined),
-                label: const Text('پیشرفت من'),
-              ),
-            ],
+          LayoutBuilder(
+            builder: (context, bounds) {
+              final controls = [
+                (Icons.support_agent_rounded, 'مشاور من', _openAdvisor),
+                (Icons.calendar_month_rounded, _newPlan ? 'برنامهٔ جدید مشاور' : 'برنامه من', () => _goToTab(1)),
+                (Icons.insights_rounded, 'پیشرفت من', openProgress),
+              ];
+              final width = bounds.maxWidth;
+              final stacked = width < 325 ||
+                  MediaQuery.textScalerOf(context).scale(14) > 19;
+              return Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final (icon, label, open) in controls)
+                    SizedBox(
+                      width: stacked ? width : (width - 16) / 3,
+                      child: MotionPress(
+                        child: FilledButton.tonal(
+                          onPressed: open,
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(icon, size: 23),
+                              const SizedBox(height: 4),
+                              Text(label, textAlign: TextAlign.center),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
           if (_learningScope case final String scope)
             LearningStart(

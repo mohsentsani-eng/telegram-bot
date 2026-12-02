@@ -593,7 +593,7 @@ class MobileAuthService {
     }
   }
 
-  Future<void> checkCentralWorkflow() async {
+  Future<void> checkCentralWorkflow({bool requireAdvisor = false}) async {
     if (!isConfigured || isLocalTest) {
       throw StateError(
         'نشانی HTTPS سامانه مرکزی برای این ساخت تنظیم نشده است.',
@@ -626,6 +626,14 @@ class MobileAuthService {
         data['report_feedback'] != true) {
       throw StateError(
         'سامانه هنوز چرخهٔ دانش‌آموز و مشاور نسخهٔ ۱۷ را اعلام نکرده است.',
+      );
+    }
+    if (requireAdvisor &&
+        (data['advisor_messages'] != true ||
+            data['advisor_aac'] != true ||
+            data['plan_tasks'] != true)) {
+      throw StateError(
+        'سامانه هنوز پیام، صوت و تکلیف مشاور را فعال نکرده است. پیش‌نویس روی گوشی در دسترس است.',
       );
     }
   }

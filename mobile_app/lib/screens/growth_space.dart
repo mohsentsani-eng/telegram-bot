@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../theme/apex_components.dart';
+import '../theme/world_scene.dart';
 
 const reflectionPrompts = [
   (
@@ -109,6 +110,7 @@ class _ReflectionScreenState extends State<ReflectionScreen> {
         body: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            const WorldScene(world: World.sanctuary, title: 'یک قدم برای هفتهٔ بعد'),
             const Text(
                 'به هفتهٔ اخیر فکر کن. این خودسنجی برای انتخاب قدم بعدی است و نتیجهٔ بالینی ندارد. پاسخ‌ها برای مشاور یا والدین فرستاده نمی‌شوند.'),
             for (final (index, (title, question, action))
@@ -184,6 +186,7 @@ class _FamilySummaryScreenState extends State<FamilySummaryScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          WorldScene(world: World.journal, title: 'پیش‌نمایش خلاصه', event: (_minutes, _tests)),
           const Text(
               'خودت انتخاب کن چه آماری در خلاصه بیاید. فقط موارد انتخاب‌شده در پیش‌نمایش قرار می‌گیرند.'),
           CheckboxListTile(

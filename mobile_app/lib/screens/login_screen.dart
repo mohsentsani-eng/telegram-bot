@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../services/mobile_auth_service.dart';
 import '../theme/apex_components.dart';
 import 'apex_demo_screen.dart';
+import '../theme/world_scene.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({
@@ -128,7 +129,8 @@ class _LoginScreenState extends State<LoginScreen> {
                 children: [
                   const LearningLandmark(
                     title: 'Apex360',
-                    minHeight: 156,
+                    minHeight: 224,
+                    world: World.observatory,
                     subtitle: 'ترنم همدلی · امروز از کجا شروع کنیم؟',
                   ),
                   const SizedBox(height: 10),

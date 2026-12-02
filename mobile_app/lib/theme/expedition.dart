@@ -32,9 +32,20 @@ class ExpeditionMap extends StatelessWidget {
             height: height,
             child: Stack(children: [
               Positioned.fill(
-                  child: RepaintBoundary(
-                child: CustomPaint(painter: _Cartographer(dark)),
-              )),
+                child: RepaintBoundary(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Image.asset(
+                        'assets/worlds/trail.webp',
+                        fit: BoxFit.cover,
+                        excludeFromSemantics: true,
+                      ),
+                      CustomPaint(painter: _Cartographer(dark)),
+                    ],
+                  ),
+                ),
+              ),
               Positioned.fill(
                 child: IgnorePointer(
                   child: TweenAnimationBuilder<double>(
@@ -137,53 +148,30 @@ class _Cartographer extends CustomPainter {
   @override
   void paint(Canvas c, Size size) {
     c.scale(size.width / 360, size.height / 270);
-    final p = Paint()..isAntiAlias = true;
-    c.drawRect(const Rect.fromLTWH(0, 0, 360, 270),
-        p..color = Color(dark ? 0xff123337 : 0xffb5d8cb));
-    for (int i = 0; i < 20; i++) {
-      final x = (i * 83 % 365).toDouble(), y = (i * 61 % 265).toDouble();
-      final water = Path()
-        ..moveTo(x, y)
-        ..quadraticBezierTo(x + 5, y - 3, x + 10, y)
-        ..quadraticBezierTo(x + 14, y + 2, x + 18, y);
-      c.drawPath(
-          water,
+    const bounds = Rect.fromLTWH(0, 0, 360, 270);
+    c.drawRect(bounds, Paint()..color = Color(dark ? 0x96181332 : 0x69181332));
+    final routeShadow = Paint()
+      ..color = const Color(0xbb16132e)
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 9
+      ..style = PaintingStyle.stroke;
+    c.drawPath(_expeditionRoute(), routeShadow);
+    for (final stop in trailStops) {
+      final center = Offset(360 * stop.dx, 270 * stop.dy);
+      final platform = Rect.fromCenter(center: center, width: 66, height: 32);
+      c.drawOval(platform.shift(const Offset(0, 7)),
+          Paint()..color = const Color(0xff181830));
+      c.drawOval(
+          platform,
           Paint()
-            ..color = Color(dark ? 0xff355654 : 0xff88b4aa)
+            ..shader = const LinearGradient(
+              colors: [Color(0xff5d4c83), Color(0xff2e2655)],
+            ).createShader(platform));
+      c.drawOval(
+          platform,
+          Paint()
+            ..color = const Color(0xff9f88be)
             ..style = PaintingStyle.stroke);
-    }
-    for (final (i, stop) in trailStops.indexed) {
-      final x = stop.dx * 360, y = stop.dy * 270;
-      c.save();
-      c.translate(x, y);
-      final island = Path()
-        ..moveTo(-60, 10)
-        ..cubicTo(-68, -16, -28, -31, -9, -27)
-        ..cubicTo(22, -40, 64, -18, 66, 5)
-        ..cubicTo(63, 23, 32, 36, 8, 32)
-        ..cubicTo(-22, 40, -53, 28, -60, 10)
-        ..close();
-      c.drawPath(island, p..color = Color(dark ? 0xff628279 : 0xffe1d3a6));
-      c.scale(.89, .78);
-      c.drawPath(
-          island,
-          p
-            ..color = [
-              const Color(0xff88ac82),
-              const Color(0xff83a69b),
-              const Color(0xffb5b394)
-            ][i]);
-      for (int t = 0; t < 4; t++) {
-        final tx = -48 + t * 9.0, ty = 8.0 - (t % 2) * 8;
-        c.drawPath(
-            Path()
-              ..moveTo(tx, ty - 18)
-              ..lineTo(tx - 5, ty)
-              ..lineTo(tx + 5, ty)
-              ..close(),
-            p..color = const Color(0xff487966));
-      }
-      c.restore();
     }
     final route = _expeditionRoute();
     final metric = route.computeMetrics().first;
@@ -191,7 +179,7 @@ class _Cartographer extends CustomPainter {
       c.drawPath(
           metric.extractPath(d, math.min(d + 4, metric.length)),
           Paint()
-            ..color = Color(dark ? 0xfff6d59c : 0xff36574c)
+            ..color = const Color(0xffefcfab)
             ..style = PaintingStyle.stroke
             ..strokeCap = StrokeCap.round
             ..strokeWidth = 2.8);
@@ -202,14 +190,14 @@ class _Cartographer extends CustomPainter {
         13,
         Paint()
           ..style = PaintingStyle.stroke
-          ..color = Color(dark ? 0xffadc3b9 : 0xff56796d));
+          ..color = const Color(0xffded0ee));
     c.drawPath(
         Path()
           ..moveTo(3, -17)
           ..lineTo(-4, 3)
           ..lineTo(4, 1)
           ..close(),
-        p..color = const Color(0xffbd663e));
+        Paint()..color = const Color(0xfff0a75c));
   }
 
   @override

@@ -8,6 +8,7 @@ import '../theme/apex_components.dart';
 import 'apex_dashboard.dart';
 import 'growth_space.dart';
 import 'learning_lab.dart';
+import '../theme/world_scene.dart';
 
 class ConferenceScreen extends StatefulWidget {
   const ConferenceScreen({super.key});
@@ -35,23 +36,12 @@ class _ConferenceScreenState extends State<ConferenceScreen> {
         body: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            const Text('حساب ساختگی · آفلاین'),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(20),
-              child: Image.asset(
-                'assets/illustrations/study-garden.webp',
-                height: 128,
-                fit: BoxFit.cover,
-                cacheWidth: 720,
-                excludeFromSemantics: true,
-              ),
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: AvaCompanion(celebrating: _done, size: 48),
-              title:
-                  Text(_done ? 'یک قدم جلوتر رفتی' : 'سلام، دانش‌آموز نمونه'),
-              subtitle: const Text('ترنم همدلی · هفتم تا دهم'),
+            WorldScene(
+              world: World.observatory,
+              label: 'حساب ساختگی · آفلاین',
+              title: _done ? 'یک قدم جلوتر رفتی' : 'سلام، دانش‌آموز نمونه',
+              companion: AvaCompanion(celebrating: _done),
+              event: _done,
             ),
             FilledButton.icon(
               onPressed: () => _open(const LearningLab()),
@@ -149,12 +139,12 @@ class _ConferenceTrailState extends State<_ConferenceTrail> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text('نمایش همایش · فعالیت ساختگی'),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: AvaCompanion(celebrating: _completed, size: 50),
-            title:
-                Text(_completed ? 'تلاش نمونه ثبت شد' : 'یک قدم نمونه بردار'),
+          WorldScene(
+            world: World.trail,
+            label: 'نمایش همایش · فعالیت ساختگی',
+            title: _completed ? 'تلاش نمونه ثبت شد' : 'یک قدم نمونه بردار',
+            companion: AvaCompanion(celebrating: _completed),
+            event: _completed,
           ),
           MotionPress(
             enabled: !_completed,

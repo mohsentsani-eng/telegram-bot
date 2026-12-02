@@ -3,11 +3,11 @@ import 'package:flutter/material.dart';
 import 'apex_motion.dart';
 
 abstract final class AppColors {
-  static const primary = Color(0xFF136757);
-  static const muted = Color(0xFF465A57);
+  static const primary = Color(0xFF494199);
+  static const muted = Color(0xFF56526C);
   static const success = Color(0xFF18724C);
   static const mint = Color(0xFFD8F3A8);
-  static const night = Color(0xFF143731);
+  static const night = Color(0xFF202044);
 }
 
 abstract final class AppTheme {
@@ -16,21 +16,18 @@ abstract final class AppTheme {
 
   static ThemeData build(Brightness brightness) {
     final dark = brightness == Brightness.dark;
-    final violet = ColorScheme.fromSeed(
-      seedColor: const Color(0xFF865266),
+    final scheme = ColorScheme.fromSeed(
+      seedColor: AppColors.primary,
       brightness: brightness,
+      dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
+    ).copyWith(
+      primaryContainer: Color(dark ? 0xFF372D65 : 0xFFE5DEFC),
+      onPrimaryContainer: Color(dark ? 0xFFF0E8FF : 0xFF291D5B),
+      secondaryContainer: Color(dark ? 0xFF173E46 : 0xFFD8F1F1),
+      onSecondaryContainer: Color(dark ? 0xFFC9F4F2 : 0xFF133C42),
+      tertiaryContainer: Color(dark ? 0xFF523C16 : 0xFFFFE4A8),
+      onTertiaryContainer: Color(dark ? 0xFFFFE4A8 : 0xFF332305),
     );
-    final scheme =
-        ColorScheme.fromSeed(
-          seedColor: AppColors.primary,
-          brightness: brightness,
-          dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
-        ).copyWith(
-          secondaryContainer: violet.primaryContainer,
-          onSecondaryContainer: violet.onPrimaryContainer,
-          tertiaryContainer: Color(dark ? 0xFF523C16 : 0xFFFFE4A8),
-          onTertiaryContainer: Color(dark ? 0xFFFFE4A8 : 0xFF332305),
-        );
     return ThemeData(
       colorScheme: scheme,
       pageTransitionsTheme: const PageTransitionsTheme(builders: {
@@ -39,15 +36,19 @@ abstract final class AppTheme {
         TargetPlatform.windows: ApexPageTransitions(),
       }),
       fontFamily: 'Vazirmatn',
-      scaffoldBackgroundColor: dark ? const Color(0xff11201e) : const Color(0xfff6f5ec),
+      scaffoldBackgroundColor:
+          dark ? const Color(0xff141321) : const Color(0xfff4f2fb),
       appBarTheme: AppBarTheme(
-        backgroundColor: scheme.surface,
+        backgroundColor:
+            dark ? const Color(0xff141321) : const Color(0xfff4f2fb),
+        elevation: 0,
+        centerTitle: false,
         foregroundColor: scheme.onSurface,
         scrolledUnderElevation: 0,
       ),
       textTheme: const TextTheme(
         headlineSmall: TextStyle(
-          fontSize: 22,
+          fontSize: 24,
           fontWeight: FontWeight.w700,
           height: 1.42,
         ),
@@ -64,11 +65,11 @@ abstract final class AppTheme {
       ),
       cardTheme: CardThemeData(
         color: scheme.surfaceContainerLowest,
-        elevation: 0,
-        margin: const EdgeInsets.only(bottom: 8),
+        elevation: 1,
+        shadowColor: scheme.shadow.withValues(alpha: .13),
+        margin: const EdgeInsets.only(bottom: 10),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: BorderSide(color: scheme.outlineVariant),
+          borderRadius: BorderRadius.circular(21),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -79,6 +80,11 @@ abstract final class AppTheme {
           ),
         ),
       ),
+      chipTheme: ChipThemeData(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        selectedColor: scheme.primaryContainer,
+        side: BorderSide(color: scheme.outlineVariant),
+      ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
       ),
@@ -88,12 +94,21 @@ abstract final class AppTheme {
           horizontal: 14,
           vertical: 13,
         ),
-        fillColor: scheme.surfaceContainerHighest,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+        fillColor: scheme.surfaceContainerLowest,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(15)),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(15),
+          borderSide: BorderSide(color: scheme.outlineVariant),
+        ),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: scheme.surfaceContainerLow,
+        backgroundColor: scheme.surfaceContainer,
         indicatorColor: scheme.primaryContainer,
+        iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
+              color: states.contains(WidgetState.selected)
+                  ? scheme.onPrimaryContainer
+                  : scheme.onSurfaceVariant,
+            )),
         height: 68,
         labelTextStyle: WidgetStateProperty.all(
           const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),

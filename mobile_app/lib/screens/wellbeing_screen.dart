@@ -3,6 +3,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../theme/apex_components.dart';
 import 'apex_dashboard.dart';
+import '../theme/world_scene.dart';
 
 class WellbeingScreen extends StatefulWidget {
   const WellbeingScreen({super.key, required this.scope});
@@ -182,9 +183,18 @@ class _WellbeingScreenState extends State<WellbeingScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const ApexSection(
-            'امروز چه حسی داری؟',
-            detail: 'ثبت حال اختیاری است و فقط روی همین گوشی می‌ماند.',
+          WorldScene(
+            world: World.sanctuary,
+            event: _selected,
+            title: 'امروز چه حسی داری؟',
+            height: 154,
+            detail: _selected == null
+                ? 'ثبت حال اختیاری است و فقط روی همین گوشی می‌ماند.'
+                : _moods[_selected!].$3,
+            companion: AvaCompanion(
+              celebrating: false,
+              mood: _selected == null ? null : _selected! + 1,
+            ),
           ),
           if (_busy && _selected == null)
             const LinearProgressIndicator()
@@ -205,16 +215,6 @@ class _WellbeingScreenState extends State<WellbeingScreen> {
                 ],
               ),
             ),
-            if (_selected case final int index)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                child: Card(
-                  child: ListTile(
-                    leading: AvaCompanion(celebrating: index >= 3, mood: index + 1, size: 46),
-                    title: Text(_moods[index].$3),
-                  ),
-                ),
-              ),
             FilledButton.icon(
               onPressed: _busy || _selected == null
                   ? null

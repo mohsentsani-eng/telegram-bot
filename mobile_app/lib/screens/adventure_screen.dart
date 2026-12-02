@@ -8,6 +8,7 @@ import '../theme/expedition.dart';
 import '../theme/learning_landmark.dart';
 import 'apex_dashboard.dart' show ProgressRing;
 import 'equation_screen.dart';
+import '../theme/world_scene.dart';
 
 class AdventureEntry extends StatelessWidget {
   const AdventureEntry({super.key, required this.scope, this.studentId});
@@ -86,10 +87,10 @@ class _AdventureScreenState extends State<AdventureScreen> {
                 padding: const EdgeInsets.all(16),
                 children: [
                   const LearningLandmark(
-                    art: 'assets/illustrations/observatory.webp',
+                    world: World.trail,
                     title: 'مسیر معادله',
                     subtitle: 'ایستگاه موردنظرت را انتخاب کن.',
-                    minHeight: 130,
+                    minHeight: 190,
                   ),
                   if (snapshot.hasData)
                     ListTile(

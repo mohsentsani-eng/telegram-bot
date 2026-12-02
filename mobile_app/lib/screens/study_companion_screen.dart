@@ -6,6 +6,7 @@ import '../services/study_coaching.dart';
 import '../services/study_momentum.dart';
 import '../theme/apex_components.dart';
 import 'apex_dashboard.dart';
+import '../theme/world_scene.dart';
 
 class StudyCompanionScreen extends StatefulWidget {
   const StudyCompanionScreen({
@@ -156,6 +157,7 @@ class _StudyCompanionScreenState extends State<StudyCompanionScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          const WorldScene(world: World.reward, title: 'تلاش‌های من', detail: 'قدم‌هایی را ببین که خودت برداشته‌ای.'),
           Card(
             color: colors.primaryContainer,
             child: Padding(

@@ -33,6 +33,7 @@ void main() {
 
   test('requires the central workflow before requesting Telegram approval', () async {
     var compatible = false;
+    var advisorEnabled = false;
     final auth = MobileAuthService(client: MockClient((request) async {
       expect(request.method, 'GET');
       expect(request.url.path, '/api/v1/mobile/capabilities');
@@ -45,11 +46,17 @@ void main() {
         'counselor_assignment': true,
         'plan_receipts': true,
         'report_feedback': true,
+        'advisor_messages': advisorEnabled,
+        'advisor_aac': advisorEnabled,
+        'plan_tasks': advisorEnabled,
       }), 200);
     }));
     await expectLater(auth.loginWithTelegram(onStatus: (_) {}), throwsStateError);
     compatible = true;
     await auth.checkCentralWorkflow();
+    await expectLater(auth.checkCentralWorkflow(requireAdvisor: true), throwsStateError);
+    advisorEnabled = true;
+    await auth.checkCentralWorkflow(requireAdvisor: true);
   }, skip: const String.fromEnvironment('API_BASE_URL').isEmpty);
 
   test('keeps reports pending until matching server acknowledgment', () async {

@@ -8,6 +8,7 @@ import '../services/focus_session.dart';
 import '../theme/apex_components.dart';
 import '../theme/apex_motion.dart';
 import 'apex_dashboard.dart';
+import '../theme/world_scene.dart';
 
 class FocusScreen extends StatefulWidget {
   const FocusScreen(
@@ -175,8 +176,11 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
           else if (_busy && session == null)
             const LinearProgressIndicator()
           else ...[
-            ApexSection(
-              complete
+            WorldScene(
+              world: World.focus,
+              event: (running, complete, session != null),
+              companion: AvaCompanion(celebrating: complete, focused: running),
+              title: complete
                   ? 'وقت یک نفس تازه'
                   : running
                       ? 'آوا همراه توست'
@@ -220,11 +224,8 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              AvaCompanion(
-                                celebrating: complete,
-                                focused: running,
-                                size: diameter * .36,
-                              ),
+                              Icon(complete ? Icons.check_rounded : Icons.timelapse_rounded,
+                                  size: diameter * .18, color: colors.primary),
                               SizedBox(
                                 width: diameter * .72,
                                 child: Semantics(

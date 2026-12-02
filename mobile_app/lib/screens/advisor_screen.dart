@@ -12,6 +12,7 @@ import '../services/advisor_inbox.dart';
 import '../services/mobile_auth_service.dart';
 import '../theme/apex_components.dart';
 import '../theme/learning_landmark.dart';
+import '../theme/world_scene.dart';
 
 class AdvisorScreen extends StatefulWidget {
   const AdvisorScreen({
@@ -259,7 +260,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
     setState(() => _refreshing = true);
     var reachable = false;
     try {
-      await _auth.checkCentralWorkflow();
+      await _auth.checkCentralWorkflow(requireAdvisor: true);
       reachable = true;
     } catch (error) {
       if (mounted)
@@ -670,8 +671,8 @@ class _AdvisorScreenState extends State<AdvisorScreen>
         padding: const EdgeInsets.all(16),
         children: [
           LearningLandmark(
-            art: 'assets/illustrations/moon-pavilion.webp',
-            minHeight: 125,
+            world: World.advisor,
+            mood: _recording ? 4 : (_playing ? 2 : null),
             title: _assignment?['name']?.toString() ?? 'استودیوی گزارش',
             subtitle: widget.simulation
                 ? 'نمایش همایش · ارتباط شبیه‌سازی‌شده'
@@ -743,7 +744,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
               spacing: 8,
               children: [
                 if (_draft == null && _attachment == null)
-                  OutlinedButton.icon(
+                  FilledButton.tonalIcon(
                     onPressed: _audioBusy || _busy
                         ? null
                         : _recording

@@ -7,6 +7,7 @@ import '../services/equation_lesson.dart';
 import '../services/mobile_auth_service.dart';
 import '../theme/apex_components.dart';
 import 'apex_dashboard.dart';
+import '../theme/world_scene.dart';
 
 class EquationScreen extends StatefulWidget {
   const EquationScreen({
@@ -276,21 +277,18 @@ class _EquationScreenState extends State<EquationScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          WorldScene(
+            world: _summary ? World.reward : World.learning,
+            title: _summary ? 'پایان نوبت تمرین' : question.skill.label,
+            detail: _summary
+                ? 'پاسخ‌های مستقل و پیشرفت خودت را مرور کن.'
+                : widget.gentle
+                    ? 'همین یک سؤال کافی است. هر وقت خواستی توقف کن.'
+                    : 'تمرین ${fa(solved ? _completed : _completed + 1)} از ${fa(_goal)}',
+            event: (question.skill, solved, _summary),
+            companion: AvaCompanion(size: 76, mood: _avaMood, celebrating: solved || _summary),
+          ),
           if (!_summary) ...[
-            ListTile(
-              leading: CircleAvatar(child: Icon(avatars[_avatar].$1)),
-              title: Text(question.skill.label),
-              subtitle: Text(widget.gentle
-                  ? 'همین یک سؤال کافی است. هر وقت خواستی توقف کن.'
-                  : 'تمرین ${fa(solved ? _completed : _completed + 1)} از ${fa(_goal)}'),
-            ),
-            Center(
-              child: AvaCompanion(
-                size: 62,
-                mood: _avaMood,
-                celebrating: solved,
-              ),
-            ),
             Card(
                 child: Padding(
               padding: const EdgeInsets.all(16),
