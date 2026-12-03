@@ -79,7 +79,7 @@ void main() {
     expect(middle.shouldRepaint(empty), isTrue);
     await tester.pumpAndSettle();
     expect(paintedTrail().shouldRepaint(middle), isTrue);
-    await tester.tap(find.text('رصدخانه'));
+    await tester.tap(find.text('تمرکز'));
     expect(visited, 1);
   });
 

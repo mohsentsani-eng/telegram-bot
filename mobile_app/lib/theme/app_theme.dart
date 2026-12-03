@@ -27,7 +27,7 @@ abstract final class AppTheme {
     final scheme = ColorScheme.fromSeed(
       seedColor: seed,
       brightness: brightness,
-      dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
+      dynamicSchemeVariant: DynamicSchemeVariant.tonalSpot,
     ).copyWith(
       surface: dark ? const Color(0xff102B35) : const Color(0xffF4FAFC),
       surfaceContainer:
@@ -39,6 +39,12 @@ abstract final class AppTheme {
       onPrimaryContainer: Color(dark ? 0xFFDCF7FF : 0xFF073E53),
       secondaryContainer: Color(dark ? 0xFF174D47 : 0xFFD2F4EB),
       onSecondaryContainer: Color(dark ? 0xFFC9F4F2 : 0xFF133C42),
+      tertiary: Color(dark ? 0xFFFFCF96 : 0xFF87521D),
+      onTertiary: Color(dark ? 0xFF492800 : 0xFFFFFFFF),
+      tertiaryFixed: const Color(0xFFFFDFB8),
+      tertiaryFixedDim: const Color(0xFFFABE78),
+      onTertiaryFixed: const Color(0xFF2D1600),
+      onTertiaryFixedVariant: const Color(0xFF603807),
       tertiaryContainer: Color(dark ? 0xFF523C16 : 0xFFFFE4A8),
       onTertiaryContainer: Color(dark ? 0xFFFFE4A8 : 0xFF332305),
     );

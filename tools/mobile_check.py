@@ -33,7 +33,10 @@ def check_origin(origin: str, *, bot: str = "TaranomHamDeliBot",
                     raise ValueError(f"{path}: unexpected API identity")
             elif path.endswith("/capabilities"):
                 data = response.json()
-                if (data.get("api_version") != 1 or data.get("student_workflow_version") != 17
+                workflow_version = data.get("student_workflow_version")
+                if (data.get("api_version") != 1
+                        or type(workflow_version) is not int
+                        or workflow_version < 17
                         or data.get("authentication") != "telegram-deep-link-approval"
                         or not all(data.get(key) is True for key in
                                    ("counselor_assignment", "plan_receipts", "report_feedback"))):

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taranom_hamdeli/screens/apex_dashboard.dart';
 import 'package:taranom_hamdeli/screens/focus_screen.dart';
+import 'package:taranom_hamdeli/screens/preferences_screen.dart';
 import 'package:taranom_hamdeli/services/focus_session.dart';
 import 'package:taranom_hamdeli/services/study_momentum.dart';
 import 'package:taranom_hamdeli/theme/appearance.dart';
@@ -77,5 +78,25 @@ void main() {
     expect(find.bySemanticsLabel('آوا، همراه مطالعه'), findsNothing);
     await tester.tap(find.text('شروع ۵ دقیقه مطالعه'));
     expect(started, isTrue);
+  });
+  testWidgets('appearance controls persist the chosen style and guide',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'apex360_offline_v1': 'existing-profile',
+    });
+    final initial = ApexAppearance.current.value;
+    addTearDown(() => ApexAppearance.current.value = initial);
+    await tester.pumpWidget(MaterialApp(
+      home: PreferencesScreen(dark: false, onThemeChanged: (_) {}),
+    ));
+    await tester.tap(find.text('آرامش‌بخش'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButton<ApexGuide>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('بدون شخصیت').last);
+    await tester.pumpAndSettle();
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getStringList('apex360_appearance_v1'), ['calm', 'hidden']);
+    expect(prefs.getString('apex360_offline_v1'), 'existing-profile');
   });
 }

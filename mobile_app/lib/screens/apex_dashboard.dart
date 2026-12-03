@@ -230,7 +230,7 @@ class MissionBoard extends StatelessWidget {
     final steps = [
       (
         'قدم اول',
-        'یک فعالیت ثبت کن',
+        'یک فعالیت کوتاه ثبت کن',
         Icons.flag_rounded,
         momentum.todayMinutes > 0 || momentum.todayTests > 0,
         c.primaryContainer,
@@ -238,7 +238,7 @@ class MissionBoard extends StatelessWidget {
         onReport,
       ),
       (
-        'جزیرهٔ تمرکز',
+        'تمرکز',
         '${fa(target)} دقیقه مطالعه',
         Icons.timer_outlined,
         momentum.todayMinutes >= target,
@@ -253,8 +253,8 @@ class MissionBoard extends StatelessWidget {
         },
       ),
       (
-        'قلهٔ تمرین',
-        'تمرین یا تست ثبت کن',
+        'مرور',
+        'یک تمرین انجام بده و ثبت کن',
         Icons.landscape_rounded,
         momentum.todayTests > 0,
         c.tertiaryContainer,
@@ -281,6 +281,12 @@ class MissionBoard extends StatelessWidget {
                       ),
                       Text('${fa(momentum.todayMinutes)} دقیقه مطالعه'),
                       Text('${fa(momentum.todayTests)} تست'),
+                      Text(
+                        count == 0
+                            ? 'هر قدم کوچک ارزش ثبت دارد.'
+                            : 'امروز ${fa(count)} قدم برای خودت ثبت کردی.',
+                        style: theme.textTheme.bodySmall,
+                      ),
                     ],
                   ),
                 ),

@@ -20,7 +20,7 @@ class ExpeditionMap extends StatelessWidget {
       this.hints = const ['ثبت یک فعالیت', 'تمرکز', 'ثبت تمرین یا تست']});
   final List<bool> completed;
   final ValueChanged<int> onVisit;
-  static const names = ['اردوگاه', 'رصدخانه', 'قله'];
+  static const names = ['شروع', 'تمرکز', 'مرور'];
   final List<String> hints;
 
   @override
@@ -44,7 +44,7 @@ class ExpeditionMap extends StatelessWidget {
                   child: TweenAnimationBuilder<double>(
                     tween: Tween(
                         begin: 0,
-                        end: completed.where((step) => step).length /
+                        end: completed.takeWhile((step) => step).length /
                             trailStops.length),
                     duration: motionDuration(context, 630),
                     curve: Curves.easeInOutCubic,

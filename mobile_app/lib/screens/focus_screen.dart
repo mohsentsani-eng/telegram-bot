@@ -174,7 +174,7 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
         : (1 - remaining / session.total).clamp(0, 1).toDouble();
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.challenge ? 'چالش پنج‌دقیقه‌ای' : 'محیط تمرکز'),
+        title: Text(widget.challenge ? 'مطالعهٔ پنج‌دقیقه‌ای' : 'محیط تمرکز'),
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
@@ -203,7 +203,17 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
                           running ? session.pause(now) : session.resume(now));
                     },
             ),
-            const SizedBox(height: 26),
+            const SizedBox(height: 16),
+            if (session != null && !complete)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  running
+                      ? 'اگر حواست پرت شد، به همان جمله یا سؤال برگرد.'
+                      : 'هر وقت آماده بودی ادامه بده.',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ),
             if (session == null) ...[
               if (!widget.challenge)
                 MinuteChoices(
@@ -393,7 +403,7 @@ class _FocusRoom extends StatelessWidget {
                           padding: const EdgeInsets.all(12),
                           child: Text(
                             complete
-                                ? 'خوب پیش رفتی! می‌توانی زمان مطالعه را به گزارش منتقل کنی.'
+                                ? 'این نوبت را کامل کردی. اگر خواستی یک نکته را از حافظه بگو و زمان را ثبت کن.'
                                 : 'با هر دقیقه تمرکز، جوانهٔ تمرکز کمی بزرگ‌تر می‌شود.',
                             style:
                                 TextStyle(color: colors.onSecondaryContainer),
