@@ -24,6 +24,7 @@ class ApexDashboard extends StatelessWidget {
     this.onAdvisor,
     this.onPractice,
     this.onStartMission,
+    this.onTaskReport,
     required this.tasks,
     required this.momentum,
     required this.onPlan,
@@ -42,12 +43,14 @@ class ApexDashboard extends StatelessWidget {
   final VoidCallback onPlan, onReport, onFocus, onMood, onProgress;
   final VoidCallback? onQuickStart, onAdvisor, onPractice;
   final ValueChanged<int>? onStartMission;
+  final ValueChanged<Map<String, dynamic>>? onTaskReport;
   final void Function(Map<String, dynamic>, bool) onToggleTask;
 
   @override
   Widget build(BuildContext context) {
     final done = tasks.where((task) => task['done'] == true).length;
     final allDone = tasks.isNotEmpty && done == tasks.length;
+    final next = tasks.where((task) => task['done'] != true).firstOrNull;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -68,10 +71,14 @@ class ApexDashboard extends StatelessWidget {
               ? 'اگر دوست داری، یک مرور کوتاه یا کمی مکث را انتخاب کن.'
               : allDone
                   ? 'کارهای امروز ثبت شدند. اگر خواستی یک مرور کوتاه انجام بده.'
-                  : 'یک موضوع آشنا برای نوبت کوتاه تمرکز انتخاب کن.',
+                  : next == null
+                      ? 'یک موضوع آشنا برای نوبت کوتاه تمرکز انتخاب کن.'
+                      : 'برای «${next['title']}» یک بخش کوچک انتخاب کن.',
           active: allDone || momentum.todayMinutes > 0,
           mood: recentMood,
           onStart: onQuickStart ?? onFocus,
+          onChooseMinutes: onStartMission,
+          onCheckIn: onMood,
         ),
         const SizedBox(height: 12),
         StudyShortcuts(actions: [
@@ -110,6 +117,49 @@ class ApexDashboard extends StatelessWidget {
             ),
           ],
         ),
+        ApexSection(
+          'هدف‌های امروز',
+          detail: tasks.isEmpty
+              ? 'برای امروز یک قدم انتخاب کن.'
+              : '${fa(done)} از ${fa(tasks.length)} تکلیف انجام شد',
+        ),
+        if (tasks.isNotEmpty)
+          Card(
+            child: Column(
+              children: [
+                for (final (index, task) in tasks.indexed) ...[
+                  if (index > 0)
+                    const Divider(height: 1, indent: 14, endIndent: 14),
+                  CheckboxListTile(
+                    title: Text(task['title'].toString()),
+                    subtitle: Text('${fa(task['plannedMinutes'] ?? 0)} دقیقه'),
+                    secondary: SubjectMark(task['title'].toString()),
+                    value: task['done'] == true,
+                    onChanged: (value) => onToggleTask(task, value ?? false),
+                  ),
+                ],
+                if ((next, onTaskReport) case (final task?, final report?))
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      onPressed: () => report(task),
+                      icon: const Icon(Icons.edit_note_rounded),
+                      label: const Text('ثبت مطالعه برای تکلیف بعدی'),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        if (tasks.isEmpty)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: OutlinedButton.icon(
+              onPressed: onPlan,
+              icon: const Icon(Icons.add),
+              label: const Text('برنامه‌ریزی امروز'),
+            ),
+          ),
+        const SizedBox(height: 12),
         if (learningStart != null) learningStart!,
         MissionBoard(
           momentum: momentum,
@@ -119,27 +169,6 @@ class ApexDashboard extends StatelessWidget {
           onReport: onReport,
         ),
         RewardsEntry(momentum: momentum),
-        ApexSection(
-          'هدف‌های امروز',
-          detail: tasks.isEmpty
-              ? 'برای امروز یک تکلیف کوچک انتخاب کن.'
-              : '${fa(done)} از ${fa(tasks.length)} تکلیف انجام شد',
-        ),
-        for (final task in tasks)
-          Card(
-            child: CheckboxListTile(
-              title: Text(task['title'].toString()),
-              subtitle: Text('${fa(task['plannedMinutes'] ?? 0)} دقیقه'),
-              secondary: SubjectMark(task['title'].toString()),
-              value: task['done'] == true,
-              onChanged: (value) => onToggleTask(task, value ?? false),
-            ),
-          ),
-        OutlinedButton.icon(
-          onPressed: onPlan,
-          icon: const Icon(Icons.calendar_today_outlined),
-          label: const Text('برنامه‌ریزی امروز'),
-        ),
         const SizedBox(height: 14),
       ],
     );
@@ -674,10 +703,12 @@ class AvaCompanion extends StatefulWidget {
     required this.celebrating,
     this.focused = false,
     this.interactive = true,
+    this.onInteract,
     this.mood,
     this.size = 72,
   });
   final bool celebrating, focused, interactive;
+  final VoidCallback? onInteract;
   final double size;
   final int? mood;
 
@@ -705,7 +736,10 @@ class _AvaCompanionState extends State<AvaCompanion> {
             label: '${guide.label}، همراه مطالعه',
             child: InkResponse(
               radius: widget.size / 2,
-              onTap: () => setState(() => _greetings++),
+              onTap: () {
+                setState(() => _greetings++);
+                widget.onInteract?.call();
+              },
               child: RepaintBoundary(
                 child: MotionBeat(
                   event: (
@@ -716,8 +750,11 @@ class _AvaCompanionState extends State<AvaCompanion> {
                   ),
                   milliseconds: 610,
                   builder: (context, progress, child) => Transform.translate(
-                    offset: Offset(0, -math.sin(math.pi * progress) * 3),
-                    child: child,
+                    offset: Offset(0, -math.sin(math.pi * progress) * 4),
+                    child: Transform.rotate(
+                      angle: math.sin(math.pi * progress) * .045,
+                      child: child,
+                    ),
                   ),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(widget.size * .28),
@@ -1026,12 +1063,80 @@ class StudyLaunch extends StatelessWidget {
     required this.active,
     required this.onStart,
     this.mood,
+    this.onChooseMinutes,
+    this.onCheckIn,
   });
 
   final String detail;
   final bool active;
   final VoidCallback onStart;
+  final ValueChanged<int>? onChooseMinutes;
+  final VoidCallback? onCheckIn;
   final int? mood;
+
+  void _openChoices(BuildContext context) {
+    final guide = ApexAppearance.current.value.guide;
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheet) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(children: [
+                Expanded(
+                  child: Text('نوبت مطالعه را خودت بساز',
+                      style: Theme.of(sheet).textTheme.titleLarge),
+                ),
+                const AvaCompanion(
+                    celebrating: false,
+                    focused: true,
+                    interactive: false,
+                    size: 60),
+              ]),
+              Text(mood != null && mood! <= 2
+                  ? 'یک بخش کوچک کافی است. می‌توانی اول کمی مکث کنی.'
+                  : 'یک هدف روشن انتخاب کن. مثلاً یک مثال حل کن و دلیل هر گام را بگو.'),
+              const SizedBox(height: 12),
+              for (final (minutes, label, subtitle) in const [
+                (5, '۵ دقیقه', 'فقط یک تمرین یا یک پاراگراف'),
+                (15, '۱۵ دقیقه', 'چند مثال از یک مبحث'),
+                (25, '۲۵ دقیقه', 'کار روی یک هدف کامل'),
+              ])
+                if (minutes == 5 || onChooseMinutes != null)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const WorldMark(World.focus, size: 35),
+                    title: Text(label),
+                    subtitle: Text(subtitle),
+                    onTap: () {
+                      Navigator.pop(sheet);
+                      if (minutes == 5) {
+                        onStart();
+                      } else {
+                        onChooseMinutes!(minutes);
+                      }
+                    },
+                  ),
+              if (onCheckIn case final open?)
+                TextButton(
+                  onPressed: () {
+                    Navigator.pop(sheet);
+                    open();
+                  },
+                  child: Text(guide == ApexGuide.hidden
+                      ? 'ثبت حال امروز'
+                      : 'ثبت حال امروز با ${guide.label}'),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1065,20 +1170,30 @@ class StudyLaunch extends StatelessWidget {
                     child: AvaCompanion(
                         celebrating: active && (mood == null || mood! > 2),
                         mood: mood,
-                        size: 86),
+                        onInteract: () => _openChoices(context),
+                        size: 74),
                   ),
                 ],
               ),
               const SizedBox(height: 13),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: MotionPress(
-                  child: FilledButton.icon(
-                    onPressed: onStart,
-                    icon: const Icon(Icons.play_arrow_rounded),
-                    label: const Text('شروع ۵ دقیقه مطالعه'),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  MotionPress(
+                    child: FilledButton.icon(
+                      onPressed: onStart,
+                      icon: const Icon(Icons.play_arrow_rounded),
+                      label: const Text('شروع ۵ دقیقه مطالعه'),
+                    ),
                   ),
-                ),
+                  if (onChooseMinutes != null)
+                    TextButton(
+                      onPressed: () => _openChoices(context),
+                      child: const Text('انتخاب زمان'),
+                    ),
+                ],
               ),
             ],
           ),

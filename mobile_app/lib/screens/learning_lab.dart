@@ -135,6 +135,8 @@ class _LearningLabState extends State<LearningLab> {
   bool _storageFailed = false;
   bool _quiz = false, _revealed = false, _finished = false, _writing = false;
   List<ReviewCard> _deck = [];
+  final _missed = <ReviewCard>[];
+  bool _retryRound = false;
   int? _answer;
 
   String get _key => 'apex_review_v1_${widget.scope}';
@@ -203,10 +205,11 @@ class _LearningLabState extends State<LearningLab> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('خواندن زمان مرور ممکن نشد.')),
         );
-      if (mounted && widget.scope == scope) setState(() {
-        _loading = false;
-        _storageFailed = true;
-      });
+      if (mounted && widget.scope == scope)
+        setState(() {
+          _loading = false;
+          _storageFailed = true;
+        });
       return;
     }
     if (mounted && widget.scope == scope)
@@ -227,6 +230,13 @@ class _LearningLabState extends State<LearningLab> {
         .toList();
     _deck.sort((a, b) => (_due[a.id]?.millisecondsSinceEpoch ?? 0)
         .compareTo(_due[b.id]?.millisecondsSinceEpoch ?? 0));
+    _startRound(retry: false);
+  }
+
+  void _startRound({required bool retry}) {
+    if (retry) _deck = List.of(_missed);
+    _missed.clear();
+    _retryRound = retry;
     _index = 0;
     _correct = 0;
     _answer = null;
@@ -254,6 +264,7 @@ class _LearningLabState extends State<LearningLab> {
       if (!mounted || widget.scope != scope) return;
       setState(() {
         _due[card.id] = due;
+        if (_quiz && !known) _missed.add(card);
         if (_index == _deck.length - 1) {
           _finished = true;
         } else {
@@ -293,45 +304,54 @@ class _LearningLabState extends State<LearningLab> {
               mood: _answer != null && _answer != card.correct ? 2 : null,
             ),
           ),
-          const ApexSection('ریاضی'),
-          Wrap(
-            spacing: 8,
+          ExpansionTile(
+            title: const Text('پایه و رشته'),
+            subtitle: Text('ریاضی · پایهٔ ${fa(_grade)}'),
+            shape: const Border(),
+            collapsedShape: const Border(),
+            tilePadding: const EdgeInsets.symmetric(horizontal: 6),
+            expandedCrossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              for (final (grade, label) in const [
-                (7, 'هفتم'),
-                (8, 'هشتم'),
-                (9, 'نهم'),
-                (10, 'دهم')
-              ])
-                ChoiceChip(
-                  label: Text(label),
-                  selected: _grade == grade,
-                  onSelected: _writing
-                      ? null
-                      : (_) => setState(() {
-                            _grade = grade;
-                            _reset();
-                          }),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final (grade, label) in const [
+                    (7, 'هفتم'),
+                    (8, 'هشتم'),
+                    (9, 'نهم'),
+                    (10, 'دهم')
+                  ])
+                    ChoiceChip(
+                      label: Text(label),
+                      selected: _grade == grade,
+                      onSelected: _writing
+                          ? null
+                          : (_) => setState(() {
+                                _grade = grade;
+                                _reset();
+                              }),
+                    ),
+                ],
+              ),
+              if (_grade == 10)
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final track in const ['انسانی', 'ریاضی و تجربی'])
+                      ChoiceChip(
+                        label: Text(track),
+                        selected: _track == track,
+                        onSelected: _writing
+                            ? null
+                            : (_) => setState(() {
+                                  _track = track;
+                                  _reset();
+                                }),
+                      ),
+                  ],
                 ),
             ],
           ),
-          if (_grade == 10)
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final track in const ['انسانی', 'ریاضی و تجربی'])
-                  ChoiceChip(
-                    label: Text(track),
-                    selected: _track == track,
-                    onSelected: _writing
-                        ? null
-                        : (_) => setState(() {
-                              _track = track;
-                              _reset();
-                            }),
-                  ),
-              ],
-            ),
           SegmentedButton<bool>(
             segments: const [
               ButtonSegment(value: false, label: Text('فلش‌کارت')),
@@ -347,12 +367,42 @@ class _LearningLabState extends State<LearningLab> {
           ),
           const SizedBox(height: 12),
           if (_finished) ...[
-            Text(_quiz
-                ? '${fa(_correct)} پاسخ درست از ${fa(_deck.length)}'
-                : (_storageFailed ? 'تمرین تمام شد. ذخیرهٔ زمان مرور در دسترس نبود.' : 'زمان مرور هر کارت بر اساس پاسخ تو تنظیم شد.')),
-            TextButton(
-                onPressed: () => setState(_reset),
-                child: const Text('شروع دوباره')),
+            Card(
+              color: Theme.of(context).colorScheme.secondaryContainer,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                        _quiz
+                            ? '${fa(_correct)} پاسخ درست از ${fa(_deck.length)}'
+                            : 'مرور کامل شد',
+                        style: Theme.of(context).textTheme.titleLarge),
+                    const SizedBox(height: 6),
+                    Text(_storageFailed
+                        ? 'ذخیرهٔ زمان مرور در دسترس نبود.'
+                        : _quiz && _missed.isNotEmpty
+                            ? 'یک بار دیگر سؤال‌هایی را تمرین کن که به مرور نیاز دارند.'
+                            : 'زمان مرور هر کارت بر اساس پاسخ تو تنظیم شد.'),
+                    if (_quiz && _missed.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      FilledButton.icon(
+                        onPressed: _writing
+                            ? null
+                            : () => setState(() => _startRound(retry: true)),
+                        icon: const Icon(Icons.replay_rounded),
+                        label: Text('تمرین دوبارهٔ ${fa(_missed.length)} سؤال'),
+                      ),
+                    ],
+                    TextButton(
+                      onPressed: _writing ? null : () => setState(_reset),
+                      child: const Text('شروع دوباره'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ] else ...[
             MotionBeat(
               event: (card.id, _quiz),
@@ -364,7 +414,8 @@ class _LearningLabState extends State<LearningLab> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('${fa(_index + 1)} از ${fa(_deck.length)}',
+                      Text(
+                          '${_retryRound ? 'مرور دوباره · ' : ''}${fa(_index + 1)} از ${fa(_deck.length)}',
                           style: Theme.of(context).textTheme.labelMedium),
                       const SizedBox(height: 8),
                       LinearProgressIndicator(
@@ -373,7 +424,8 @@ class _LearningLabState extends State<LearningLab> {
                         minHeight: 4,
                       ),
                       const SizedBox(height: 13),
-                      Text(card.question, style: Theme.of(context).textTheme.titleLarge),
+                      Text(card.question,
+                          style: Theme.of(context).textTheme.titleLarge),
                     ],
                   ),
                 ),
@@ -381,14 +433,41 @@ class _LearningLabState extends State<LearningLab> {
             ),
             if (_quiz)
               for (final (index, option) in card.options.indexed)
-                OutlinedButton(
-                  onPressed: _answer != null
-                      ? null
-                      : () => setState(() {
-                            _answer = index;
-                            if (index == card.correct) _correct++;
-                          }),
-                  child: Text(option),
+                Padding(
+                  padding: const EdgeInsets.only(top: 7),
+                  child: Card(
+                    margin: EdgeInsets.zero,
+                    color: _answer == null
+                        ? null
+                        : index == card.correct
+                            ? Theme.of(context).colorScheme.secondaryContainer
+                            : _answer == index
+                                ? Theme.of(context)
+                                    .colorScheme
+                                    .tertiaryContainer
+                                : null,
+                    child: ListTile(
+                      minTileHeight: 52,
+                      selected: _answer == index,
+                      title: Text(option),
+                      leading: _answer == null
+                          ? const Icon(Icons.radio_button_unchecked_rounded)
+                          : index == card.correct
+                              ? const Icon(Icons.check_circle_outline_rounded,
+                                  semanticLabel: 'پاسخ درست')
+                              : _answer == index
+                                  ? const Icon(Icons.info_outline_rounded,
+                                      semanticLabel: 'پاسخ انتخاب‌شده')
+                                  : const Icon(
+                                      Icons.radio_button_unchecked_rounded),
+                      onTap: _answer != null
+                          ? null
+                          : () => setState(() {
+                                _answer = index;
+                                if (index == card.correct) _correct++;
+                              }),
+                    ),
+                  ),
                 )
             else if (!_revealed)
               FilledButton(
@@ -402,7 +481,11 @@ class _LearningLabState extends State<LearningLab> {
                   color: Theme.of(context).colorScheme.secondaryContainer,
                   child: ListTile(
                     leading: const WorldMark(World.learning, size: 35),
-                    title: Text(card.options[card.correct]),
+                    title: Text(_answer == null
+                        ? card.options[card.correct]
+                        : _answer == card.correct
+                            ? 'درست پیش رفتی'
+                            : 'این گام را یک بار مرور کن'),
                     subtitle: Text(card.explanation),
                   ),
                 ),

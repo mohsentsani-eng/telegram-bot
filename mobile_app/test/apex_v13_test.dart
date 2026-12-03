@@ -78,17 +78,40 @@ void main() {
     SharedPreferences.setMockInitialValues({legacyKey: fixture});
   });
 
-  testWidgets('older prefixed Persian grades keep the offline home accessible', (tester) async {
+  testWidgets('older prefixed Persian grades keep the offline home accessible',
+      (tester) async {
     SharedPreferences.setMockInitialValues({
       legacyKey: jsonEncode({...legacyData, 'studentGrade': 'پایه ۸'}),
     });
     await openApp(tester);
     expect(find.byType(ApexDashboard), findsOneWidget);
     final prefs = await SharedPreferences.getInstance();
-    expect(jsonDecode(prefs.getString(legacyKey)!)['reports'], legacyData['reports']);
+    expect(jsonDecode(prefs.getString(legacyKey)!)['reports'],
+        legacyData['reports']);
   });
 
-  testWidgets('invalid task minutes cannot save the previous duration', (tester) async {
+  testWidgets('study from a home task carries context into the report',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({
+      legacyKey: fixture,
+      'apex360_focus_v1_personal': '{"total":900,"paused":780,"endsAt":null}',
+    });
+    await openApp(tester);
+    await tester.tap(find.text('انتخاب زمان'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('۱۵ دقیقه'));
+    await tester.pumpAndSettle();
+    expect(find.text('تکلیف این نوبت'), findsOneWidget);
+    await tapInList(tester, find.text('انتقال ۲ دقیقه به گزارش'));
+    final subject = find.widgetWithText(TextField, 'نام درس');
+    expect(tester.widget<TextField>(subject).controller!.text, 'ریاضی');
+    expect(find.text('این تکلیف را کامل انجام دادم'), findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(legacyKey), fixture);
+  });
+
+  testWidgets('invalid task minutes cannot save the previous duration',
+      (tester) async {
     await openApp(tester);
     await tester.tap(find.text('برنامه شخصی'));
     await tester.pumpAndSettle();
@@ -107,7 +130,8 @@ void main() {
     expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
   });
 
-  testWidgets('personal plan title fits the narrow navigation bar', (tester) async {
+  testWidgets('personal plan title fits the narrow navigation bar',
+      (tester) async {
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -127,7 +151,8 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('key screens fit a small viewport with enlarged text', (tester) async {
+  testWidgets('key screens fit a small viewport with enlarged text',
+      (tester) async {
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
     tester.platformDispatcher.textScaleFactorTestValue = 1.5;
@@ -143,9 +168,12 @@ void main() {
     }
   });
 
-  testWidgets('authenticated backup restores profile and reports after confirmation', (tester) async {
+  testWidgets(
+      'authenticated backup restores profile and reports after confirmation',
+      (tester) async {
     const password = 'synthetic-backup-password';
-    final previous = jsonEncode({...legacyData, 'studentName': 'پروفایل آزمایشی دیگر'});
+    final previous =
+        jsonEncode({...legacyData, 'studentName': 'پروفایل آزمایشی دیگر'});
     SharedPreferences.setMockInitialValues({legacyKey: previous});
     final payload = jsonEncode({...legacyData, 'format': 'apex360-backup-v1'});
     final restored = await tester.runAsync(() async {
@@ -153,12 +181,14 @@ void main() {
       final envelope = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
       expect(envelope['format'], 'apex360-encrypted-v1');
       expect(utf8.decode(bytes), isNot(contains('studentName')));
-      await expectLater(EncryptedBackup.decode(bytes, 'incorrect-password'), throwsA(isA<Exception>()));
+      await expectLater(EncryptedBackup.decode(bytes, 'incorrect-password'),
+          throwsA(isA<Exception>()));
       final cipher = base64Decode(envelope['cipher'] as String);
       cipher[0] ^= 1;
       envelope['cipher'] = base64Encode(cipher);
       final tampered = utf8.encode(jsonEncode(envelope));
-      await expectLater(EncryptedBackup.decode(tampered, password), throwsA(isA<Exception>()));
+      await expectLater(EncryptedBackup.decode(tampered, password),
+          throwsA(isA<Exception>()));
       return EncryptedBackup.decode(bytes, password);
     });
     expect(restored, payload);
@@ -182,7 +212,8 @@ void main() {
     expect(prefs.getString('${legacyKey}_before_restore'), previous);
   });
 
-  testWidgets('v15-shaped data loads and switching theme leaves its bytes intact', (
+  testWidgets(
+      'v15-shaped data loads and switching theme leaves its bytes intact', (
     tester,
   ) async {
     await openApp(tester);
@@ -211,7 +242,8 @@ void main() {
     expect(prefs.getString(legacyKey), fixture);
   });
 
-  testWidgets('dashboard task updates preserve v15-shaped reports and profile', (
+  testWidgets('dashboard task updates preserve v15-shaped reports and profile',
+      (
     tester,
   ) async {
     await openApp(tester);
@@ -259,7 +291,8 @@ void main() {
       final done = find.text('این تکلیف را کامل انجام دادم');
       await tapInList(tester, done);
       final save = find.text('ذخیره گزارش روی گوشی');
-      await tester.dragUntilVisible(save.hitTestable(), find.byType(ListView), const Offset(0, 120));
+      await tester.dragUntilVisible(
+          save.hitTestable(), find.byType(ListView), const Offset(0, 120));
       await tester.tap(save);
       await tester.pumpAndSettle();
 

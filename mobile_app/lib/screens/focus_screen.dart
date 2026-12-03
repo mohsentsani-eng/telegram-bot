@@ -17,12 +17,15 @@ class FocusScreen extends StatefulWidget {
       this.challenge = false,
       this.initialMinutes,
       this.transient = false,
-      this.autoStart = false});
+      this.autoStart = false,
+      this.intendedTask});
 
   final String scope;
   final bool challenge;
   final int? initialMinutes;
   final bool transient, autoStart;
+
+  final String? intendedTask;
 
   @override
   State<FocusScreen> createState() => _FocusScreenState();
@@ -187,6 +190,15 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
           else if (_busy && session == null)
             const LinearProgressIndicator()
           else ...[
+            if (widget.intendedTask case final task?)
+              Card(
+                child: ListTile(
+                  leading: const SubjectMark('مطالعه'),
+                  title:
+                      Text(task, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  subtitle: const Text('تکلیف این نوبت'),
+                ),
+              ),
             _FocusRoom(
               clock: clock,
               progress: progress,

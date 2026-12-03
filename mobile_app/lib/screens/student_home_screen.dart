@@ -428,6 +428,12 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                   : 'یک مبحث آشنا انتخاب کن و با یک نوبت کوتاه شروع کن.',
               active: active && !_lowEnergy,
               mood: _lowEnergy ? 2 : null,
+              onChooseMinutes: (minutes) => _openTool(
+                wellbeing: false,
+                initialMinutes: minutes,
+                autoStart: true,
+              ),
+              onCheckIn: () => _openTool(wellbeing: true),
               onStart: () => _openTool(
                   wellbeing: false,
                   challenge: true,

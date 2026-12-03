@@ -14,6 +14,59 @@ import 'package:taranom_hamdeli/services/mobile_auth_service.dart';
 import 'record_fixture.dart';
 
 void main() {
+  testWidgets('advisor draft restores for its own assignment only',
+      (tester) async {
+    final origin =
+        Uri.parse(const String.fromEnvironment('API_BASE_URL')).origin;
+    FlutterSecureStorage.setMockInitialValues({
+      'mobile_session_origin': origin,
+      'mobile_access_token': 'fixture',
+      'cached_student_id': '41',
+    });
+    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    var assignment = 7;
+    final auth = MobileAuthService(client: MockClient((req) async {
+      expect(req.method, 'GET');
+      return http.Response(
+          jsonEncode(req.url.path.endsWith('/counselor')
+              ? {
+                  'assignment': {'id': assignment, 'name': 'Fixture'},
+                  'plan': null
+                }
+              : {'assignment_id': assignment, 'messages': []}),
+          200);
+    }));
+    Future<void> open() async {
+      await tester.pumpWidget(MaterialApp(
+        home: AdvisorScreen(auth: auth, studentId: 41, onPlan: () {}),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    await open();
+    await tester.tap(find.text('قدم بعدی'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ذخیرهٔ پیش‌نویس'));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await open();
+    await tester.tap(find.text('باز کردن پیش‌نویس'));
+    await tester.pumpAndSettle();
+    expect(
+        find.text('برای ادامهٔ مطالعه از کدام قدم شروع کنم؟'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    assignment = 8;
+    await open();
+    expect(find.text('باز کردن پیش‌نویس'), findsNothing);
+    final data = await AdvisorInbox(auth.studyToolScope(41)).load();
+    expect(data['draft_text']['assignment_id'], 7);
+    expect(data['queue'], isNull);
+  }, skip: const String.fromEnvironment('API_BASE_URL').isEmpty);
+
   testWidgets(
       'a slow counselor fetch permits recording and preserves the draft on refresh',
       (tester) async {

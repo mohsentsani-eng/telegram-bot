@@ -287,6 +287,20 @@ class _AdvisorScreenState extends State<AdvisorScreen>
     if (reachable && mounted) await _refresh();
   }
 
+  Future<void> _saveTextDraft(int assignmentId) async {
+    final text = _text.text.trim();
+    if (text.isEmpty || _busy) return;
+    try {
+      await _save((current) => {
+            ...current,
+            'draft_text': {'assignment_id': assignmentId, 'text': text},
+          });
+      if (mounted) setState(() => _notice = 'پیش‌نویس پیام روی گوشی ذخیره شد.');
+    } catch (_) {
+      if (mounted) setState(() => _notice = 'ذخیرهٔ پیش‌نویس پیام ممکن نشد.');
+    }
+  }
+
   Future<void> _enqueue() async {
     final assignmentId = _assignment?['id'] as int?;
     final text = _text.text.trim();
@@ -342,6 +356,9 @@ class _AdvisorScreenState extends State<AdvisorScreen>
             ...current,
             'queue': [..._rows('queue'), message],
             'draft_audio': null,
+            if (current['draft_text'] case {'assignment_id': int owner}
+                when owner == assignmentId)
+              'draft_text': null,
           });
       if (!mounted) return;
       _text.clear();
@@ -665,6 +682,12 @@ class _AdvisorScreenState extends State<AdvisorScreen>
         ? _rows('messages')
         : <Map<String, dynamic>>[];
     final queue = _rows('queue');
+    final savedText = switch (_data['draft_text']) {
+      {'assignment_id': int owner, 'text': String text}
+          when owner == assignmentId =>
+        text,
+      _ => null,
+    };
     return Scaffold(
       appBar: AppBar(
         title: const Text('مشاور من'),
@@ -782,7 +805,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (!_local)
+                      if (!_local) ...[
                         TextField(
                           controller: _text,
                           enabled: !_busy,
@@ -792,6 +815,59 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                           decoration:
                               const InputDecoration(hintText: 'پیامت را بنویس'),
                         ),
+                        ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: _text,
+                          builder: (context, value, _) => Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            children: [
+                              if (value.text.trim().isEmpty)
+                                for (final (label, text) in const [
+                                  (
+                                    'قدم بعدی',
+                                    'برای ادامهٔ مطالعه از کدام قدم شروع کنم؟'
+                                  ),
+                                  ('رفع اشکال', 'در این مبحث گیر کرده‌ام: '),
+                                  (
+                                    'بازخورد برنامه',
+                                    'برای اجرای برنامه این هفته، به راهنمایی دربارهٔ این مورد نیاز دارم: '
+                                  ),
+                                ])
+                                  ActionChip(
+                                    label: Text(label),
+                                    onPressed: _busy
+                                        ? null
+                                        : () {
+                                            _text.value = TextEditingValue(
+                                              text: text,
+                                              selection:
+                                                  TextSelection.collapsed(
+                                                      offset: text.length),
+                                            );
+                                          },
+                                  ),
+                              if (value.text.isEmpty && savedText != null)
+                                TextButton(
+                                  onPressed: _busy
+                                      ? null
+                                      : () => _text.text = savedText,
+                                  child: const Text('باز کردن پیش‌نویس'),
+                                ),
+                              if (assignmentId is int &&
+                                  value.text.trim().isNotEmpty &&
+                                  value.text.trim() != savedText)
+                                TextButton.icon(
+                                  onPressed: _busy || !_storageAvailable
+                                      ? null
+                                      : () => _saveTextDraft(assignmentId),
+                                  icon: const Icon(Icons.save_outlined),
+                                  label: const Text('ذخیرهٔ پیش‌نویس'),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
                       Wrap(
                         spacing: 8,
                         runSpacing: 8,
@@ -876,7 +952,18 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                   child: const Text('شرایط ارسال به مشاور'),
                 ),
             ],
-            if (queue.isNotEmpty) const ApexSection('در انتظار ارسال'),
+            if (queue.isNotEmpty) ...[
+              ApexSection('در انتظار ارسال',
+                  detail: '${fa(queue.length)} پیام روی گوشی در صف است.'),
+              if (!_local)
+                OutlinedButton.icon(
+                  onPressed: _busy || _refreshing || _recording || _audioBusy
+                      ? null
+                      : _refresh,
+                  icon: const Icon(Icons.sync_rounded),
+                  label: const Text('تلاش دوباره برای ارسال'),
+                ),
+            ],
             for (final item in queue)
               ListTile(
                 contentPadding: EdgeInsets.zero,

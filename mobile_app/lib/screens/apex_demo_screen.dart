@@ -70,6 +70,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
   int planFormVersion = 0;
   bool composingTask = false;
   String? filterDay;
+  bool? completedTaskFilter;
   bool completeLinkedTask = false;
   int reportFormVersion = 0;
   int? editingReportIndex;
@@ -184,6 +185,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
       editingTaskIndex = null;
       composingTask = false;
       filterDay = selectedDay;
+      completedTaskFilter = null;
       linkedTaskIndex = null;
       completeLinkedTask = false;
       reportFormVersion++;
@@ -267,10 +269,14 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         duration: const Duration(seconds: 4),
         content: StudyMedalNotice(medal),
+        action: SnackBarAction(
+            label: 'پیشرفت', onPressed: () => setState(() => tab = 2)),
       ));
     } else if (isNew) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          duration: const Duration(seconds: 2),
+          duration: const Duration(seconds: 3),
+          action: SnackBarAction(
+              label: 'پیشرفت', onPressed: () => setState(() => tab = 2)),
           content: Row(children: [
             TweenAnimationBuilder<double>(
                 tween: Tween(begin: .7, end: 1),
@@ -320,6 +326,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
   void openTodayPlan() => setState(() {
         if (editingTaskIndex == null) selectedDate = DateTime.now();
         filterDay = today;
+        completedTaskFilter = null;
         tab = 1;
       });
 
@@ -338,7 +345,9 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
   bool _openingFocus = false;
 
   Future<void> openFocus(
-      {int initialMinutes = 25, bool autoStart = false}) async {
+      {int initialMinutes = 25,
+      bool autoStart = false,
+      Map<String, dynamic>? task}) async {
     if (_openingFocus) return;
     if (editingReportIndex != null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -365,6 +374,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                 challenge: initialMinutes == 5,
                 initialMinutes: initialMinutes,
                 autoStart: autoStart,
+                intendedTask: task?['title']?.toString(),
               ),
             ),
           ),
@@ -377,6 +387,15 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
     if (!mounted || elapsed == null) return;
     setState(() {
       minutes = elapsed;
+      if (task != null &&
+          linkedTaskIndex == null &&
+          subjectController.text.trim().isEmpty) {
+        final index = tasks.indexOf(task);
+        if (index >= 0) {
+          linkedTaskIndex = index;
+          subjectController.text = task['title'].toString();
+        }
+      }
       reportFormVersion++;
       tab = 3;
     });
@@ -439,49 +458,56 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
 
   bool get _offlineLowEnergy => _privateMood != null && _privateMood! < 2;
 
-  Widget home() => ApexDashboard(
-        studentName: studentName,
-        recentMood: _privateMood == null ? null : _privateMood! + 1,
-        dateLabel: persianDate(today),
-        tasks: tasks.where((task) => task['date'] == today).toList(),
-        momentum: momentum,
-        onQuickStart: () => openFocus(initialMinutes: 5, autoStart: true),
-        onStartMission: (minutes) =>
-            openFocus(initialMinutes: minutes, autoStart: true),
-        onAdvisor: _openOfflineAdvisor,
-        onPractice: _openOfflinePractice,
-        learningStart: Column(children: [
-          LearningStart(
-            scope: 'personal',
-            grade: studentGrade,
-            track: studentTrack,
-            plannedSubjects: tasks
-                .where((task) => task['date'] == today && task['done'] != true)
-                .map((task) => task['title'].toString()),
-            history: [
-              for (final report in reports)
-                {
-                  'subject': report['subject'],
-                  'test_count': report['tests'],
-                  'created_at': report['date'],
-                },
-            ],
-            lowEnergy: _offlineLowEnergy,
-            onFocus: (minutes) =>
-                openFocus(initialMinutes: minutes, autoStart: minutes == 5),
-          ),
-          const AdventureEntry(scope: 'personal'),
-        ]),
-        onPlan: openTodayPlan,
-        onFocus: openFocus,
-        onMood: openMood,
-        onProgress: () => setState(() => tab = 2),
-        onReport: () => setState(() => tab = 3),
-        onToggleTask: (task, value) async {
-          setState(() => task['done'] = value);
-          await save();
-        },
-      );
+  Widget home() {
+    final todayTasks = tasks.where((task) => task['date'] == today).toList();
+    final pending =
+        todayTasks.where((task) => task['done'] != true).firstOrNull;
+    return ApexDashboard(
+      studentName: studentName,
+      recentMood: _privateMood == null ? null : _privateMood! + 1,
+      dateLabel: persianDate(today),
+      tasks: todayTasks,
+      momentum: momentum,
+      onQuickStart: () =>
+          openFocus(initialMinutes: 5, autoStart: true, task: pending),
+      onStartMission: (minutes) =>
+          openFocus(initialMinutes: minutes, autoStart: true, task: pending),
+      onAdvisor: _openOfflineAdvisor,
+      onPractice: _openOfflinePractice,
+      learningStart: Column(children: [
+        LearningStart(
+          scope: 'personal',
+          grade: studentGrade,
+          track: studentTrack,
+          plannedSubjects: tasks
+              .where((task) => task['date'] == today && task['done'] != true)
+              .map((task) => task['title'].toString()),
+          history: [
+            for (final report in reports)
+              {
+                'subject': report['subject'],
+                'test_count': report['tests'],
+                'created_at': report['date'],
+              },
+          ],
+          lowEnergy: _offlineLowEnergy,
+          onFocus: (minutes) =>
+              openFocus(initialMinutes: minutes, autoStart: minutes == 5),
+        ),
+        const AdventureEntry(scope: 'personal'),
+      ]),
+      onTaskReport: (task) => reportTask(tasks.indexOf(task)),
+      onPlan: openTodayPlan,
+      onFocus: openFocus,
+      onMood: openMood,
+      onProgress: () => setState(() => tab = 2),
+      onReport: () => setState(() => tab = 3),
+      onToggleTask: (task, value) async {
+        setState(() => task['done'] = value);
+        await save();
+      },
+    );
+  }
 
   Future<DateTime?> pickJalaliDate() async {
     final initial = Jalali.fromDateTime(selectedDate);
@@ -763,13 +789,18 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                                         'پ',
                                         'ج',
                                       ][index],
-                                      style: TextStyle(color: selected ? colors.onPrimary : colors.onSurfaceVariant),
+                                      style: TextStyle(
+                                          color: selected
+                                              ? colors.onPrimary
+                                              : colors.onSurfaceVariant),
                                     ),
                                     FittedBox(
                                       child: Text(
                                         fa(Jalali.fromDateTime(day).day),
                                         style: TextStyle(
-                                          color: selected ? colors.onPrimary : colors.onSurface,
+                                          color: selected
+                                              ? colors.onPrimary
+                                              : colors.onSurface,
                                           fontWeight: FontWeight.w700,
                                           fontSize: 17,
                                         ),
@@ -782,7 +813,9 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                                               ? Icons.check_circle
                                               : Icons.circle,
                                       size: 13,
-                                      color: selected ? colors.onPrimary : colors.primary,
+                                      color: selected
+                                          ? colors.onPrimary
+                                          : colors.primary,
                                     ),
                                   ],
                                 ),
@@ -904,180 +937,239 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
         ),
       );
 
-  Widget plan() => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          WorldScene(
-              world: World.calendar,
-              interactiveLight: false,
-              title: 'برنامه شخصی روزانه',
-              detail: 'یک روز را انتخاب کن و قدم‌های همان روز را ببین.',
-              event: (filterDay, tasks.length)),
+  Widget plan() {
+    final dayTasks = tasks
+        .asMap()
+        .entries
+        .where((entry) => filterDay == null || entry.value['date'] == filterDay)
+        .toList();
+    final completed =
+        dayTasks.where((entry) => entry.value['done'] == true).length;
+    final visible = dayTasks
+        .where((entry) =>
+            completedTaskFilter == null ||
+            (entry.value['done'] == true) == completedTaskFilter)
+        .toList();
+    final remaining = dayTasks
+        .where((entry) => entry.value['done'] != true)
+        .fold<int>(
+            0,
+            (total, entry) =>
+                total +
+                ((entry.value['plannedMinutes'] as num?)?.toInt() ?? 0));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        WorldScene(
+            world: World.calendar,
+            interactiveLight: false,
+            title: 'برنامه شخصی روزانه',
+            detail: 'یک روز را انتخاب کن و قدم‌های همان روز را ببین.',
+            event: (filterDay, tasks.length)),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: weekCalendar(),
+          ),
+        ),
+        Wrap(
+          spacing: 8,
+          children: [
+            ChoiceChip(
+              label: const Text('همه'),
+              selected: filterDay == null,
+              onSelected: (_) => setState(() => filterDay = null),
+            ),
+            ChoiceChip(
+              label: const Text('نمای امروز'),
+              selected: filterDay == today,
+              onSelected: (_) => openTodayPlan(),
+            ),
+            ActionChip(
+              avatar: const Icon(Icons.calendar_month_outlined),
+              label: const Text('تاریخ دیگر'),
+              onPressed: () async {
+                final picked = await pickJalaliDate();
+                if (picked != null && mounted)
+                  setState(
+                    () => filterDay = picked.toIso8601String().substring(0, 10),
+                  );
+              },
+            ),
+          ],
+        ),
+        if (composingTask)
+          planComposer()
+        else
+          FilledButton.icon(
+            icon: const Icon(Icons.add),
+            label: const Text('تکلیف تازه'),
+            onPressed: () => setState(() {
+              selectedDate =
+                  DateTime.tryParse(filterDay ?? '') ?? DateTime.now();
+              plannedMinutes = 25;
+              invalidTaskDuration = false;
+              taskController.clear();
+              topicController.clear();
+              priority = 2;
+              composingTask = true;
+            }),
+          ),
+        ApexSection(
+          'تکلیف‌ها',
+          detail: filterDay == null ? null : persianDate(filterDay!),
+        ),
+        if (dayTasks.isNotEmpty) ...[
           Card(
+            color: Theme.of(context).colorScheme.surfaceContainerLow,
             child: Padding(
-              padding: const EdgeInsets.all(8),
-              child: weekCalendar(),
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                      '${fa(completed)} از ${fa(dayTasks.length)} تکلیف انجام شد'),
+                  const SizedBox(height: 7),
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(end: completed / dayTasks.length),
+                    duration: motionDuration(context, 230),
+                    builder: (_, value, __) => LinearProgressIndicator(
+                      value: value,
+                      borderRadius: BorderRadius.circular(8),
+                      semanticsLabel: 'پیشرفت تکلیف‌ها',
+                    ),
+                  ),
+                  const SizedBox(height: 7),
+                  Text(remaining == 0
+                      ? 'زمانی برای تکلیف‌های باقی‌مانده ثبت نشده است.'
+                      : '${fa(remaining)} دقیقه در برنامهٔ باقی‌مانده'),
+                ],
+              ),
             ),
           ),
           Wrap(
             spacing: 8,
             children: [
-              ChoiceChip(
-                label: const Text('همه'),
-                selected: filterDay == null,
-                onSelected: (_) => setState(() => filterDay = null),
-              ),
-              ChoiceChip(
-                label: const Text('نمای امروز'),
-                selected: filterDay == today,
-                onSelected: (_) => openTodayPlan(),
-              ),
-              ActionChip(
-                avatar: const Icon(Icons.calendar_month_outlined),
-                label: const Text('تاریخ دیگر'),
-                onPressed: () async {
-                  final picked = await pickJalaliDate();
-                  if (picked != null && mounted)
-                    setState(
-                      () =>
-                          filterDay = picked.toIso8601String().substring(0, 10),
-                    );
-                },
-              ),
+              for (final (value, label) in const <(bool?, String)>[
+                (null, 'همهٔ تکلیف‌ها'),
+                (false, 'در انتظار انجام'),
+                (true, 'انجام‌شده'),
+              ])
+                ChoiceChip(
+                  label: Text(label),
+                  selected: completedTaskFilter == value,
+                  onSelected: (_) =>
+                      setState(() => completedTaskFilter = value),
+                ),
             ],
           ),
-          if (composingTask)
-            planComposer()
-          else
-            FilledButton.icon(
-              icon: const Icon(Icons.add),
-              label: const Text('تکلیف تازه'),
-              onPressed: () => setState(() {
-                selectedDate =
-                    DateTime.tryParse(filterDay ?? '') ?? DateTime.now();
-                plannedMinutes = 60;
-                invalidTaskDuration = false;
-                taskController.clear();
-                topicController.clear();
-                priority = 2;
-                composingTask = true;
-              }),
-            ),
-          ApexSection(
-            'تکلیف‌ها',
-            detail: filterDay == null ? null : persianDate(filterDay!),
-          ),
-          if (!tasks.any((t) => filterDay == null || t['date'] == filterDay))
-            const Text('برای این بازه تکلیفی ثبت نشده است.'),
-          ...tasks
-              .asMap()
-              .entries
-              .where(
-                (entry) =>
-                    filterDay == null || entry.value['date'] == filterDay,
-              )
-              .map(
-                (entry) => Card(
-                  child: Column(
-                    children: [
-                      CheckboxListTile(
-                        title: Text(entry.value['title'] as String),
-                        secondary: SubjectMark(entry.value['title'].toString()),
-                        subtitle: Text(
-                          persianDate(entry.value['date'].toString()) +
-                              ' • ' +
-                              (entry.value['topic'] ?? '').toString() +
-                              ' • ' +
-                              (entry.value['plannedMinutes'] ?? 'نامشخص')
-                                  .toString() +
-                              ' دقیقه',
-                        ),
-                        value: entry.value['done'] == true,
-                        onChanged: (value) async {
-                          setState(
-                              () => tasks[entry.key]['done'] = value ?? false);
-                          await save();
-                        },
-                      ),
-                      Wrap(
-                        alignment: WrapAlignment.end,
-                        children: [
-                          TextButton.icon(
-                            icon: const Icon(Icons.edit_note),
-                            label: const Text('ثبت مطالعه'),
-                            onPressed: () => reportTask(entry.key),
-                          ),
-                          TextButton.icon(
-                            icon: const Icon(Icons.edit_outlined),
-                            label: const Text('ویرایش'),
-                            onPressed: () {
-                              setState(() {
-                                composingTask = true;
-                                editingTaskIndex = entry.key;
-                                invalidTaskDuration = false;
-                                taskController.text =
-                                    entry.value['title'].toString();
-                                topicController.text =
-                                    (entry.value['topic'] ?? '').toString();
-                                selectedDate = DateTime.tryParse(
-                                      entry.value['date'].toString(),
-                                    ) ??
-                                    DateTime.now();
-                                plannedMinutes =
-                                    (entry.value['plannedMinutes'] as num?)
-                                            ?.toInt() ??
-                                        60;
-                                priority = (entry.value['priority'] as num?)
-                                        ?.toInt() ??
-                                    2;
-                                planFormVersion++;
-                              });
-                              planScroll.jumpTo(0);
-                            },
-                          ),
-                          TextButton.icon(
-                            icon: const Icon(Icons.delete_outline),
-                            label: const Text('حذف'),
-                            onPressed: () async {
-                              final confirmed = await showOfflineDialog<bool>(
-                                builder: (ctx) => AlertDialog(
-                                  title: const Text('حذف تکلیف؟'),
-                                  content: const Text(
-                                    'گزارش‌های مطالعه حذف نمی‌شوند.',
-                                  ),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () =>
-                                          Navigator.pop(ctx, false),
-                                      child: const Text('انصراف'),
-                                    ),
-                                    TextButton(
-                                      onPressed: () => Navigator.pop(ctx, true),
-                                      child: const Text('حذف'),
-                                    ),
-                                  ],
-                                ),
-                              );
-                              if (confirmed != true || !mounted) return;
-                              setState(() {
-                                tasks.removeAt(entry.key);
-                                editingTaskIndex = null;
-                                composingTask = false;
-                                linkedTaskIndex = null;
-                                completeLinkedTask = false;
-                                reportFormVersion++;
-                              });
-                              await save();
-                            },
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
         ],
-      );
+        if (visible.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(dayTasks.isEmpty
+                ? 'برای این بازه تکلیفی ثبت نشده است.'
+                : 'در این دسته تکلیفی نیست.'),
+          ),
+        ...visible.map(
+          (entry) => Card(
+            child: Column(
+              children: [
+                CheckboxListTile(
+                  title: Text(entry.value['title'] as String),
+                  secondary: SubjectMark(entry.value['title'].toString()),
+                  subtitle: Text(
+                    persianDate(entry.value['date'].toString()) +
+                        ' • ' +
+                        (entry.value['topic'] ?? '').toString() +
+                        ' • ' +
+                        (entry.value['plannedMinutes'] ?? 'نامشخص').toString() +
+                        ' دقیقه',
+                  ),
+                  value: entry.value['done'] == true,
+                  onChanged: (value) async {
+                    setState(() => tasks[entry.key]['done'] = value ?? false);
+                    await save();
+                  },
+                ),
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  children: [
+                    TextButton.icon(
+                      icon: const Icon(Icons.edit_note),
+                      label: const Text('ثبت مطالعه'),
+                      onPressed: () => reportTask(entry.key),
+                    ),
+                    TextButton.icon(
+                      icon: const Icon(Icons.edit_outlined),
+                      label: const Text('ویرایش'),
+                      onPressed: () {
+                        setState(() {
+                          composingTask = true;
+                          editingTaskIndex = entry.key;
+                          invalidTaskDuration = false;
+                          taskController.text = entry.value['title'].toString();
+                          topicController.text =
+                              (entry.value['topic'] ?? '').toString();
+                          selectedDate = DateTime.tryParse(
+                                entry.value['date'].toString(),
+                              ) ??
+                              DateTime.now();
+                          plannedMinutes =
+                              (entry.value['plannedMinutes'] as num?)
+                                      ?.toInt() ??
+                                  60;
+                          priority =
+                              (entry.value['priority'] as num?)?.toInt() ?? 2;
+                          planFormVersion++;
+                        });
+                        planScroll.jumpTo(0);
+                      },
+                    ),
+                    TextButton.icon(
+                      icon: const Icon(Icons.delete_outline),
+                      label: const Text('حذف'),
+                      onPressed: () async {
+                        final confirmed = await showOfflineDialog<bool>(
+                          builder: (ctx) => AlertDialog(
+                            title: const Text('حذف تکلیف؟'),
+                            content: const Text(
+                              'گزارش‌های مطالعه حذف نمی‌شوند.',
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(ctx, false),
+                                child: const Text('انصراف'),
+                              ),
+                              TextButton(
+                                onPressed: () => Navigator.pop(ctx, true),
+                                child: const Text('حذف'),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (confirmed != true || !mounted) return;
+                        setState(() {
+                          tasks.removeAt(entry.key);
+                          editingTaskIndex = null;
+                          composingTask = false;
+                          linkedTaskIndex = null;
+                          completeLinkedTask = false;
+                          reportFormVersion++;
+                        });
+                        await save();
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget report() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1087,43 +1179,55 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
               title: 'ثبت گزارش روزانه',
               detail: 'درس و زمان مطالعه را انتخاب کن.',
               event: (reports.length, satisfaction)),
-          subjectSuggestions(subjectController),
-          TextField(
-            controller: subjectController,
-            maxLength: 80,
-            decoration: const InputDecoration(labelText: 'نام درس'),
-          ),
-          MinuteChoices(
-            selected: minutes,
-            onSelect: (value) => setState(() {
-              minutes = value;
-              reportFormVersion++;
-            }),
-          ),
-          Row(
-            children: [
-              Expanded(
-                child: TextFormField(
-                  key: ValueKey('minutes-$reportFormVersion'),
-                  initialValue: minutes.toString(),
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'دقیقه مطالعه'),
-                  onChanged: (value) =>
-                      minutes = int.tryParse(latinDigits(value)) ?? -1,
-                ),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(13),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  subjectSuggestions(subjectController),
+                  TextField(
+                    controller: subjectController,
+                    maxLength: 80,
+                    decoration: const InputDecoration(labelText: 'نام درس'),
+                  ),
+                  MinuteChoices(
+                    selected: minutes,
+                    onSelect: (value) => setState(() {
+                      minutes = value;
+                      reportFormVersion++;
+                    }),
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextFormField(
+                          key: ValueKey('minutes-$reportFormVersion'),
+                          initialValue: minutes.toString(),
+                          keyboardType: TextInputType.number,
+                          decoration:
+                              const InputDecoration(labelText: 'دقیقه مطالعه'),
+                          onChanged: (value) =>
+                              minutes = int.tryParse(latinDigits(value)) ?? -1,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextFormField(
+                          key: ValueKey('tests-$reportFormVersion'),
+                          initialValue: tests.toString(),
+                          keyboardType: TextInputType.number,
+                          decoration:
+                              const InputDecoration(labelText: 'تعداد تست'),
+                          onChanged: (value) =>
+                              tests = int.tryParse(latinDigits(value)) ?? -1,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: TextFormField(
-                  key: ValueKey('tests-$reportFormVersion'),
-                  initialValue: tests.toString(),
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'تعداد تست'),
-                  onChanged: (value) =>
-                      tests = int.tryParse(latinDigits(value)) ?? -1,
-                ),
-              ),
-            ],
+            ),
           ),
           Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
@@ -1178,14 +1282,6 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                                                 ])))))),
                     ]),
                   ])),
-          FilledButton(
-            onPressed: addReport,
-            child: Text(
-              editingReportIndex == null
-                  ? 'ذخیره گزارش روی گوشی'
-                  : 'ذخیره اصلاحات گزارش',
-            ),
-          ),
           if (tasks.isNotEmpty)
             ExpansionTile(
               key: ValueKey('link-$reportFormVersion'),
@@ -1234,6 +1330,14 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                   ),
               ],
             ),
+          FilledButton(
+            onPressed: addReport,
+            child: Text(
+              editingReportIndex == null
+                  ? 'ذخیره گزارش روی گوشی'
+                  : 'ذخیره اصلاحات گزارش',
+            ),
+          ),
           ExpansionTile(
             title: const Text('جزئیات گزارش (اختیاری)'),
             initiallyExpanded: editingReportIndex != null,
@@ -2137,9 +2241,8 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                         ),
                       ),
                     ),
-          bottomNavigationBar: !ready || !profileComplete
-              ? null
-              : offlineNavigation(),
+          bottomNavigationBar:
+              !ready || !profileComplete ? null : offlineNavigation(),
         ),
       ),
     );

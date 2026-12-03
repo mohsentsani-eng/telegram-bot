@@ -220,6 +220,8 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
       final due = DateTime.tryParse(task['due'] as String);
       return due != null && !due.isAfter(today) && task['completed'] != true && !queued(task);
     }).length;
+    final completed = tasks.where((task) => task['completed'] == true).length;
+    final queuedCount = tasks.where((task) => task['completed'] != true && queued(task)).length;
     final prior = _pending.where((entry) => entry.assignment != assignmentId || entry.plan != planId).length;
     return Scaffold(
       appBar: AppBar(
@@ -248,11 +250,38 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
               leading: Icon(Icons.notifications_active_outlined),
               title: Text('برنامهٔ جدید مشاور دریافت شد'),
             ),
-          if (urgent > 0)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.event_available_outlined),
-              title: Text('${fa(urgent)} تکلیف با مهلت امروز یا قبل'),
+          if (tasks.isNotEmpty)
+            Card(
+              color: Theme.of(context).colorScheme.surfaceContainerLow,
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text('${fa(completed)} از ${fa(tasks.length)} تکلیف تأیید شد'),
+                    const SizedBox(height: 7),
+                    TweenAnimationBuilder<double>(
+                      tween: Tween(end: completed / tasks.length),
+                      duration: motionDuration(context, 230),
+                      builder: (_, value, __) => LinearProgressIndicator(
+                        value: value,
+                        borderRadius: BorderRadius.circular(8),
+                        semanticsLabel: 'پیشرفت برنامهٔ مشاور',
+                      ),
+                    ),
+                    if (urgent > 0 || queuedCount > 0) ...[
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 10,
+                        children: [
+                          if (urgent > 0) Text('${fa(urgent)} تکلیف با مهلت امروز یا قبل'),
+                          if (queuedCount > 0) Text('${fa(queuedCount)} تکلیف در صف ارسال'),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ),
           if (widget.onPersonal != null)
             OutlinedButton.icon(
@@ -612,60 +641,70 @@ class _DailyReportScreenState extends State<DailyReportScreen>
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
       children: [
         WorldScene(world: World.journal, interactiveLight: false, title: 'چه چیزی مطالعه کردی؟', detail: 'درس و زمان را انتخاب کن. گزارش ابتدا روی گوشی ذخیره می‌شود.', event: (_activityType, _activities.length)),
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final subject in <String>{
-              ..._activities.map((a) => a['subject'].toString()),
-              'ریاضی',
-              'فارسی',
-              'علوم',
-            }.take(5))
-              ActionChip(
-                label: Text(subject),
-                onPressed: () => _subject.text = subject,
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(13),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final subject in <String>{
+                    ..._activities.map((a) => a['subject'].toString()),
+                    'ریاضی',
+                    'فارسی',
+                    'علوم',
+                  }.take(5))
+                    ActionChip(
+                      label: Text(subject),
+                      onPressed: () => _subject.text = subject,
+                    ),
+                ],
               ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        TextField(
-          controller: _subject,
-          maxLength: 80,
-          decoration: const InputDecoration(
-            labelText: 'نام درس',
-            hintText: 'مثلاً زیست‌شناسی',
-            counterText: '',
+              const SizedBox(height: 8),
+              TextField(
+                controller: _subject,
+                maxLength: 80,
+                decoration: const InputDecoration(
+                  labelText: 'نام درس',
+                  hintText: 'مثلاً زیست‌شناسی',
+                  counterText: '',
+                ),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final (type, label, icon) in [
+                    ('study', 'مطالعه', Icons.book_outlined),
+                    ('practice', 'تمرین', Icons.quiz_outlined),
+                    ('review', 'مرور', Icons.replay),
+                    ('video', 'فیلم آموزشی', Icons.play_circle_outline),
+                  ])
+                    ChoiceChip(
+                      label: Text(label),
+                      avatar: Icon(icon, size: 18),
+                      selected: type == _activityType,
+                      onSelected: (_) => setState(() => _activityType = type),
+                    ),
+                ],
+              ),
+              MinuteChoices(
+                selected: int.tryParse(latinDigits(_minutes.text.trim())),
+                onSelect: (value) => setState(() => _minutes.text = value.toString()),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(child: _numberField(_minutes, 'دقیقه مطالعه')),
+                  const SizedBox(width: 10),
+                  Expanded(child: _numberField(_tests, 'تعداد تست')),
+                ],
+              ),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final (type, label, icon) in [
-              ('study', 'مطالعه', Icons.book_outlined),
-              ('practice', 'تمرین', Icons.quiz_outlined),
-              ('review', 'مرور', Icons.replay),
-              ('video', 'فیلم آموزشی', Icons.play_circle_outline),
-            ])
-              ChoiceChip(
-                label: Text(label),
-                avatar: Icon(icon, size: 18),
-                selected: type == _activityType,
-                onSelected: (_) => setState(() => _activityType = type),
-              ),
-          ],
-        ),
-        MinuteChoices(
-          selected: int.tryParse(latinDigits(_minutes.text.trim())),
-          onSelect: (value) => setState(() => _minutes.text = value.toString()),
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(child: _numberField(_minutes, 'دقیقه مطالعه')),
-            const SizedBox(width: 10),
-            Expanded(child: _numberField(_tests, 'تعداد تست')),
-          ],
         ),
         if (_error != null) ...[
           const SizedBox(height: 8),

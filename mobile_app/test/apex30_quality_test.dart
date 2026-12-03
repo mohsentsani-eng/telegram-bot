@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:taranom_hamdeli/screens/conference_screen.dart';
+import 'package:taranom_hamdeli/screens/learning_lab.dart';
 import 'package:taranom_hamdeli/services/mobile_auth_service.dart';
 
 void main() {
@@ -66,6 +67,33 @@ void main() {
     await expectLater(auth.pendingPlanTasks(42), throwsStateError);
   }, skip: const String.fromEnvironment('API_BASE_URL').isEmpty);
 
+  testWidgets('quiz retries only missed questions', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const MaterialApp(home: LearningLab()));
+    Future<void> tap(String label) async {
+      final target = find.text(label);
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tap('آزمون کوتاه');
+    await tap('۱۰');
+    await tap('ادامه');
+    await tap('سه‌چهارم');
+    await tap('ادامه');
+    expect(find.text('۱ پاسخ درست از ۲'), findsOneWidget);
+    await tap('تمرین دوبارهٔ ۱ سؤال');
+    expect(find.textContaining('منفی سه'), findsOneWidget);
+    await tap('۴');
+    await tap('ادامه');
+    expect(find.text('۱ پاسخ درست از ۱'), findsOneWidget);
+    expect(find.textContaining('تمرین دوبارهٔ'), findsNothing);
+  });
+
   testWidgets(
       'conference practice and synthetic tasks never touch real storage',
       (tester) async {
@@ -79,6 +107,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('انجام‌ شد · فقط در نمایش همایش'), findsOneWidget);
     await tester.tap(find.text('شروع تمرین نمونه'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('پایه و رشته'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('دهم'));
     await tester.pumpAndSettle();
