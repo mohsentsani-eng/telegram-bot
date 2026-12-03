@@ -1142,10 +1142,13 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                       ].indexed)
                         Tooltip(
                             message: label,
+                            excludeFromSemantics: true,
                             child: Semantics(
+                                excludeSemantics: true,
                                 button: true,
                                 selected: mood == i + 1,
                                 label: label,
+                                onTap: () => setState(() => mood = i + 1),
                                 child: InkWell(
                                     onTap: () => setState(() => mood = i + 1),
                                     borderRadius: BorderRadius.circular(14),
