@@ -151,7 +151,7 @@ jobs:
             python3 ../tools/mobile_audit_apk.py "$apk" "$abi"
             "$tools/zipalign" -c -P 16 4 "$apk"
             metadata="$("$tools/aapt" dump badging "$apk")"
-            grep -F "package: name='ir.taranomhamdeli.taranom_hamdeli' versionCode='65' versionName='0.35.0'" <<< "$metadata"
+            grep -F "package: name='ir.taranomhamdeli.taranom_hamdeli' versionCode='66' versionName='0.36.0'" <<< "$metadata"
             grep -Fx "targetSdkVersion:'36'" <<< "$metadata"
             grep -F "uses-permission: name='android.permission.RECORD_AUDIO'" <<< "$metadata"
             manifest="$("$tools/aapt" dump xmltree "$apk" AndroidManifest.xml)"
@@ -177,21 +177,21 @@ jobs:
       - name: Upload ARMv7 handset APK
         uses: actions/upload-artifact@v4
         with:
-          name: candidate-apex360-0.35.0-65-armv7
+          name: candidate-apex360-0.36.0-66-armv7
           path: mobile_app/build/app/outputs/flutter-apk/app-armeabi-v7a-debug.apk
           if-no-files-found: error
           retention-days: 14
       - name: Upload ARM64 handset APK
         uses: actions/upload-artifact@v4
         with:
-          name: candidate-apex360-0.35.0-65-arm64
+          name: candidate-apex360-0.36.0-66-arm64
           path: mobile_app/build/app/outputs/flutter-apk/app-arm64-v8a-debug.apk
           if-no-files-found: error
           retention-days: 14
       - name: Upload x86-64 emulator APK
         uses: actions/upload-artifact@v4
         with:
-          name: candidate-apex360-0.35.0-65-x86_64
+          name: candidate-apex360-0.36.0-66-x86_64
           path: mobile_app/build/app/outputs/flutter-apk/app-x86_64-debug.apk
           if-no-files-found: error
           retention-days: 14
@@ -234,6 +234,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: candidate-apex360-0.35.0-65-x86_64
+          path: release35
+          run-id: 47094415445
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-apex360-0.36.0-66-x86_64
           path: current
       - name: Enable Android emulator acceleration
         run: |
@@ -255,12 +261,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: candidate-apex360-0.35.0-65-*
+          pattern: candidate-apex360-0.36.0-66-*
           path: verified
           merge-multiple: true
       - uses: actions/upload-artifact@v4
         with:
-          name: apex360-0.35.0-65-staging
+          name: apex360-0.36.0-66-staging
           path: verified/*.apk
           if-no-files-found: error
           retention-days: 14

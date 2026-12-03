@@ -1,5 +1,7 @@
 import '../theme/apex_motion.dart';
-import 'apex_dashboard.dart' show AvaCompanion;
+import 'apex_dashboard.dart' show AvaCompanion, StudyMedalNotice;
+import '../services/study_momentum.dart';
+import '../services/study_medals.dart';
 import '../theme/learning_landmark.dart';
 import 'dart:async';
 
@@ -235,6 +237,7 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
         children: [
           LearningLandmark(
             world: World.calendar,
+            interactiveLight: false,
             title: plan?['title']?.toString() ?? 'مسیر مطالعه با مشاور',
             subtitle: _offline ? 'برنامهٔ ذخیره‌شده' : 'تقویم و تکلیف‌ها',
             sceneEvent: (selectedDate, _weekOffset, plan?['received_at']),
@@ -506,6 +509,8 @@ class _DailyReportScreenState extends State<DailyReportScreen>
     if (_studentId == null || _saving) return;
     setState(() => _saving = true);
     try {
+      final now = DateTime.now();
+      final before = StudyMomentum(studyEntriesFromActivities(_activities), now);
       await _store.add(
         studentId: _studentId!,
         subject: _subject.text,
@@ -521,13 +526,24 @@ class _DailyReportScreenState extends State<DailyReportScreen>
       });
       widget.onActivitiesChanged?.call(updated);
       _subject.clear();
+      final medal = StudyMedal.unlocked(
+        before, StudyMomentum(studyEntriesFromActivities(updated), now),
+      );
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Row(children: [
-            AvaCompanion(celebrating: true, size: 38),
-            SizedBox(width: 8),
-            Expanded(child: Text('فعالیت روی گوشی ذخیره شد؛ هنوز به سرور ارسال نشده است.')),
-          ]),
+        SnackBar(
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (medal != null) StudyMedalNotice(medal),
+              Row(children: [
+                if (medal == null) ...[
+                  const AvaCompanion(celebrating: true, size: 38),
+                  const SizedBox(width: 8),
+                ],
+                const Expanded(child: Text('فعالیت روی گوشی ذخیره شد؛ هنوز به سرور ارسال نشده است.')),
+              ]),
+            ],
+          ),
         ),
       );
       unawaited(_sync(quiet: true));
@@ -595,7 +611,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
     body: ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
       children: [
-        WorldScene(world: World.journal, title: 'چه چیزی مطالعه کردی؟', detail: 'درس و زمان را انتخاب کن. گزارش ابتدا روی گوشی ذخیره می‌شود.', event: (_activityType, _activities.length)),
+        WorldScene(world: World.journal, interactiveLight: false, title: 'چه چیزی مطالعه کردی؟', detail: 'درس و زمان را انتخاب کن. گزارش ابتدا روی گوشی ذخیره می‌شود.', event: (_activityType, _activities.length)),
         Wrap(
           spacing: 8,
           children: [

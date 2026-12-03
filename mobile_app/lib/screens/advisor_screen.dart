@@ -689,6 +689,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
           children: [
             LearningLandmark(
               world: World.advisor,
+              interactiveLight: false,
               mood: _recording ? 4 : (_playing ? 2 : null),
               title: widget.simulation
                   ? 'مشاور نمونه'
@@ -705,7 +706,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
             const SizedBox(height: 8),
             FilledButton.tonalIcon(
               onPressed: _recording || _audioBusy ? null : _openPlan,
-              icon: const Icon(Icons.calendar_today_outlined),
+              icon: const WorldMark(World.calendar, size: 28),
               label: Text(_local && !widget.simulation
                   ? 'برنامهٔ شخصی'
                   : 'برنامهٔ امروز و هفته'),
@@ -721,7 +722,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                 subtitle: Text(plan['received_at'] == null
                     ? 'در انتظار تأیید دریافت'
                     : 'دریافت برنامه تأیید شد'),
-                leading: const Icon(Icons.event_note_outlined),
+                leading: const WorldMark(World.calendar, size: 33),
                 onTap: _recording || _audioBusy ? null : _openPlan,
               ),
             if (!_local && _offline)
@@ -754,10 +755,11 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                 outgoing: item['author'] == 'student',
                 child: ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: Icon(
+                  leading: WorldMark(
                     item['author'] == 'student'
-                        ? Icons.person_outline
-                        : Icons.support_agent,
+                        ? World.sanctuary
+                        : World.advisor,
+                    size: 32,
                   ),
                   title: Text(
                     item['text'] == ''
@@ -774,81 +776,105 @@ class _AdvisorScreenState extends State<AdvisorScreen>
               ),
             if (_ready) ...[
               ApexSection(_local ? 'گزارش صوتی محلی' : 'پیام تازه'),
-              if (!_local)
-                TextField(
-                  controller: _text,
-                  enabled: !_busy,
-                  minLines: 2,
-                  maxLines: 4,
-                  maxLength: 1000,
-                  decoration: const InputDecoration(hintText: 'پیامت را بنویس'),
-                ),
-              Wrap(
-                spacing: 8,
-                children: [
-                  if (_draft == null && _attachment == null)
-                    FilledButton.tonalIcon(
-                      onPressed: _audioBusy || _busy
-                          ? null
-                          : _recording
-                              ? _stopRecording
-                              : _startRecording,
-                      icon: Icon(
-                        _recording
-                            ? Icons.stop_circle_outlined
-                            : Icons.mic_none,
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (!_local)
+                        TextField(
+                          controller: _text,
+                          enabled: !_busy,
+                          minLines: 2,
+                          maxLines: 4,
+                          maxLength: 1000,
+                          decoration:
+                              const InputDecoration(hintText: 'پیامت را بنویس'),
+                        ),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          if (_draft == null && _attachment == null)
+                            FilledButton.icon(
+                              onPressed: _audioBusy || _busy
+                                  ? null
+                                  : _recording
+                                      ? _stopRecording
+                                      : _startRecording,
+                              icon: Icon(
+                                _recording
+                                    ? Icons.stop_circle_outlined
+                                    : Icons.mic_none,
+                              ),
+                              label: Text(
+                                _recording
+                                    ? 'پایان ضبط'
+                                    : 'ضبط صدا، تا ۳ دقیقه',
+                              ),
+                            ),
+                          if (_draft case final Uint8List audio) ...[
+                            TextButton(
+                              onPressed:
+                                  _busy || _audioBusy ? null : _startRecording,
+                              child: const Text('ضبط مجدد'),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: _busy || _audioBusy
+                                  ? null
+                                  : _playing
+                                      ? _stopPreview
+                                      : () => _play(audio),
+                              icon: const Icon(Icons.play_arrow),
+                              label: Text(_playing ? 'توقف پخش' : 'پیش‌نمایش'),
+                            ),
+                            TextButton(
+                              onPressed:
+                                  _busy || _audioBusy ? null : _deleteDraft,
+                              child: const Text('حذف ضبط'),
+                            ),
+                          ],
+                          if (!_local && _draft == null && !_recording)
+                            OutlinedButton.icon(
+                              onPressed:
+                                  _busy || _audioBusy ? null : _pickAttachment,
+                              icon: const Icon(Icons.attach_file),
+                              label: const Text('تصویر یا PDF'),
+                            ),
+                          if (_attachmentName case final String name)
+                            InputChip(
+                              label: Text(
+                                name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              onDeleted: _busy
+                                  ? null
+                                  : () => setState(() {
+                                        _attachment = null;
+                                        _attachmentName = null;
+                                      }),
+                            ),
+                          if (!_local)
+                            FilledButton(
+                              onPressed: _busy || _audioBusy || _recording
+                                  ? null
+                                  : _enqueue,
+                              child: const Text('ارسال به مشاور'),
+                            ),
+                        ],
                       ),
-                      label: Text(
-                        _recording ? 'پایان ضبط' : 'ضبط صدا، تا ۳ دقیقه',
-                      ),
-                    ),
-                  if (_draft case final Uint8List audio) ...[
-                    TextButton(
-                      onPressed: _busy || _audioBusy ? null : _startRecording,
-                      child: const Text('ضبط مجدد'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: _busy || _audioBusy
-                          ? null
-                          : _playing
-                              ? _stopPreview
-                              : () => _play(audio),
-                      icon: const Icon(Icons.play_arrow),
-                      label: Text(_playing ? 'توقف پخش' : 'پیش‌نمایش'),
-                    ),
-                    TextButton(
-                      onPressed: _busy || _audioBusy ? null : _deleteDraft,
-                      child: const Text('حذف ضبط'),
-                    ),
-                  ],
-                  if (!_local && _draft == null && !_recording)
-                    OutlinedButton.icon(
-                      onPressed: _busy || _audioBusy ? null : _pickAttachment,
-                      icon: const Icon(Icons.attach_file),
-                      label: const Text('تصویر یا PDF'),
-                    ),
-                  if (_attachmentName case final String name)
-                    InputChip(
-                      label: Text(
-                        name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      onDeleted: _busy
-                          ? null
-                          : () => setState(() {
-                                _attachment = null;
-                                _attachmentName = null;
-                              }),
-                    ),
-                  FilledButton(
-                    onPressed:
-                        _busy || _audioBusy || _recording ? null : _enqueue,
-                    child: Text(
-                        _local ? 'شرایط ارسال به مشاور' : 'ارسال به مشاور'),
+                    ],
                   ),
-                ],
+                ),
               ),
+              if (_local)
+                TextButton(
+                  onPressed:
+                      _busy || _audioBusy || _recording ? null : _enqueue,
+                  child: const Text('شرایط ارسال به مشاور'),
+                ),
             ],
             if (queue.isNotEmpty) const ApexSection('در انتظار ارسال'),
             for (final item in queue)

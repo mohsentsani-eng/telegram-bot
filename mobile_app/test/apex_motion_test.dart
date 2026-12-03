@@ -8,32 +8,27 @@ import 'package:taranom_hamdeli/theme/apex_motion.dart';
 import 'package:taranom_hamdeli/theme/expedition.dart';
 
 void main() {
-  testWidgets('Ava changes painted pose when greeted and then stops moving',
+  const calm = ValueKey('assets/guides/ava_calm.webp');
+  const joy = ValueKey('assets/guides/ava_joy.webp');
+
+  testWidgets('Ava cross-fades to the celebration portrait and settles',
       (tester) async {
     await tester.pumpWidget(const MaterialApp(
       home: Scaffold(body: Center(child: AvaCompanion(celebrating: false))),
     ));
-    final painted = find.descendant(
-      of: find.byType(AvaCompanion),
-      matching: find.byType(CustomPaint),
-    );
-    CustomPainter pose() =>
-        tester.widget<CustomPaint>(painted.first).foregroundPainter!;
     await tester.pumpAndSettle();
+    expect(find.byKey(calm), findsOneWidget);
     await tester.tap(find.byType(AvaCompanion));
     await tester.pump();
-    final greeting = pose();
-    await tester.pump(const Duration(milliseconds: 205));
-    expect(pose().shouldRepaint(greeting), isTrue);
+    expect(find.byKey(calm), findsOneWidget);
+    expect(find.byKey(joy), findsOneWidget);
     await tester.pumpAndSettle();
-    final settled = pose();
-    await tester.pump(const Duration(seconds: 2));
-    expect(pose().shouldRepaint(settled), isFalse);
+    expect(find.byKey(calm), findsNothing);
+    expect(find.byKey(joy), findsOneWidget);
     expect(tester.binding.transientCallbackCount, 0);
   });
 
-  testWidgets('reduced motion still greets without intermediate frames',
-      (tester) async {
+  testWidgets('reduced motion greets without cross-fading', (tester) async {
     await tester.pumpWidget(const MaterialApp(
       home: Scaffold(
           body: MediaQuery(
@@ -41,19 +36,11 @@ void main() {
         child: Center(child: AvaCompanion(celebrating: false)),
       )),
     ));
-    final painted = find.descendant(
-      of: find.byType(AvaCompanion),
-      matching: find.byType(CustomPaint),
-    );
-    CustomPainter pose() =>
-        tester.widget<CustomPaint>(painted.first).foregroundPainter!;
-    final before = pose();
+    await tester.pumpAndSettle();
     await tester.tap(find.byType(AvaCompanion));
     await tester.pump();
-    final greeting = pose();
-    expect(greeting.shouldRepaint(before), isTrue);
-    await tester.pump(const Duration(milliseconds: 205));
-    expect(pose().shouldRepaint(greeting), isFalse);
+    expect(find.byKey(calm), findsNothing);
+    expect(find.byKey(joy), findsOneWidget);
   });
 
   testWidgets('trail motion tracks earned progress and preserves tap targets',

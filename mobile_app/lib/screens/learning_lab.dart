@@ -283,6 +283,7 @@ class _LearningLabState extends State<LearningLab> {
         children: [
           WorldScene(
             world: World.learning,
+            interactiveLight: false,
             title: _quiz ? 'تالار آزمون' : 'کتابخانهٔ مرور',
             detail: 'ریاضی · پایهٔ ${fa(_grade)}',
             event: (_grade, _track, _quiz, _finished, _answer, _revealed),
@@ -356,10 +357,25 @@ class _LearningLabState extends State<LearningLab> {
             MotionBeat(
               event: (card.id, _quiz),
               builder: motionArrival,
-              child: Card(
+              child: DecoratedBox(
+                decoration: apexSurface(context, World.learning, lifted: true),
                 child: Padding(
-                  padding: const EdgeInsets.all(18),
-                  child: Text(card.question, style: Theme.of(context).textTheme.titleLarge),
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('${fa(_index + 1)} از ${fa(_deck.length)}',
+                          style: Theme.of(context).textTheme.labelMedium),
+                      const SizedBox(height: 8),
+                      LinearProgressIndicator(
+                        value: (_index + 1) / _deck.length,
+                        borderRadius: BorderRadius.circular(9),
+                        minHeight: 4,
+                      ),
+                      const SizedBox(height: 13),
+                      Text(card.question, style: Theme.of(context).textTheme.titleLarge),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -385,7 +401,7 @@ class _LearningLabState extends State<LearningLab> {
                 child: Card(
                   color: Theme.of(context).colorScheme.secondaryContainer,
                   child: ListTile(
-                    leading: const Icon(Icons.lightbulb_outline),
+                    leading: const WorldMark(World.learning, size: 35),
                     title: Text(card.options[card.correct]),
                     subtitle: Text(card.explanation),
                   ),

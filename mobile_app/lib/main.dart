@@ -54,7 +54,7 @@ class _TaranomAppState extends State<TaranomApp> {
         debugShowCheckedModeBanner: false,
         theme: AppTheme.build(Brightness.light, style: appearance.style),
         darkTheme: AppTheme.build(Brightness.dark, style: appearance.style),
-        themeMode: _mode,
+        themeMode: _mode == ThemeMode.system ? ThemeMode.light : _mode,
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         supportedLocales: const [Locale('fa')],
         locale: const Locale('fa'),

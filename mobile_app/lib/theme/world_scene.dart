@@ -1,28 +1,41 @@
-import 'dart:ui' show PointMode;
-
 import 'package:flutter/material.dart';
 
 import 'apex_motion.dart';
 import 'appearance.dart';
+import 'field_art.dart';
 
 enum World {
-  observatory(Icons.wb_sunny_outlined, Color(0xffBDEBFF)),
-  focus(Icons.timer_outlined, Color(0xffAEEADA)),
-  pause(Icons.spa_outlined, Color(0xffD1F1D9)),
-  advisor(Icons.forum_outlined, Color(0xffC6E8FF)),
-  learning(Icons.auto_stories_outlined, Color(0xffC7EFDF)),
-  calendar(Icons.calendar_month_outlined, Color(0xffFFE2BA)),
-  journal(Icons.edit_note_rounded, Color(0xffFFE4CA)),
-  sanctuary(Icons.favorite_border_rounded, Color(0xffCFEFDE)),
-  trail(Icons.route_outlined, Color(0xffBDEBDD)),
-  adventure(Icons.explore_outlined, Color(0xffB9EDFA)),
-  progress(Icons.insights_rounded, Color(0xffC9ECDA)),
-  reward(Icons.emoji_events_outlined, Color(0xffFFE4AE)),
-  rewardChest(Icons.inventory_2_outlined, Color(0xffFFD4A0));
+  observatory(Icons.wb_sunny_outlined, Color(0xffB3DCFF)),
+  focus(Icons.timer_outlined, Color(0xffA3F2DE)),
+  pause(Icons.spa_outlined, Color(0xffC4F2D8)),
+  advisor(Icons.forum_outlined, Color(0xffB6F0FC)),
+  learning(Icons.auto_stories_outlined, Color(0xffB2F1E8)),
+  calendar(Icons.calendar_month_outlined, Color(0xffFFDBAA)),
+  journal(Icons.edit_note_rounded, Color(0xffFFE1BE)),
+  sanctuary(Icons.favorite_border_rounded, Color(0xffCEF4E5)),
+  trail(Icons.route_outlined, Color(0xffBCF5DB)),
+  adventure(Icons.explore_outlined, Color(0xffBBEAFB)),
+  progress(Icons.insights_rounded, Color(0xffB5F1D8)),
+  reward(Icons.emoji_events_outlined, Color(0xffFFDA8F)),
+  rewardChest(Icons.inventory_2_outlined, Color(0xffFFC685));
 
   const World(this.icon, this.tint);
   final IconData icon;
   final Color tint;
+
+  FieldIcon get mark => switch (this) {
+        World.observatory => FieldIcon.home,
+        World.focus => FieldIcon.timer,
+        World.pause => FieldIcon.pause,
+        World.advisor => FieldIcon.chat,
+        World.learning => FieldIcon.book,
+        World.calendar => FieldIcon.plan,
+        World.journal => FieldIcon.report,
+        World.sanctuary => FieldIcon.heart,
+        World.trail || World.adventure || World.progress => FieldIcon.map,
+        World.reward => FieldIcon.medal,
+        World.rewardChest => FieldIcon.chest,
+      };
 }
 
 BoxDecoration apexSurface(
@@ -76,153 +89,7 @@ class WorldMark extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-        child: SizedBox.square(
-          dimension: size,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: world.tint,
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Color.lerp(world.tint, Colors.white, .65)!,
-                  Color.lerp(world.tint, const Color(0xff248789), .27)!,
-                ],
-              ),
-              borderRadius: BorderRadius.circular(size * .31),
-              border: Border.all(color: const Color(0xbfffffff)),
-              boxShadow: const [
-                BoxShadow(
-                    color: Color(0x22416566),
-                    offset: Offset(0, 3),
-                    blurRadius: 4),
-              ],
-            ),
-            child: switch (world) {
-              World.focus ||
-              World.learning ||
-              World.advisor ||
-              World.calendar ||
-              World.progress ||
-              World.reward ||
-              World.rewardChest =>
-                CustomPaint(painter: _WorldGlyph(world)),
-              _ => Icon(world.icon,
-                  color: const Color(0xff125668), size: size * .55),
-            },
-          ),
-        ),
-      );
-}
-
-class _WorldGlyph extends CustomPainter {
-  const _WorldGlyph(this.world);
-  final World world;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 40, size.height / 40);
-    final ink = Paint()
-      ..color = const Color(0xff125668)
-      ..strokeWidth = 2
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..style = PaintingStyle.stroke;
-    switch (world) {
-      case World.focus:
-        canvas.drawCircle(const Offset(20, 21), 9, ink);
-        canvas.drawLine(const Offset(17, 8), const Offset(23, 8), ink);
-        canvas.drawPath(
-            Path()
-              ..moveTo(20, 16)
-              ..lineTo(20, 21)
-              ..lineTo(24, 23),
-            ink);
-      case World.learning:
-        canvas.drawPath(
-          Path()
-            ..moveTo(20, 13)
-            ..quadraticBezierTo(15, 9, 9, 12)
-            ..lineTo(9, 27)
-            ..quadraticBezierTo(15, 24, 20, 29)
-            ..quadraticBezierTo(25, 24, 31, 27)
-            ..lineTo(31, 12)
-            ..quadraticBezierTo(25, 9, 20, 13)
-            ..lineTo(20, 29),
-          ink,
-        );
-      case World.advisor:
-        canvas.drawPath(
-          Path()
-            ..moveTo(13, 11)
-            ..lineTo(27, 11)
-            ..quadraticBezierTo(31, 11, 31, 15)
-            ..lineTo(31, 22)
-            ..quadraticBezierTo(31, 26, 27, 26)
-            ..lineTo(17, 26)
-            ..lineTo(11, 30)
-            ..lineTo(11, 24)
-            ..quadraticBezierTo(9, 23, 9, 20)
-            ..lineTo(9, 15)
-            ..quadraticBezierTo(9, 11, 13, 11),
-          ink,
-        );
-        canvas.drawLine(const Offset(15, 18), const Offset(25, 18), ink);
-      case World.calendar:
-        canvas.drawRRect(
-            RRect.fromRectAndRadius(
-                const Rect.fromLTRB(10, 12, 30, 30), const Radius.circular(4)),
-            ink);
-        canvas.drawLine(const Offset(10, 18), const Offset(30, 18), ink);
-        for (final x in [15.0, 25.0]) {
-          canvas.drawLine(Offset(x, 9), Offset(x, 14), ink);
-          canvas.drawPoints(PointMode.points, [Offset(x, 23)], ink);
-        }
-      case World.progress:
-        for (final (x, y) in [(12.0, 23.0), (20.0, 19.0), (28.0, 12.0)]) {
-          canvas.drawLine(Offset(x, 29), Offset(x, y), ink..strokeWidth = 3);
-        }
-      case World.reward:
-        canvas.drawPath(
-          Path()
-            ..moveTo(9, 17)
-            ..lineTo(14, 11)
-            ..lineTo(26, 11)
-            ..lineTo(31, 17)
-            ..lineTo(20, 31)
-            ..close()
-            ..moveTo(9, 17)
-            ..lineTo(31, 17)
-            ..moveTo(17, 17)
-            ..lineTo(20, 31)
-            ..lineTo(23, 17),
-          ink,
-        );
-      case World.rewardChest:
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-              const Rect.fromLTRB(8, 12, 32, 29), const Radius.circular(4)),
-          Paint()..color = const Color(0xffDE9257),
-        );
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-              const Rect.fromLTRB(8, 12, 32, 29), const Radius.circular(4)),
-          ink,
-        );
-        canvas.drawLine(const Offset(9, 20), const Offset(31, 20), ink);
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-              const Rect.fromLTRB(17, 18, 23, 24), const Radius.circular(2)),
-          Paint()..color = const Color(0xffFFE6A5),
-        );
-      default:
-        break;
-    }
-  }
-
-  @override
-  bool shouldRepaint(_WorldGlyph oldDelegate) => oldDelegate.world != world;
+  Widget build(BuildContext context) => FieldMark(world.mark, size: size);
 }
 
 class WorldScene extends StatefulWidget {
@@ -236,6 +103,7 @@ class WorldScene extends StatefulWidget {
     this.footer,
     this.height = 177,
     this.event,
+    this.interactiveLight = true,
   });
 
   final World world;
@@ -243,6 +111,7 @@ class WorldScene extends StatefulWidget {
   final String? detail, label;
   final Widget? companion, footer;
   final double height;
+  final bool interactiveLight;
   final Object? event;
 
   @override
@@ -260,11 +129,17 @@ class _WorldSceneState extends State<WorldScene> {
       padding: const EdgeInsets.only(bottom: 12),
       child: AnimatedContainer(
         duration: motionDuration(context, 240),
+        clipBehavior: Clip.antiAlias,
         decoration: apexSurface(context, _lit ? World.calendar : widget.world,
             lifted: true),
         constraints: BoxConstraints(
             minHeight: widget.height.clamp(76.0, 120.0).toDouble()),
-        padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 8, 12),
+        padding: EdgeInsetsDirectional.fromSTEB(
+          16,
+          14,
+          widget.interactiveLight ? 8 : 15,
+          14,
+        ),
         child: Stack(
           children: [
             Positioned.fill(
@@ -287,8 +162,11 @@ class _WorldSceneState extends State<WorldScene> {
               children: [
                 Row(
                   children: [
-                    WorldMark(widget.world, size: 40),
-                    const SizedBox(width: 10),
+                    if (widget.companion == null ||
+                        widget.interactiveLight) ...[
+                      WorldMark(widget.world, size: 48),
+                      const SizedBox(width: 12),
+                    ],
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -301,16 +179,20 @@ class _WorldSceneState extends State<WorldScene> {
                         ],
                       ),
                     ),
-                    if (widget.companion case final Widget companion) companion,
-                    IconButton(
-                      tooltip:
-                          _lit ? 'خاموش کردن نور صحنه' : 'روشن کردن نور صحنه',
-                      color: colors.primary,
-                      icon: Icon(
-                          _lit ? Icons.wb_sunny : Icons.wb_sunny_outlined,
-                          size: 19),
-                      onPressed: () => setState(() => _lit = !_lit),
-                    ),
+                    if (widget.companion case final Widget companion) ...[
+                      const SizedBox(width: 8),
+                      companion,
+                    ],
+                    if (widget.interactiveLight)
+                      IconButton(
+                        tooltip:
+                            _lit ? 'خاموش کردن نور صحنه' : 'روشن کردن نور صحنه',
+                        color: colors.primary,
+                        icon: Icon(
+                            _lit ? Icons.wb_sunny : Icons.wb_sunny_outlined,
+                            size: 19),
+                        onPressed: () => setState(() => _lit = !_lit),
+                      ),
                   ],
                 ),
                 if (widget.footer case final Widget footer) ...[
@@ -338,9 +220,10 @@ class _SceneLines extends CustomPainter {
     final stroke = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.4
-      ..color = tint.withValues(alpha: lit ? .68 : .27);
-    final center = Offset(size.width * .15, size.height * .25);
-    for (final radius in [24.0, 40.0, 59.0]) {
+      ..color = Color.lerp(tint, const Color(0xff248fa1), .30)!
+          .withValues(alpha: lit ? .68 : .30);
+    final center = Offset(size.width * .085, size.height * .37);
+    for (final radius in [24.0, 38.0, 52.0, 66.0]) {
       canvas.drawCircle(center, radius + 9 * progress, stroke);
     }
   }

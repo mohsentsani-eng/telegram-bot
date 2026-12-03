@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'field_art.dart';
+
 class TaranomBrand extends StatelessWidget {
   const TaranomBrand({super.key, this.light = false});
   final bool light;
@@ -11,7 +13,7 @@ class TaranomBrand extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(Icons.waves_rounded, color: color, size: 24),
+        const FieldMark(FieldIcon.brand, size: 31),
         const SizedBox(width: 7),
         Flexible(
           child: Text(

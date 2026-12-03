@@ -13,6 +13,7 @@ class LearningLandmark extends StatelessWidget {
     this.world = World.observatory,
     this.mood,
     this.sceneEvent,
+    this.interactiveLight = true,
   });
 
   final String title, subtitle;
@@ -21,14 +22,16 @@ class LearningLandmark extends StatelessWidget {
   final World world;
   final int? mood;
   final Object? sceneEvent;
+  final bool interactiveLight;
 
   @override
   Widget build(BuildContext context) => WorldScene(
-    world: world,
-    title: title,
-    detail: subtitle,
-    height: minHeight,
-    event: (celebrating, mood, sceneEvent),
-    companion: AvaCompanion(celebrating: celebrating, mood: mood, size: 78),
-  );
+        world: world,
+        title: title,
+        detail: subtitle,
+        height: minHeight,
+        interactiveLight: interactiveLight,
+        event: (celebrating, mood, sceneEvent),
+        companion: AvaCompanion(celebrating: celebrating, mood: mood, size: 78),
+      );
 }

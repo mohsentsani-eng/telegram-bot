@@ -6,11 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 
 import '../services/study_momentum.dart';
+import '../services/study_medals.dart';
 import '../theme/apex_components.dart';
 import '../theme/app_theme.dart';
 import '../theme/apex_motion.dart';
-import '../theme/journey_art.dart';
 import '../theme/world_scene.dart';
+import '../theme/field_art.dart';
 
 class ApexDashboard extends StatelessWidget {
   const ApexDashboard({
@@ -69,6 +70,7 @@ class ApexDashboard extends StatelessWidget {
                   ? 'کارهای امروز ثبت شدند. اگر خواستی یک مرور کوتاه انجام بده.'
                   : 'یک موضوع آشنا برای نوبت کوتاه تمرکز انتخاب کن.',
           active: allDone || momentum.todayMinutes > 0,
+          mood: recentMood,
           onStart: onQuickStart ?? onFocus,
         ),
         const SizedBox(height: 12),
@@ -79,13 +81,16 @@ class ApexDashboard extends StatelessWidget {
           if (onAdvisor case final open?) (World.advisor, 'مشاور من', open),
           (World.progress, 'رشد من', onProgress),
         ]),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const WorldMark(World.sanctuary, size: 38),
-          title: const Text('حال امروز'),
-          subtitle: const Text('اختیاری · پیشنهاد متناسب با حال تو'),
-          trailing: const Icon(Icons.chevron_left),
-          onTap: onMood,
+        const SizedBox(height: 12),
+        Card(
+          child: ListTile(
+            contentPadding: const EdgeInsetsDirectional.fromSTEB(12, 4, 10, 4),
+            leading: const WorldMark(World.sanctuary, size: 37),
+            title: const Text('حال امروز'),
+            subtitle: const Text('اختیاری · پیشنهاد متناسب با حال تو'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: onMood,
+          ),
         ),
         Wrap(
           children: [
@@ -106,7 +111,6 @@ class ApexDashboard extends StatelessWidget {
           ],
         ),
         if (learningStart != null) learningStart!,
-        RewardsEntry(momentum: momentum),
         MissionBoard(
           momentum: momentum,
           lowEnergy: recentMood != null && recentMood! <= 2,
@@ -114,6 +118,7 @@ class ApexDashboard extends StatelessWidget {
           onFocus: onFocus,
           onReport: onReport,
         ),
+        RewardsEntry(momentum: momentum),
         ApexSection(
           'هدف‌های امروز',
           detail: tasks.isEmpty
@@ -225,44 +230,27 @@ class MissionBoard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final c = theme.colorScheme;
     final target = lowEnergy ? 5 : momentum.suggestedFocus;
     final steps = [
       (
-        'قدم اول',
         'یک فعالیت کوتاه ثبت کن',
-        Icons.flag_rounded,
         momentum.todayMinutes > 0 || momentum.todayTests > 0,
-        c.primaryContainer,
-        c.onPrimaryContainer,
-        onReport,
+        onReport
       ),
       (
-        'تمرکز',
         '${fa(target)} دقیقه مطالعه',
-        Icons.timer_outlined,
         momentum.todayMinutes >= target,
-        c.secondaryContainer,
-        c.onSecondaryContainer,
         () {
           if (onStartMission case final start?) {
             start(target);
           } else {
             onFocus();
           }
-        },
+        }
       ),
-      (
-        'مرور',
-        'یک تمرین انجام بده و ثبت کن',
-        Icons.landscape_rounded,
-        momentum.todayTests > 0,
-        c.tertiaryContainer,
-        c.onTertiaryContainer,
-        onReport,
-      ),
+      ('یک تمرین انجام بده و ثبت کن', momentum.todayTests > 0, onReport),
     ];
-    final count = steps.where((step) => step.$4).length;
+    final count = steps.where((step) => step.$2).length;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -279,8 +267,13 @@ class MissionBoard extends StatelessWidget {
                         'نقشهٔ مأموریت‌های امروز',
                         style: theme.textTheme.titleLarge,
                       ),
-                      Text('${fa(momentum.todayMinutes)} دقیقه مطالعه'),
-                      Text('${fa(momentum.todayTests)} تست'),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          Text('${fa(momentum.todayMinutes)} دقیقه مطالعه'),
+                          Text('${fa(momentum.todayTests)} تست'),
+                        ],
+                      ),
                       Text(
                         count == 0
                             ? 'هر قدم کوچک ارزش ثبت دارد.'
@@ -298,8 +291,8 @@ class MissionBoard extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             ExpeditionMap(
-              hints: [for (final step in steps) step.$2],
-              completed: [for (final step in steps) step.$4],
+              hints: [for (final step in steps) step.$1],
+              completed: [for (final step in steps) step.$2],
               onVisit: (index) {
                 final step = steps[index];
                 showModalBottomSheet<void>(
@@ -312,17 +305,17 @@ class MissionBoard extends StatelessWidget {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   ExpeditionSeal(
-                                      stage: index, earned: step.$4, size: 66),
+                                      stage: index, earned: step.$2, size: 66),
                                   Text(ExpeditionMap.names[index],
                                       style: theme.textTheme.titleLarge),
-                                  Text(step.$2),
-                                  if (step.$4)
+                                  Text(step.$1),
+                                  if (step.$2)
                                     const Text('این نشان امروز ثبت شده است.'),
                                   const SizedBox(height: 12),
                                   FilledButton(
                                       onPressed: () {
                                         Navigator.pop(sheet);
-                                        step.$7();
+                                        step.$3();
                                       },
                                       child: Text(index == 1
                                           ? 'باز کردن زمان‌سنج'
@@ -339,13 +332,11 @@ class MissionBoard extends StatelessWidget {
                   scale: .88 + .12 * Curves.easeOutBack.transform(progress),
                   child: child,
                 ),
-                child: ListTile(
+                child: const ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: Icon(
-                    Icons.workspace_premium_rounded,
-                    color: c.primary,
-                  ),
-                  title: const Text('نشانِ مسیر کاملِ امروز'),
+                  leading: ExpeditionSeal(
+                      stage: 3, earned: true, celebrateOnMount: true),
+                  title: Text('نشانِ مسیر کاملِ امروز'),
                 ),
               ),
             TweenAnimationBuilder<double>(
@@ -445,6 +436,21 @@ const _studyLevels = [
   (7, 'کاوشگر'),
 ];
 
+class StudyMedalNotice extends StatelessWidget {
+  const StudyMedalNotice(this.medal, {super.key});
+  final StudyMedal medal;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          ExpeditionSeal(
+              stage: medal.index, earned: true, celebrateOnMount: true),
+          const SizedBox(width: 14),
+          Expanded(child: Text('نشان تازه · ${medal.title}')),
+        ],
+      );
+}
+
 class StudyAchievements extends StatelessWidget {
   const StudyAchievements({super.key, required this.momentum});
   final StudyMomentum momentum;
@@ -485,8 +491,8 @@ class StudyAchievements extends StatelessWidget {
                         value: value,
                         borderRadius: BorderRadius.circular(12),
                         minHeight: 8,
-                        color: const Color(0xffffcc65),
-                        backgroundColor: const Color(0xff32656D),
+                        color: const Color(0xffc76716),
+                        backgroundColor: c.tertiaryContainer,
                         semanticsLabel: 'پیشرفت تا نشان بعدی',
                       ),
                     ),
@@ -554,63 +560,21 @@ class StudyAchievements extends StatelessWidget {
               ),
             const SizedBox(height: 8),
             const SizedBox(height: 6),
-            CustomPaint(
-              painter: TrailPainter(
-                c.outline,
-                Directionality.of(context) == TextDirection.rtl,
+            for (final medal in StudyMedal.values)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: ExpeditionSeal(
+                    stage: medal.index, earned: medal.earned(momentum)),
+                title: Text(medal.title),
+                subtitle: Text(medal.detail),
+                trailing: Icon(
+                  medal.earned(momentum)
+                      ? Icons.check_rounded
+                      : Icons.more_horiz,
+                  semanticLabel:
+                      medal.earned(momentum) ? 'به دست آمد' : 'هدف بعدی',
+                ),
               ),
-              child: Column(
-                children: [
-                  for (final (name, detail, earned) in [
-                    (
-                      'اولین قدم',
-                      'یک روز فعالیت ثبت‌شده',
-                      momentum.activeDays > 0,
-                    ),
-                    (
-                      'سه روز مطالعه',
-                      'فعالیت در سه روز متفاوت',
-                      momentum.activeDays >= 3,
-                    ),
-                    (
-                      'سه روز پیوسته',
-                      'فعالیت در سه روز پشت‌سرهم',
-                      momentum.bestStreak >= 3,
-                    ),
-                    (
-                      'کاشف مسیر',
-                      'فعالیت در هفت روز متفاوت',
-                      momentum.activeDays >= 7,
-                    ),
-                  ])
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: CircleAvatar(
-                          radius: 25,
-                          backgroundColor: earned
-                              ? c.tertiaryContainer
-                              : c.surfaceContainerHighest,
-                          foregroundColor:
-                              earned ? c.onTertiaryContainer : c.onSurface,
-                          child: Icon(
-                            earned
-                                ? Icons.workspace_premium_rounded
-                                : Icons.flag_outlined,
-                          ),
-                        ),
-                        title: Text(name),
-                        subtitle: Text(detail),
-                        trailing: Icon(
-                          earned ? Icons.check_rounded : Icons.more_horiz,
-                          semanticLabel: earned ? 'به دست آمد' : 'هدف بعدی',
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
           ],
         ),
       ),
@@ -709,10 +673,11 @@ class AvaCompanion extends StatefulWidget {
     super.key,
     required this.celebrating,
     this.focused = false,
+    this.interactive = true,
     this.mood,
     this.size = 72,
   });
-  final bool celebrating, focused;
+  final bool celebrating, focused, interactive;
   final double size;
   final int? mood;
 
@@ -729,6 +694,12 @@ class _AvaCompanionState extends State<AvaCompanion> {
         builder: (context, appearance, _) {
           final guide = appearance.guide;
           if (guide == ApexGuide.hidden) return const SizedBox.shrink();
+          if (!widget.interactive) {
+            return ClipRRect(
+              borderRadius: BorderRadius.circular(widget.size * .28),
+              child: _portrait(guide),
+            );
+          }
           return Semantics(
             button: true,
             label: '${guide.label}، همراه مطالعه',
@@ -744,104 +715,43 @@ class _AvaCompanionState extends State<AvaCompanion> {
                     _greetings
                   ),
                   milliseconds: 610,
-                  child: const SizedBox.shrink(),
-                  builder: (context, progress, _) {
-                    final leap = math.sin(math.pi * progress);
-                    return Transform.translate(
-                      offset: Offset(0, -leap * 4),
-                      child: CustomPaint(
-                        size: Size.square(widget.size),
-                        foregroundPainter: _HumanGuide(
-                          guide,
-                          smiling: widget.celebrating || _greetings.isOdd,
-                          calm: widget.focused ||
-                              widget.mood == 1 ||
-                              widget.mood == 2,
-                          blink: progress > .29 && progress < .43,
-                        ),
-                      ),
-                    );
-                  },
+                  builder: (context, progress, child) => Transform.translate(
+                    offset: Offset(0, -math.sin(math.pi * progress) * 3),
+                    child: child,
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(widget.size * .28),
+                    child: AnimatedSwitcher(
+                      duration: motionDuration(context, 180),
+                      child: _portrait(guide),
+                    ),
+                  ),
                 ),
               ),
             ),
           );
         },
       );
-}
-
-class _HumanGuide extends CustomPainter {
-  const _HumanGuide(this.guide,
-      {required this.smiling, required this.calm, required this.blink});
-
-  final ApexGuide guide;
-  final bool smiling, calm, blink;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 100, size.height / 100);
-    final ava = guide == ApexGuide.ava;
-    final paint = Paint()..color = const Color(0xffD2F5EF);
-    canvas.drawCircle(const Offset(50, 50), 47, paint);
-    canvas.clipPath(Path()..addOval(const Rect.fromLTWH(3, 3, 94, 94)));
-    paint.color = ava ? const Color(0xff283749) : const Color(0xff37302C);
-    canvas.drawRRect(
-        RRect.fromRectAndRadius(Rect.fromLTWH(25, 14, 50, ava ? 70 : 53),
-            const Radius.circular(22)),
-        paint);
-    paint.color = ava ? const Color(0xff168A87) : const Color(0xff287CA7);
-    canvas.drawOval(const Rect.fromLTWH(19, 70, 62, 49), paint);
-    paint.color = ava ? const Color(0xffC98765) : const Color(0xffB97656);
-    canvas.drawRRect(
-        RRect.fromRectAndRadius(
-            const Rect.fromLTWH(43, 61, 14, 16), const Radius.circular(5)),
-        paint);
-    paint.color = ava ? const Color(0xffE9AC86) : const Color(0xffDA9A73);
-    canvas.drawOval(const Rect.fromLTWH(32, 24, 36, 45), paint);
-    paint.color = ava ? const Color(0xff283749) : const Color(0xff37302C);
-    canvas.drawPath(
-        Path()
-          ..moveTo(29, 42)
-          ..quadraticBezierTo(32, 12, 58, 21)
-          ..quadraticBezierTo(72, 24, 68, 42)
-          ..quadraticBezierTo(58, 39, 50, 29)
-          ..quadraticBezierTo(40, 41, 29, 42),
-        paint);
-    for (final x in [42.0, 58.0]) {
-      final eye = Offset(x, 47);
-      if (blink || calm) {
-        canvas.drawLine(eye.translate(-2.3, 0), eye.translate(2.3, 0),
-            paint..strokeWidth = 1.8);
-      } else {
-        canvas.drawCircle(eye, 2.2, paint);
-      }
-    }
-    canvas.drawArc(
-      Rect.fromCenter(
-          center: const Offset(50, 55),
-          width: smiling ? 13 : 8,
-          height: smiling ? 9 : 6),
-      .15,
-      math.pi - .3,
-      false,
-      Paint()
-        ..color = const Color(0xff663939)
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeWidth = smiling ? 2.6 : 1.7,
+  Widget _portrait(ApexGuide guide) {
+    final expression =
+        switch ((widget.celebrating, widget.focused, widget.mood)) {
+      (true, _, _) || (_, false, 5) => 'joy',
+      (_, _, 1) => 'low',
+      (_, _, 2) => 'tired',
+      (_, true, _) => 'focus',
+      (_, _, 4) => 'serene',
+      _ => _greetings.isOdd ? 'joy' : 'calm',
+    };
+    final asset = 'assets/guides/${guide.name}_$expression.webp';
+    return Image.asset(
+      asset,
+      key: ValueKey(asset),
+      width: widget.size,
+      height: widget.size,
+      fit: BoxFit.cover,
+      excludeFromSemantics: true,
     );
-    if (ava) {
-      canvas.drawCircle(
-          const Offset(68, 55), 2.3, Paint()..color = const Color(0xffFFD775));
-    }
   }
-
-  @override
-  bool shouldRepaint(_HumanGuide oldDelegate) =>
-      oldDelegate.guide != guide ||
-      oldDelegate.smiling != smiling ||
-      oldDelegate.calm != calm ||
-      oldDelegate.blink != blink;
 }
 
 class StudyReportCharts extends StatefulWidget {
@@ -1115,41 +1025,94 @@ class StudyLaunch extends StatelessWidget {
     required this.detail,
     required this.active,
     required this.onStart,
+    this.mood,
   });
 
   final String detail;
   final bool active;
   final VoidCallback onStart;
+  final int? mood;
 
   @override
-  Widget build(BuildContext context) => Container(
-        decoration: apexSurface(context, World.observatory, lifted: true),
-        padding: const EdgeInsets.all(14),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration:
+          apexSurface(context, World.observatory, lifted: true, radius: 25),
+      child: CustomPaint(
+        painter: _LaunchContours(theme.colorScheme.primary),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
                 children: [
-                  Text('قدم بعدی مطالعه',
-                      style: Theme.of(context).textTheme.titleLarge),
-                  const SizedBox(height: 4),
-                  Text(detail),
-                  const SizedBox(height: 8),
-                  MotionPress(
-                    child: FilledButton.icon(
-                      onPressed: onStart,
-                      icon: const Icon(Icons.play_arrow_rounded),
-                      label: const Text('شروع ۵ دقیقه مطالعه'),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('قدم بعدی مطالعه',
+                            style: theme.textTheme.headlineSmall),
+                        const SizedBox(height: 4),
+                        Text(detail, style: theme.textTheme.bodyMedium),
+                      ],
                     ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(start: 10),
+                    child: AvaCompanion(
+                        celebrating: active && (mood == null || mood! > 2),
+                        mood: mood,
+                        size: 86),
                   ),
                 ],
               ),
-            ),
-            AvaCompanion(celebrating: active, size: 66),
-          ],
+              const SizedBox(height: 13),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: MotionPress(
+                  child: FilledButton.icon(
+                    onPressed: onStart,
+                    icon: const Icon(Icons.play_arrow_rounded),
+                    label: const Text('شروع ۵ دقیقه مطالعه'),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
+      ),
+    );
+  }
+}
+
+class _LaunchContours extends CustomPainter {
+  const _LaunchContours(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color.withValues(alpha: .12)
+      ..strokeWidth = 1.1
+      ..style = PaintingStyle.stroke;
+    for (final radius in [37.0, 51.0, 65.0, 79.0, 93.0]) {
+      canvas.drawOval(
+        Rect.fromCenter(
+            center: Offset(39, size.height * .44),
+            width: radius * 2,
+            height: radius * 1.6),
+        paint,
       );
+    }
+    canvas.drawPath(fieldStar(Offset(111, size.height * .27), 8),
+        Paint()..color = color.withValues(alpha: .25));
+  }
+
+  @override
+  bool shouldRepaint(_LaunchContours old) => old.color != color;
 }
 
 class StudyShortcuts extends StatelessWidget {
@@ -1160,38 +1123,45 @@ class StudyShortcuts extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
         builder: (context, bounds) {
-          final singleColumn = bounds.maxWidth < 310 ||
-              MediaQuery.textScalerOf(context).scale(14) > 20;
-          final width =
-              singleColumn ? bounds.maxWidth : (bounds.maxWidth - 8) / 2;
+          const gap = 7.0;
+          final columns = bounds.maxWidth < 305 ||
+                  MediaQuery.textScalerOf(context).scale(14) > 18
+              ? 2
+              : 4;
+          final width = (bounds.maxWidth - (columns - 1) * gap) / columns;
+          final colors = Theme.of(context).colorScheme;
           return Wrap(
-            spacing: 8,
-            runSpacing: 8,
+            spacing: gap,
+            runSpacing: gap,
             children: [
               for (final (world, label, open) in actions)
                 SizedBox(
                   width: width,
-                  child: DecoratedBox(
-                    decoration: apexSurface(context, world, radius: 16),
-                    child: Material(
-                      type: MaterialType.transparency,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(16),
-                        onTap: open,
-                        child: Padding(
-                          padding: const EdgeInsets.all(9),
-                          child: Row(
-                            children: [
-                              WorldMark(world, size: 36),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(label,
-                                    style:
-                                        Theme.of(context).textTheme.labelLarge),
-                              ),
-                              const Icon(Icons.chevron_left_rounded, size: 16),
-                            ],
-                          ),
+                  child: Material(
+                    color: colors.surface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(17),
+                      side: BorderSide(color: colors.outlineVariant),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: open,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(2, 8, 2, 8),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            WorldMark(world, size: 36),
+                            const SizedBox(height: 4),
+                            Text(
+                              label,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                  fontSize: 11,
+                                  height: 1.4,
+                                  fontWeight: FontWeight.w700),
+                            ),
+                          ],
                         ),
                       ),
                     ),

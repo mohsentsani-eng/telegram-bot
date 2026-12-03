@@ -187,6 +187,7 @@ class _WellbeingScreenState extends State<WellbeingScreen> {
         children: [
           WorldScene(
             world: World.sanctuary,
+            interactiveLight: false,
             event: _selected,
             title: 'امروز چه حسی داری؟',
             height: 154,

@@ -4,7 +4,7 @@ import 'apex_motion.dart';
 import 'appearance.dart';
 
 abstract final class AppColors {
-  static const primary = Color(0xFF076985);
+  static const primary = Color(0xFF035FC5);
   static const muted = Color(0xFF456271);
   static const success = Color(0xFF18724C);
   static const mint = Color(0xFFC8F1DB);
@@ -29,14 +29,19 @@ abstract final class AppTheme {
       brightness: brightness,
       dynamicSchemeVariant: DynamicSchemeVariant.tonalSpot,
     ).copyWith(
-      surface: dark ? const Color(0xff102B35) : const Color(0xffF4FAFC),
+      primary:
+          !dark && selected == ApexStyle.energetic ? AppColors.primary : null,
+      onPrimary: !dark && selected == ApexStyle.energetic ? Colors.white : null,
+      secondary: dark ? const Color(0xff70decb) : const Color(0xff007e75),
+      onSecondary: dark ? const Color(0xff003831) : Colors.white,
+      surface: dark ? const Color(0xff102B35) : const Color(0xffFFFFFF),
       surfaceContainer:
-          dark ? const Color(0xff193945) : const Color(0xffE4F3F7),
+          dark ? const Color(0xff193945) : const Color(0xffF1F7FB),
       surfaceContainerLowest:
-          dark ? const Color(0xff12333E) : const Color(0xffF8FCFD),
-      outlineVariant: dark ? const Color(0xff42636E) : const Color(0xffC9DFE5),
-      primaryContainer: Color(dark ? 0xFF164F63 : 0xFFD2F2FF),
-      onPrimaryContainer: Color(dark ? 0xFFDCF7FF : 0xFF073E53),
+          dark ? const Color(0xff12333E) : const Color(0xffFFFFFF),
+      outlineVariant: dark ? const Color(0xff42636E) : const Color(0xffDCE8EF),
+      primaryContainer: Color(dark ? 0xFF164F63 : 0xFFDDEEFF),
+      onPrimaryContainer: Color(dark ? 0xFFDCF7FF : 0xFF123866),
       secondaryContainer: Color(dark ? 0xFF174D47 : 0xFFD2F4EB),
       onSecondaryContainer: Color(dark ? 0xFFC9F4F2 : 0xFF133C42),
       tertiary: Color(dark ? 0xFFFFCF96 : 0xFF87521D),
@@ -57,10 +62,10 @@ abstract final class AppTheme {
       }),
       fontFamily: 'Vazirmatn',
       scaffoldBackgroundColor:
-          dark ? const Color(0xff0D252E) : const Color(0xffEFF8FA),
+          dark ? const Color(0xff0D252E) : const Color(0xffF5F9FC),
       appBarTheme: AppBarTheme(
         backgroundColor:
-            dark ? const Color(0xff0D252E) : const Color(0xffEFF8FA),
+            dark ? const Color(0xff0D252E) : const Color(0xffF5F9FC),
         elevation: 0,
         centerTitle: false,
         foregroundColor: scheme.onSurface,
@@ -68,12 +73,12 @@ abstract final class AppTheme {
       ),
       textTheme: const TextTheme(
         headlineSmall: TextStyle(
-          fontSize: 22,
+          fontSize: 24,
           fontWeight: FontWeight.w700,
           height: 1.42,
         ),
         titleLarge: TextStyle(
-          fontSize: 18,
+          fontSize: 19,
           fontWeight: FontWeight.w700,
           height: 1.45,
         ),
@@ -84,8 +89,8 @@ abstract final class AppTheme {
         labelSmall: TextStyle(fontSize: 12),
       ),
       cardTheme: CardThemeData(
-        color: minimal ? scheme.surface : scheme.surfaceContainer,
-        elevation: 0,
+        color: scheme.surface,
+        elevation: minimal || dark ? 0 : 1,
         shadowColor: scheme.shadow.withValues(alpha: .13),
         margin: const EdgeInsets.only(bottom: 10),
         shape: RoundedRectangleBorder(

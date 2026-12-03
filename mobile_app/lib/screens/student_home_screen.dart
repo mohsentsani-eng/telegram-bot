@@ -21,6 +21,8 @@ import 'focus_screen.dart';
 import 'wellbeing_screen.dart';
 import '../theme/journey_art.dart';
 import '../theme/world_scene.dart';
+import '../theme/field_art.dart';
+import '../theme/student_navigation.dart';
 
 class StudentHomeScreen extends StatefulWidget {
   const StudentHomeScreen({
@@ -253,30 +255,15 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
             ],
           ),
         ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _selectedIndex,
-          onDestinationSelected: _goToTab,
+        bottomNavigationBar: StudentNavigation(
+          selected: _selectedIndex,
+          onSelect: _goToTab,
           destinations: const [
-            NavigationDestination(
-              icon: WorldMark(World.observatory, size: 30),
-              label: 'خانه',
-            ),
-            NavigationDestination(
-              icon: WorldMark(World.calendar, size: 30),
-              label: 'برنامه',
-            ),
-            NavigationDestination(
-              icon: WorldMark(World.learning, size: 30),
-              label: 'آزمون‌ها',
-            ),
-            NavigationDestination(
-              icon: WorldMark(World.progress, size: 30),
-              label: 'گزارش',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.person_outline),
-              label: 'حساب من',
-            ),
+            (FieldIcon.home, 'خانه'),
+            (FieldIcon.plan, 'برنامه'),
+            (FieldIcon.book, 'آزمون‌ها'),
+            (FieldIcon.report, 'گزارش'),
+            (FieldIcon.account, 'حساب من'),
           ],
         ),
       ),
@@ -330,16 +317,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
   Widget _homePage() {
     final now = DateTime.now();
     final jalali = Jalali.fromDateTime(now);
-    final entries = <StudyEntry>[
-      for (final row in _activities)
-        if (DateTime.tryParse(row['created_at'] as String? ?? '')?.toLocal()
-            case final DateTime date)
-          (
-            day: date,
-            minutes: row['duration_minutes'] as int,
-            tests: row['test_count'] as int,
-          ),
-    ];
+    final entries = studyEntriesFromActivities(_activities);
     final momentum = StudyMomentum(entries, now);
     final active = momentum.todayMinutes > 0 || momentum.todayTests > 0;
     final pending = _activities
@@ -391,6 +369,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                     const WorldScene(
                         world: World.progress,
                         title: 'گزارش پیشرفت',
+                        interactiveLight: false,
                         detail: 'مهارت‌ها و آمار هفتگی خودت را مرور کن.',
                         height: 200),
                     MissionBoard(
@@ -436,14 +415,19 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
               children: [
                 const Expanded(child: TaranomBrand()),
                 if (MobileAuthService.isLocalTest)
-                  const Chip(label: Text('حساب آزمایشی')),
+                  const Chip(label: Text('حساب آزمایشی'))
+                else
+                  Text(fa('${jalali.year}/${jalali.month}/${jalali.day}'),
+                      style: Theme.of(context).textTheme.labelSmall),
               ],
             ),
+            const SizedBox(height: 10),
             StudyLaunch(
               detail: active
                   ? '${fa(momentum.todayMinutes)} دقیقه مطالعه امروز ثبت شده است.'
                   : 'یک مبحث آشنا انتخاب کن و با یک نوبت کوتاه شروع کن.',
-              active: active,
+              active: active && !_lowEnergy,
+              mood: _lowEnergy ? 2 : null,
               onStart: () => _openTool(
                   wellbeing: false,
                   challenge: true,
@@ -470,8 +454,6 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
               trailing: const Icon(Icons.chevron_left),
               onTap: () => _openTool(wellbeing: true),
             ),
-            Text(fa('${jalali.year}/${jalali.month}/${jalali.day}'),
-                style: Theme.of(context).textTheme.labelSmall),
             if (_learningScope case final String scope)
               LearningStart(
                 key: ValueKey(_learningRevision),
@@ -498,7 +480,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
               ),
             Card(
               child: ListTile(
-                leading: const Icon(Icons.auto_awesome_rounded),
+                leading: const WorldMark(World.learning, size: 38),
                 title: const Text('همراه مطالعه'),
                 subtitle: const Text('چالش پنج‌دقیقه‌ای و قدم بعدی مطالعه'),
                 trailing: const Icon(Icons.chevron_left),

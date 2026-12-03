@@ -15,12 +15,15 @@ import '../services/encrypted_backup.dart';
 import '../theme/app_theme.dart';
 import '../theme/apex_components.dart';
 import '../services/study_momentum.dart';
+import '../services/study_medals.dart';
 import 'apex_dashboard.dart';
 import 'focus_screen.dart';
 import 'wellbeing_screen.dart';
 import '../theme/journey_art.dart';
 import '../theme/education_profile.dart';
 import '../theme/world_scene.dart';
+import '../theme/field_art.dart';
+import '../theme/student_navigation.dart';
 import 'preferences_screen.dart';
 
 /// Offline-only workspace; does not contact the production bot or API.
@@ -226,6 +229,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
       );
       return;
     }
+    final before = momentum;
     final isNew = editingReportIndex == null;
     final savedMood = mood;
     final linked = linkedTaskIndex == null ? null : tasks[linkedTaskIndex!];
@@ -256,8 +260,15 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
     subjectController.clear();
     noteController.clear();
     setState(resetReport);
+    final medal = StudyMedal.unlocked(before, momentum);
     final stored = await save();
-    if (mounted && stored && isNew) {
+    if (!mounted || !stored) return;
+    if (medal != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        duration: const Duration(seconds: 4),
+        content: StudyMedalNotice(medal),
+      ));
+    } else if (isNew) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           duration: const Duration(seconds: 2),
           content: Row(children: [
@@ -702,7 +713,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
       builder: (context, constraints) => SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: SizedBox(
-          width: constraints.maxWidth < 336 ? 336 : constraints.maxWidth,
+          width: constraints.maxWidth < 294 ? 294 : constraints.maxWidth,
           child: Row(
             children: [
               for (final (index, name) in weekdays.indexed)
@@ -729,9 +740,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                             '$name ${persianDate(key)}، ${fa(done)} از ${fa(entries.length)} تکلیف انجام شد',
                         child: Material(
                           animationDuration: motionDuration(context, 220),
-                          color: selected
-                              ? colors.primaryContainer
-                              : colors.surface,
+                          color: selected ? colors.primary : colors.surface,
                           borderRadius: BorderRadius.circular(16),
                           child: InkWell(
                             borderRadius: BorderRadius.circular(16),
@@ -754,10 +763,16 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                                         'پ',
                                         'ج',
                                       ][index],
+                                      style: TextStyle(color: selected ? colors.onPrimary : colors.onSurfaceVariant),
                                     ),
                                     FittedBox(
                                       child: Text(
                                         fa(Jalali.fromDateTime(day).day),
+                                        style: TextStyle(
+                                          color: selected ? colors.onPrimary : colors.onSurface,
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 17,
+                                        ),
                                       ),
                                     ),
                                     Icon(
@@ -767,7 +782,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                                               ? Icons.check_circle
                                               : Icons.circle,
                                       size: 13,
-                                      color: colors.primary,
+                                      color: selected ? colors.onPrimary : colors.primary,
                                     ),
                                   ],
                                 ),
@@ -894,10 +909,16 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
         children: [
           WorldScene(
               world: World.calendar,
+              interactiveLight: false,
               title: 'برنامه شخصی روزانه',
               detail: 'یک روز را انتخاب کن و قدم‌های همان روز را ببین.',
               event: (filterDay, tasks.length)),
-          weekCalendar(),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: weekCalendar(),
+            ),
+          ),
           Wrap(
             spacing: 8,
             children: [
@@ -1062,6 +1083,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
         children: [
           WorldScene(
               world: World.journal,
+              interactiveLight: false,
               title: 'ثبت گزارش روزانه',
               detail: 'درس و زمان مطالعه را انتخاب کن.',
               event: (reports.length, satisfaction)),
@@ -1142,7 +1164,8 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                                                 mainAxisSize: MainAxisSize.min,
                                                 children: [
                                                   AvaCompanion(
-                                                      celebrating: i >= 3,
+                                                      celebrating: false,
+                                                      interactive: false,
                                                       mood: i + 1,
                                                       size: 40),
                                                   Text(label,
@@ -1375,6 +1398,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
       children: [
         const WorldScene(
             world: World.progress,
+            interactiveLight: false,
             title: 'گزارش پیشرفت',
             detail: 'زمان و تمرین‌های خودت را دنبال کن.',
             height: 205),
@@ -2015,87 +2039,18 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
     );
   }
 
-  Widget offlineNavigation(ColorScheme colors) {
-    const destinations = [
-      (Icons.home_outlined, 'خانه'),
-      (Icons.calendar_month_outlined, 'برنامه شخصی'),
-      (Icons.bar_chart_outlined, 'پیشرفت'),
-      (Icons.edit_note_outlined, 'گزارش'),
-      (Icons.person_outline, 'حساب'),
-    ];
-    return Material(
-      key: const ValueKey('apex-offline-navigation'),
-      color: colors.surfaceContainerLow,
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 60,
-          child: Row(
-            children: [
-              for (final (index, (icon, label)) in destinations.indexed)
-                Expanded(
-                  child: Semantics(
-                    selected: index == tab,
-                    button: true,
-                    child: InkWell(
-                      onTap: () => setState(() => tab = index),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 3),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: index == tab
-                                    ? colors.secondaryContainer
-                                    : Colors.transparent,
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 3,
-                                ),
-                                child: Icon(
-                                  icon,
-                                  size: 21,
-                                  color: index == tab
-                                      ? colors.onSecondaryContainer
-                                      : colors.onSurfaceVariant,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            SizedBox(
-                              width: double.infinity,
-                              height: 17,
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  label,
-                                  maxLines: 1,
-                                  style: TextStyle(
-                                    color: colors.onSurface,
-                                    fontSize: 11,
-                                    fontWeight: index == tab
-                                        ? FontWeight.bold
-                                        : FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget offlineNavigation() => StudentNavigation(
+        key: const ValueKey('apex-offline-navigation'),
+        selected: tab,
+        onSelect: (index) => setState(() => tab = index),
+        destinations: const [
+          (FieldIcon.home, 'خانه'),
+          (FieldIcon.plan, 'برنامه شخصی'),
+          (FieldIcon.map, 'پیشرفت'),
+          (FieldIcon.report, 'گزارش'),
+          (FieldIcon.account, 'حساب'),
+        ],
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -2163,7 +2118,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                               3 => reportScroll,
                               _ => null,
                             },
-                            padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
                             children: [
                               if (!profileComplete) ...[
                                 heading('ابتدا پروفایل خود را تکمیل کنید'),
@@ -2181,7 +2136,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                     ),
           bottomNavigationBar: !ready || !profileComplete
               ? null
-              : offlineNavigation(theme.colorScheme),
+              : offlineNavigation(),
         ),
       ),
     );
