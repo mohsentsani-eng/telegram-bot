@@ -227,9 +227,9 @@ void main() {
     expect(stored['studentTrack'], legacyData['studentTrack']);
     final originalTask = (legacyData['tasks'] as List).single as Map;
     expect((stored['tasks'] as List).single, {...originalTask, 'done': true});
-    await tester.ensureVisible(find.byType(AvaHero));
+    await tester.ensureVisible(find.byType(StudyLaunch));
     await tester.pumpAndSettle();
-    expect(find.textContaining('همه کارهای امروز تیک خوردن'), findsOneWidget);
+    expect(find.textContaining('کارهای امروز ثبت شدند'), findsOneWidget);
   });
 
   testWidgets('weekly charts aggregate minutes and tests from legacy reports', (

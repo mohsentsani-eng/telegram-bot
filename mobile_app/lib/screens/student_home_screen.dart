@@ -1,5 +1,4 @@
 import '../theme/apex_motion.dart';
-import '../theme/learning_landmark.dart';
 import 'growth_space.dart';
 import 'package:flutter/material.dart';
 import 'package:shamsi_date/shamsi_date.dart';
@@ -155,6 +154,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
     required bool wellbeing,
     bool challenge = false,
     int? initialMinutes,
+    bool autoStart = false,
   }) async {
     if (_openingTool) return;
     _openingTool = true;
@@ -184,6 +184,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                         : scope,
                     challenge: challenge,
                     initialMinutes: initialMinutes,
+                    autoStart: autoStart,
                   ),
           ),
         ),
@@ -257,20 +258,19 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
           onDestinationSelected: _goToTab,
           destinations: const [
             NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home_rounded),
+              icon: WorldMark(World.observatory, size: 30),
               label: 'خانه',
             ),
             NavigationDestination(
-              icon: Icon(Icons.calendar_month_outlined),
+              icon: WorldMark(World.calendar, size: 30),
               label: 'برنامه',
             ),
             NavigationDestination(
-              icon: Icon(Icons.quiz_outlined),
+              icon: WorldMark(World.learning, size: 30),
               label: 'آزمون‌ها',
             ),
             NavigationDestination(
-              icon: Icon(Icons.insights_outlined),
+              icon: WorldMark(World.progress, size: 30),
               label: 'گزارش',
             ),
             NavigationDestination(
@@ -393,6 +393,27 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                         title: 'گزارش پیشرفت',
                         detail: 'مهارت‌ها و آمار هفتگی خودت را مرور کن.',
                         height: 200),
+                    MissionBoard(
+                      momentum: momentum,
+                      lowEnergy: _lowEnergy,
+                      onFocus: () {
+                        Navigator.of(context).pop();
+                        _openTool(wellbeing: false);
+                      },
+                      onStartMission: (minutes) {
+                        Navigator.of(context).pop();
+                        _openTool(
+                          wellbeing: false,
+                          initialMinutes: minutes,
+                          challenge: minutes == 5,
+                          autoStart: true,
+                        );
+                      },
+                      onReport: () {
+                        Navigator.of(context).pop();
+                        _goToTab(3);
+                      },
+                    ),
                     StudyReportCharts(entries: entries, now: now),
                     if (_learningScope case final String scope)
                       SavedEquationSkillMap(scope: scope),
@@ -418,57 +439,39 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                   const Chip(label: Text('حساب آزمایشی')),
               ],
             ),
-            LearningLandmark(
-              title: active ? 'قدم امروز ثبت شد' : 'مسیر امروز',
-              subtitle: fa('${jalali.year}/${jalali.month}/${jalali.day}'),
-              celebrating: active,
-              world: World.observatory,
-              minHeight: 222,
+            StudyLaunch(
+              detail: active
+                  ? '${fa(momentum.todayMinutes)} دقیقه مطالعه امروز ثبت شده است.'
+                  : 'یک مبحث آشنا انتخاب کن و با یک نوبت کوتاه شروع کن.',
+              active: active,
+              onStart: () => _openTool(
+                  wellbeing: false,
+                  challenge: true,
+                  initialMinutes: 5,
+                  autoStart: true),
             ),
-            const SizedBox(height: 10),
-            LayoutBuilder(
-              builder: (context, bounds) {
-                final controls = [
-                  (Icons.support_agent_rounded, 'مشاور من', _openAdvisor),
-                  (
-                    Icons.calendar_month_rounded,
-                    _newPlan ? 'برنامهٔ جدید مشاور' : 'برنامه من',
-                    () => _goToTab(1)
-                  ),
-                  (Icons.insights_rounded, 'پیشرفت من', openProgress),
-                ];
-                final width = bounds.maxWidth;
-                final stacked = width < 325 ||
-                    MediaQuery.textScalerOf(context).scale(14) > 19;
-                return Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final (icon, label, open) in controls)
-                      SizedBox(
-                        width: stacked ? width : (width - 16) / 3,
-                        child: MotionPress(
-                          child: FilledButton.tonal(
-                            onPressed: open,
-                            style: FilledButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 6, vertical: 12),
-                            ),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(icon, size: 23),
-                                const SizedBox(height: 4),
-                                Text(label, textAlign: TextAlign.center),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                );
-              },
+            const SizedBox(height: 12),
+            StudyShortcuts(actions: [
+              (
+                World.calendar,
+                _newPlan ? 'برنامهٔ جدید' : 'برنامهٔ درسی',
+                () => _goToTab(1)
+              ),
+              (World.learning, 'آزمون و تمرین', () => _goToTab(2)),
+              (World.advisor, 'مشاور من', _openAdvisor),
+              (World.progress, 'رشد من', openProgress),
+            ]),
+            const SizedBox(height: 6),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const WorldMark(World.sanctuary, size: 38),
+              title: const Text('حال امروز'),
+              subtitle: const Text('اختیاری · پیشنهاد متناسب با حال تو'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () => _openTool(wellbeing: true),
             ),
+            Text(fa('${jalali.year}/${jalali.month}/${jalali.day}'),
+                style: Theme.of(context).textTheme.labelSmall),
             if (_learningScope case final String scope)
               LearningStart(
                 key: ValueKey(_learningRevision),
@@ -483,6 +486,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                   wellbeing: false,
                   challenge: minutes == 5,
                   initialMinutes: minutes,
+                  autoStart: minutes == 5,
                 ),
               ),
             if (_learningScope case final String scope)
@@ -495,7 +499,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
             Card(
               child: ListTile(
                 leading: const Icon(Icons.auto_awesome_rounded),
-                title: const Text('همراه مطالعهٔ آوا'),
+                title: const Text('همراه مطالعه'),
                 subtitle: const Text('چالش پنج‌دقیقه‌ای و قدم بعدی مطالعه'),
                 trailing: const Icon(Icons.chevron_left),
                 onTap: openCompanion,
@@ -537,6 +541,13 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
             RewardsEntry(momentum: momentum),
             MissionBoard(
               momentum: momentum,
+              lowEnergy: _lowEnergy,
+              onStartMission: (minutes) => _openTool(
+                wellbeing: false,
+                initialMinutes: minutes,
+                challenge: minutes == 5,
+                autoStart: true,
+              ),
               onFocus: () => _openTool(wellbeing: false),
               onReport: () => _goToTab(3),
             ),

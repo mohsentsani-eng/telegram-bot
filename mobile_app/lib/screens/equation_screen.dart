@@ -84,7 +84,8 @@ class _EquationScreenState extends State<EquationScreen> {
     try {
       final progress = await _store.load();
       if (!mounted) return;
-      final question = progress.next(DateTime.now(), similarTo: widget.startingSkill);
+      final question =
+          progress.next(DateTime.now(), similarTo: widget.startingSkill);
       final last = progress.attempts.lastOrNull;
       final wrong = last != null && last['solved'] == false
           ? (last['last_wrong'] as int?)
@@ -236,7 +237,7 @@ class _EquationScreenState extends State<EquationScreen> {
     final question = _question;
     if (progress == null || question == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('آوا · معادلهٔ پایه نهم')),
+        appBar: AppBar(title: const Text('معادلهٔ پایه نهم')),
         body: Center(
             child: _feedback == null
                 ? const CircularProgressIndicator()
@@ -254,7 +255,7 @@ class _EquationScreenState extends State<EquationScreen> {
     ];
     return Scaffold(
       appBar: AppBar(
-        title: const Text('آوا · معادلهٔ پایه نهم'),
+        title: const Text('معادلهٔ پایه نهم'),
         actions: [
           PopupMenuButton<int>(
             tooltip: 'انتخاب آواتار',
@@ -286,7 +287,8 @@ class _EquationScreenState extends State<EquationScreen> {
                     ? 'همین یک سؤال کافی است. هر وقت خواستی توقف کن.'
                     : 'تمرین ${fa(solved ? _completed : _completed + 1)} از ${fa(_goal)}',
             event: (question.skill, solved, _summary),
-            companion: AvaCompanion(size: 76, mood: _avaMood, celebrating: solved || _summary),
+            companion: AvaCompanion(
+                size: 76, mood: _avaMood, celebrating: solved || _summary),
           ),
           if (!_summary) ...[
             Card(

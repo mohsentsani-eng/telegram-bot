@@ -6,7 +6,6 @@ import '../services/study_coaching.dart';
 import '../theme/apex_motion.dart';
 import '../theme/education_profile.dart';
 import '../theme/world_scene.dart';
-import 'apex_dashboard.dart' show AvaCompanion;
 import 'equation_screen.dart';
 
 class LearningStart extends StatefulWidget {
@@ -111,6 +110,7 @@ class _LearningStartState extends State<LearningStart> {
                 (date) => now.difference(date) >= const Duration(days: 7),
               );
           final gentle = _gentle || widget.lowEnergy || returning;
+          final overdue = progress?.overdue(now) ?? const <EquationSkill>[];
           final plan = recommendLearning(
             now: now,
             grade: widget.grade,
@@ -118,88 +118,86 @@ class _LearningStartState extends State<LearningStart> {
             plannedSubjects: widget.plannedSubjects,
             history: widget.history,
             lowEnergy: gentle,
-            equationDue: EquationSkill.values.any(
-              (skill) => progress?.due(skill)?.isAfter(now) == false,
-            ),
+            equationDue: overdue.isNotEmpty,
           );
-          return Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (gentle)
-                    WorldScene(
-                      world: World.pause,
-                      title: 'پیشنهاد آوا: ${plan.subject}',
-                      detail:
-                          'همین یک قدم کافی است. پس از آن می‌توانی توقف کنی.',
-                      companion: const AvaCompanion(
-                          size: 54, celebrating: false, mood: 2),
-                      height: 149,
-                    )
-                  else
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: DecoratedBox(
+              decoration:
+                  apexSurface(context, gentle ? World.pause : World.learning),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Row(
                       children: [
+                        const WorldMark(World.learning, size: 38),
+                        const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'پیشنهاد آوا: ${plan.subject}',
+                            'پیشنهاد مطالعه: ${plan.subject}',
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
                         ),
-                        const AvaCompanion(size: 48, celebrating: false),
                       ],
                     ),
-                  const SizedBox(height: 4),
-                  SizedBox(
-                    width: double.infinity,
-                    child: MotionPress(
-                      child: FilledButton.icon(
-                        onPressed: () => plan.equation
-                            ? _open(5, gentle: gentle)
-                            : widget.onFocus(5),
-                        icon: const Icon(Icons.play_arrow_rounded),
-                        label: const Text('شروع پنج‌دقیقه‌ای'),
-                      ),
-                    ),
-                  ),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      for (final (label, minutes) in [
-                        ('شروع پانزده‌دقیقه‌ای', 15),
-                        ('مطالعهٔ جدی', 25),
-                      ])
-                        TextButton(
+                    if (gentle)
+                      const Text(
+                          'همین یک قدم کافی است. پس از آن می‌توانی توقف کنی.'),
+                    if (plan.equation && overdue.isNotEmpty)
+                      Text('مرور امروز: ${overdue.first.label}'),
+                    const SizedBox(height: 4),
+                    SizedBox(
+                      width: double.infinity,
+                      child: MotionPress(
+                        child: FilledButton.icon(
                           onPressed: () => plan.equation
-                              ? _open(minutes, gentle: false)
-                              : widget.onFocus(minutes),
-                          child: Text(label),
+                              ? _open(5, gentle: gentle)
+                              : widget.onFocus(5),
+                          icon: const Icon(Icons.play_arrow_rounded),
+                          label: const Text('شروع پنج‌دقیقه‌ای'),
                         ),
-                    ],
-                  ),
-                  if (!gentle)
-                    TextButton(
-                      onPressed: () => setState(() => _gentle = true),
-                      child: const Text('امروز انرژی کمی دارم'),
-                    ),
-                  if (isNinthGrade(widget.grade) && !plan.equation)
-                    TextButton(
-                      onPressed: () => _open(5, gentle: gentle),
-                      child: const Text('تمرین تعاملی معادله'),
-                    ),
-                  if (progress != null &&
-                      (progress.attempts.isNotEmpty ||
-                          progress.requests.isNotEmpty))
-                    TextButton(
-                      onPressed: () => _open(5, gentle: gentle),
-                      child: Text(
-                        progress.requests.isEmpty
-                            ? 'مرور و نقشهٔ مهارت‌ها'
-                            : 'مرور، نقشهٔ مهارت‌ها و محل‌های توقف',
                       ),
                     ),
-                ],
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final (label, minutes) in [
+                          ('شروع پانزده‌دقیقه‌ای', 15),
+                          ('مطالعهٔ جدی', 25),
+                        ])
+                          TextButton(
+                            onPressed: () => plan.equation
+                                ? _open(minutes, gentle: false)
+                                : widget.onFocus(minutes),
+                            child: Text(label),
+                          ),
+                      ],
+                    ),
+                    if (!gentle)
+                      TextButton(
+                        onPressed: () => setState(() => _gentle = true),
+                        child: const Text('امروز انرژی کمی دارم'),
+                      ),
+                    if (isNinthGrade(widget.grade) && !plan.equation)
+                      TextButton(
+                        onPressed: () => _open(5, gentle: gentle),
+                        child: const Text('تمرین تعاملی معادله'),
+                      ),
+                    if (progress != null &&
+                        (progress.attempts.isNotEmpty ||
+                            progress.requests.isNotEmpty))
+                      TextButton(
+                        onPressed: () => _open(5, gentle: gentle),
+                        child: Text(
+                          progress.requests.isEmpty
+                              ? 'مرور و نقشهٔ مهارت‌ها'
+                              : 'مرور، نقشهٔ مهارت‌ها و محل‌های توقف',
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           );

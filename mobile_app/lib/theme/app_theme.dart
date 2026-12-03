@@ -1,34 +1,43 @@
 import 'package:flutter/material.dart';
 
 import 'apex_motion.dart';
+import 'appearance.dart';
 
 abstract final class AppColors {
-  static const primary = Color(0xFF494199);
-  static const muted = Color(0xFF56526C);
+  static const primary = Color(0xFF076985);
+  static const muted = Color(0xFF456271);
   static const success = Color(0xFF18724C);
-  static const mint = Color(0xFFD8F3A8);
-  static const night = Color(0xFF202044);
+  static const mint = Color(0xFFC8F1DB);
+  static const night = Color(0xFF143644);
 }
 
 abstract final class AppTheme {
   static ThemeData get light => build(Brightness.light);
   static ThemeData get dark => build(Brightness.dark);
 
-  static ThemeData build(Brightness brightness) {
+  static ThemeData build(Brightness brightness, {ApexStyle? style}) {
+    final selected = style ?? ApexAppearance.current.value.style;
+    final minimal = selected == ApexStyle.minimal;
+    final seed = switch (selected) {
+      ApexStyle.energetic => AppColors.primary,
+      ApexStyle.calm => const Color(0xff267570),
+      ApexStyle.minimal => const Color(0xff466269),
+    };
     final dark = brightness == Brightness.dark;
     final scheme = ColorScheme.fromSeed(
-      seedColor: AppColors.primary,
+      seedColor: seed,
       brightness: brightness,
       dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
     ).copyWith(
-      surface: dark ? const Color(0xff151735) : const Color(0xfff8f6ff),
+      surface: dark ? const Color(0xff102B35) : const Color(0xffF4FAFC),
       surfaceContainer:
-          dark ? const Color(0xff20224a) : const Color(0xffeeebfb),
-      surfaceContainerLowest: dark ? const Color(0xff191b3f) : Colors.white,
-      outlineVariant: dark ? const Color(0xff625a98) : const Color(0xffd5cdec),
-      primaryContainer: Color(dark ? 0xFF3D3375 : 0xFFE5DEFC),
-      onPrimaryContainer: Color(dark ? 0xFFF0E8FF : 0xFF291D5B),
-      secondaryContainer: Color(dark ? 0xFF233F63 : 0xFFD8F1F1),
+          dark ? const Color(0xff193945) : const Color(0xffE4F3F7),
+      surfaceContainerLowest:
+          dark ? const Color(0xff12333E) : const Color(0xffF8FCFD),
+      outlineVariant: dark ? const Color(0xff42636E) : const Color(0xffC9DFE5),
+      primaryContainer: Color(dark ? 0xFF164F63 : 0xFFD2F2FF),
+      onPrimaryContainer: Color(dark ? 0xFFDCF7FF : 0xFF073E53),
+      secondaryContainer: Color(dark ? 0xFF174D47 : 0xFFD2F4EB),
       onSecondaryContainer: Color(dark ? 0xFFC9F4F2 : 0xFF133C42),
       tertiaryContainer: Color(dark ? 0xFF523C16 : 0xFFFFE4A8),
       onTertiaryContainer: Color(dark ? 0xFFFFE4A8 : 0xFF332305),
@@ -42,10 +51,10 @@ abstract final class AppTheme {
       }),
       fontFamily: 'Vazirmatn',
       scaffoldBackgroundColor:
-          dark ? const Color(0xff11132d) : const Color(0xfff4f1fc),
+          dark ? const Color(0xff0D252E) : const Color(0xffEFF8FA),
       appBarTheme: AppBarTheme(
         backgroundColor:
-            dark ? const Color(0xff11132d) : const Color(0xfff4f1fc),
+            dark ? const Color(0xff0D252E) : const Color(0xffEFF8FA),
         elevation: 0,
         centerTitle: false,
         foregroundColor: scheme.onSurface,
@@ -53,7 +62,7 @@ abstract final class AppTheme {
       ),
       textTheme: const TextTheme(
         headlineSmall: TextStyle(
-          fontSize: 24,
+          fontSize: 22,
           fontWeight: FontWeight.w700,
           height: 1.42,
         ),
@@ -69,12 +78,13 @@ abstract final class AppTheme {
         labelSmall: TextStyle(fontSize: 12),
       ),
       cardTheme: CardThemeData(
-        color: scheme.surfaceContainerLowest,
-        elevation: 1,
+        color: minimal ? scheme.surface : scheme.surfaceContainer,
+        elevation: 0,
         shadowColor: scheme.shadow.withValues(alpha: .13),
         margin: const EdgeInsets.only(bottom: 10),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(21),
+          borderRadius: BorderRadius.circular(17),
+          side: BorderSide(color: scheme.outlineVariant),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -114,7 +124,7 @@ abstract final class AppTheme {
                   ? scheme.onPrimaryContainer
                   : scheme.onSurfaceVariant,
             )),
-        height: 68,
+        height: 62,
         labelTextStyle: WidgetStateProperty.all(
           const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
         ),

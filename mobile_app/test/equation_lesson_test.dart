@@ -14,7 +14,7 @@ void main() {
     await tester.pumpWidget(const MaterialApp(
       home: Scaffold(body: AdventureEntry(scope: 'map-fixture')),
     ));
-    await tester.tap(find.text('نقشهٔ ماجراجویی آوا'));
+    await tester.tap(find.text('نقشهٔ تمرین معادله'));
     await tester.pumpAndSettle();
     expect(find.text('پل تساوی'), findsOneWidget);
     await tester.tap(find.text('رصدخانهٔ پرانتز'));

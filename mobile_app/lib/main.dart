@@ -8,6 +8,7 @@ import 'screens/apex_demo_screen.dart';
 import 'screens/student_home_screen.dart';
 import 'services/mobile_auth_service.dart';
 import 'theme/app_theme.dart';
+import 'theme/appearance.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -29,6 +30,7 @@ class _TaranomAppState extends State<TaranomApp> {
   void initState() {
     super.initState();
     SharedPreferences.getInstance().then((prefs) {
+      ApexAppearance.restore(prefs);
       final saved = prefs.get('apex360_dark_mode');
       if (mounted && saved is bool && _mode == ThemeMode.system) {
         setState(() => _mode = saved ? ThemeMode.dark : ThemeMode.light);
@@ -45,54 +47,62 @@ class _TaranomAppState extends State<TaranomApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Apex360',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
-      themeMode: _mode,
-      localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      supportedLocales: const [Locale('fa')],
-      locale: const Locale('fa'),
-      builder: (context, navigator) => FutureBuilder<PackageInfo>(
-        future: _package,
-        builder: (context, snapshot) {
-          final info = snapshot.data;
-          final showVersion =
-              info != null &&
-              info.version.isNotEmpty &&
-              info.buildNumber.isNotEmpty;
-          final theme = Theme.of(context);
-          return Column(
-            children: [
-              Expanded(
-                child: MediaQuery.removePadding(
-                  context: context,
-                  removeBottom: showVersion,
-                  child: navigator!,
-                ),
-              ),
-              if (showVersion)
-                Material(
-                  color: theme.colorScheme.surface,
-                  child: SafeArea(
-                    top: false,
-                    child: Center(
-                      child: Text(
-                        'Apex360 · ${info.version}+${info.buildNumber}',
-                        textDirection: TextDirection.ltr,
-                        style: theme.textTheme.labelSmall,
-                      ),
+    return ValueListenableBuilder<Appearance>(
+      valueListenable: ApexAppearance.current,
+      builder: (context, appearance, _) => MaterialApp(
+        title: 'Apex360',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.build(Brightness.light, style: appearance.style),
+        darkTheme: AppTheme.build(Brightness.dark, style: appearance.style),
+        themeMode: _mode,
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        supportedLocales: const [Locale('fa')],
+        locale: const Locale('fa'),
+        builder: (context, navigator) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            disableAnimations: MediaQuery.disableAnimationsOf(context) ||
+                appearance.style != ApexStyle.energetic,
+          ),
+          child: FutureBuilder<PackageInfo>(
+            future: _package,
+            builder: (context, snapshot) {
+              final info = snapshot.data;
+              final showVersion = info != null &&
+                  info.version.isNotEmpty &&
+                  info.buildNumber.isNotEmpty;
+              final theme = Theme.of(context);
+              return Column(
+                children: [
+                  Expanded(
+                    child: MediaQuery.removePadding(
+                      context: context,
+                      removeBottom: showVersion,
+                      child: navigator!,
                     ),
                   ),
-                ),
-            ],
-          );
-        },
+                  if (showVersion)
+                    Material(
+                      color: theme.colorScheme.surface,
+                      child: SafeArea(
+                        top: false,
+                        child: Center(
+                          child: Text(
+                            'Apex360 · ${info.version}+${info.buildNumber}',
+                            textDirection: TextDirection.ltr,
+                            style: theme.textTheme.labelSmall,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+        home: const bool.fromEnvironment('APEX_DEMO_MODE', defaultValue: false)
+            ? ApexDemoScreen(onThemeChanged: _setDark)
+            : _AuthenticationGate(onThemeChanged: _setDark),
       ),
-      home: const bool.fromEnvironment('APEX_DEMO_MODE', defaultValue: false)
-          ? ApexDemoScreen(onThemeChanged: _setDark)
-          : _AuthenticationGate(onThemeChanged: _setDark),
     );
   }
 }

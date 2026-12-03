@@ -14,11 +14,14 @@ Path _expeditionRoute() => Path()
 
 class ExpeditionMap extends StatelessWidget {
   const ExpeditionMap(
-      {super.key, required this.completed, required this.onVisit});
+      {super.key,
+      required this.completed,
+      required this.onVisit,
+      this.hints = const ['ثبت یک فعالیت', 'تمرکز', 'ثبت تمرین یا تست']});
   final List<bool> completed;
   final ValueChanged<int> onVisit;
   static const names = ['اردوگاه', 'رصدخانه', 'قله'];
-  static const hints = ['ثبت یک فعالیت', '۲۵ دقیقه تمرکز', 'ثبت تمرین یا تست'];
+  final List<String> hints;
 
   @override
   Widget build(BuildContext context) {
@@ -33,17 +36,7 @@ class ExpeditionMap extends StatelessWidget {
             child: Stack(children: [
               Positioned.fill(
                 child: RepaintBoundary(
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      Image.asset(
-                        'assets/worlds/trail.webp',
-                        fit: BoxFit.cover,
-                        excludeFromSemantics: true,
-                      ),
-                      CustomPaint(painter: _Cartographer(dark)),
-                    ],
-                  ),
+                  child: CustomPaint(painter: _Cartographer(dark)),
                 ),
               ),
               Positioned.fill(
@@ -149,9 +142,9 @@ class _Cartographer extends CustomPainter {
   void paint(Canvas c, Size size) {
     c.scale(size.width / 360, size.height / 270);
     const bounds = Rect.fromLTWH(0, 0, 360, 270);
-    c.drawRect(bounds, Paint()..color = Color(dark ? 0x96181332 : 0x69181332));
+    c.drawRect(bounds, Paint()..color = Color(dark ? 0xff123b42 : 0xffd5f3ed));
     final routeShadow = Paint()
-      ..color = const Color(0xbb16132e)
+      ..color = const Color(0xbb69ada3)
       ..strokeCap = StrokeCap.round
       ..strokeWidth = 9
       ..style = PaintingStyle.stroke;
@@ -160,17 +153,17 @@ class _Cartographer extends CustomPainter {
       final center = Offset(360 * stop.dx, 270 * stop.dy);
       final platform = Rect.fromCenter(center: center, width: 66, height: 32);
       c.drawOval(platform.shift(const Offset(0, 7)),
-          Paint()..color = const Color(0xff181830));
+          Paint()..color = const Color(0xff58948b));
       c.drawOval(
           platform,
           Paint()
             ..shader = const LinearGradient(
-              colors: [Color(0xff5d4c83), Color(0xff2e2655)],
+              colors: [Color(0xff93d5c7), Color(0xff58a89e)],
             ).createShader(platform));
       c.drawOval(
           platform,
           Paint()
-            ..color = const Color(0xff9f88be)
+            ..color = const Color(0xffc8f1e4)
             ..style = PaintingStyle.stroke);
     }
     final route = _expeditionRoute();
@@ -190,7 +183,7 @@ class _Cartographer extends CustomPainter {
         13,
         Paint()
           ..style = PaintingStyle.stroke
-          ..color = const Color(0xffded0ee));
+          ..color = const Color(0xffeafbf8));
     c.drawPath(
         Path()
           ..moveTo(3, -17)

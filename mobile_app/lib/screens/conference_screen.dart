@@ -135,7 +135,7 @@ class _ConferenceTrailState extends State<_ConferenceTrail> {
   Widget build(BuildContext context) {
     final now = DateTime.now();
     return Scaffold(
-      appBar: AppBar(title: const Text('مسیر نمونهٔ آوا')),
+      appBar: AppBar(title: const Text('مسیر نمونهٔ مطالعه')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

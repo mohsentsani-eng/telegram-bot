@@ -7,6 +7,7 @@ import '../services/equation_lesson.dart';
 import '../theme/apex_components.dart';
 import '../theme/apex_motion.dart';
 import '../theme/expedition.dart';
+import '../theme/world_scene.dart';
 import 'apex_dashboard.dart' show ProgressRing;
 import 'equation_screen.dart';
 
@@ -20,7 +21,7 @@ class AdventureEntry extends StatelessWidget {
   Widget build(BuildContext context) => ListTile(
         contentPadding: EdgeInsets.zero,
         leading: const Icon(Icons.explore_outlined),
-        title: const Text('نقشهٔ ماجراجویی آوا'),
+        title: const Text('نقشهٔ تمرین معادله'),
         subtitle: const Text('انتخاب مسیر تمرین معادله'),
         trailing: const Icon(Icons.chevron_left),
         onTap: () => Navigator.of(context).push(
@@ -76,7 +77,7 @@ class _AdventureScreenState extends State<AdventureScreen> {
   Widget build(BuildContext context) => Directionality(
         textDirection: TextDirection.rtl,
         child: Scaffold(
-          appBar: AppBar(title: const Text('نقشهٔ ماجراجویی آوا')),
+          appBar: AppBar(title: const Text('نقشهٔ تمرین معادله')),
           body: FutureBuilder<EquationProgress>(
             future: _progress,
             builder: (context, snapshot) {
@@ -132,25 +133,20 @@ class _AdventureTrail extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     return LayoutBuilder(
       builder: (context, bounds) {
-        final height = (bounds.maxWidth * 1.5).clamp(430.0, 670.0);
+        final height = (bounds.maxWidth * .95).clamp(320.0, 460.0);
         const milestones = [
           (EquationSkill.balance, 'پل تساوی', .14, .11),
           (EquationSkill.brackets, 'رصدخانهٔ پرانتز', .44, .03),
         ];
         return ClipRRect(
           borderRadius: BorderRadius.circular(26),
-          child: ColoredBox(
-            color: const Color(0xff141e48),
+          child: DecoratedBox(
+            decoration: apexSurface(context, World.adventure),
             child: SizedBox(
               height: height,
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  const Image(
-                    image: AssetImage('assets/worlds/islands.webp'),
-                    fit: BoxFit.fill,
-                    excludeFromSemantics: true,
-                  ),
                   Positioned.fill(
                     child: IgnorePointer(
                       child: RepaintBoundary(
@@ -171,7 +167,7 @@ class _AdventureTrail extends StatelessWidget {
                     start: 12,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: Color(0xe0182149),
+                        color: Color(0xff145463),
                         borderRadius: BorderRadius.all(Radius.circular(14)),
                       ),
                       child: Padding(
@@ -192,7 +188,7 @@ class _AdventureTrail extends StatelessWidget {
                           color: colors.surfaceContainer.withValues(alpha: .98),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(18),
-                            side: const BorderSide(color: Color(0xffc7a6fa)),
+                            side: const BorderSide(color: Color(0xff87c5c6)),
                           ),
                           child: ListTile(
                             dense: true,
@@ -220,7 +216,7 @@ class _AdventureTrail extends StatelessWidget {
                       tooltip: 'حرکت آبشارها',
                       onPressed: onRipple,
                       style: IconButton.styleFrom(
-                        backgroundColor: const Color(0xe0182149),
+                        backgroundColor: const Color(0xff145463),
                         foregroundColor: const Color(0xffccedff),
                       ),
                       icon: const Icon(Icons.water_rounded),

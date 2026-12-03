@@ -94,6 +94,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
   @override
   void initState() {
     super.initState();
+    _loadPrivateMood();
     load();
   }
 
@@ -323,7 +324,11 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
         tab = 3;
       });
 
-  Future<void> openFocus({int initialMinutes = 25}) async {
+  bool _openingFocus = false;
+
+  Future<void> openFocus(
+      {int initialMinutes = 25, bool autoStart = false}) async {
+    if (_openingFocus) return;
     if (editingReportIndex != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -335,85 +340,106 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
       setState(() => tab = 3);
       return;
     }
-    final duration = await Navigator.of(context).push(
-      MaterialPageRoute<int>(
-        builder: (_) => Theme(
-          data: offlineTheme,
-          child: Directionality(
-            textDirection: TextDirection.rtl,
-            child: FocusScreen(
-              scope: initialMinutes == 5 ? 'challenge_personal' : 'personal',
-              challenge: initialMinutes == 5,
-              initialMinutes: initialMinutes,
+    final int? duration;
+    _openingFocus = true;
+    try {
+      duration = await Navigator.of(context).push(
+        MaterialPageRoute<int>(
+          builder: (_) => Theme(
+            data: offlineTheme,
+            child: Directionality(
+              textDirection: TextDirection.rtl,
+              child: FocusScreen(
+                scope: initialMinutes == 5 ? 'challenge_personal' : 'personal',
+                challenge: initialMinutes == 5,
+                initialMinutes: initialMinutes,
+                autoStart: autoStart,
+              ),
             ),
           ),
         ),
-      ),
-    );
-    if (!mounted || duration == null) return;
+      );
+    } finally {
+      _openingFocus = false;
+    }
+    final elapsed = duration;
+    if (!mounted || elapsed == null) return;
     setState(() {
-      minutes = duration;
+      minutes = elapsed;
       reportFormVersion++;
       tab = 3;
     });
     if (reportScroll.hasClients) reportScroll.jumpTo(0);
   }
 
-  void openMood() => Navigator.of(context).push(
+  int? _privateMood;
+
+  Future<void> openMood() async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => Theme(
+        data: offlineTheme,
+        child: const Directionality(
+          textDirection: TextDirection.rtl,
+          child: WellbeingScreen(scope: 'personal'),
+        ),
+      ),
+    ));
+    await _loadPrivateMood();
+  }
+
+  Future<void> _loadPrivateMood() async {
+    try {
+      final mood = await WellbeingScreen.savedMood('personal');
+      if (mounted) setState(() => _privateMood = mood);
+    } catch (_) {
+      // Learning remains available when the optional mood cannot be read.
+    }
+  }
+
+  void _openOfflineAdvisor() => Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => Theme(
-            data: offlineTheme,
-            child: const Directionality(
-              textDirection: TextDirection.rtl,
-              child: WellbeingScreen(scope: 'personal'),
+          builder: (route) => Directionality(
+            textDirection: TextDirection.rtl,
+            child: AdvisorScreen(
+              onPlan: () {
+                Navigator.of(route).pop();
+                openTodayPlan();
+              },
             ),
           ),
         ),
       );
 
+  void _openOfflinePractice() => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => Theme(
+            data: offlineTheme,
+            child: Directionality(
+              textDirection: TextDirection.rtl,
+              child: LearningLab(
+                scope: 'personal',
+                initialGrade: studentGrade,
+                initialTrack: studentTrack,
+              ),
+            ),
+          ),
+        ),
+      );
+
+  bool get _offlineLowEnergy => _privateMood != null && _privateMood! < 2;
+
   Widget home() => ApexDashboard(
         studentName: studentName,
-        recentMood: reports
-            .where((r) => r['date'] == today)
-            .firstOrNull?['mood'] as int?,
+        recentMood: _privateMood == null ? null : _privateMood! + 1,
         dateLabel: persianDate(today),
         tasks: tasks.where((task) => task['date'] == today).toList(),
         momentum: momentum,
+        onQuickStart: () => openFocus(initialMinutes: 5, autoStart: true),
+        onStartMission: (minutes) =>
+            openFocus(initialMinutes: minutes, autoStart: true),
+        onAdvisor: _openOfflineAdvisor,
+        onPractice: _openOfflinePractice,
         learningStart: Column(children: [
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.support_agent),
-            title: const Text('مشاور من · ضبط آفلاین'),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-              builder: (route) => Directionality(
-                textDirection: TextDirection.rtl,
-                child: AdvisorScreen(
-                  onPlan: () {
-                    Navigator.of(route).pop();
-                    openTodayPlan();
-                  },
-                ),
-              ),
-            )),
-          ),
-          const AdventureEntry(scope: 'personal'),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.quiz_outlined),
-            title: const Text('آزمایشگاه یادگیری'),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-              builder: (_) => Theme(
-                data: offlineTheme,
-                child: Directionality(
-                  textDirection: TextDirection.rtl,
-                  child: LearningLab(
-                      scope: 'personal',
-                      initialGrade: studentGrade,
-                      initialTrack: studentTrack),
-                ),
-              ),
-            )),
-          ),
           LearningStart(
             scope: 'personal',
             grade: studentGrade,
@@ -429,13 +455,11 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                   'created_at': report['date'],
                 },
             ],
-            lowEnergy: ((reports
-                        .where((r) => r['date'] == today)
-                        .firstOrNull?['mood'] as int?) ??
-                    3) <=
-                2,
-            onFocus: (minutes) => openFocus(initialMinutes: minutes),
+            lowEnergy: _offlineLowEnergy,
+            onFocus: (minutes) =>
+                openFocus(initialMinutes: minutes, autoStart: minutes == 5),
           ),
+          const AdventureEntry(scope: 'personal'),
         ]),
         onPlan: openTodayPlan,
         onFocus: openFocus,
@@ -1354,6 +1378,14 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
             title: 'گزارش پیشرفت',
             detail: 'زمان و تمرین‌های خودت را دنبال کن.',
             height: 205),
+        MissionBoard(
+          momentum: momentum,
+          lowEnergy: _offlineLowEnergy,
+          onStartMission: (minutes) =>
+              openFocus(initialMinutes: minutes, autoStart: true),
+          onFocus: openFocus,
+          onReport: () => setState(() => tab = 3),
+        ),
         StudyReportCharts(entries: studyEntries, now: now),
         const SavedEquationSkillMap(scope: 'personal'),
         RewardsEntry(momentum: momentum),

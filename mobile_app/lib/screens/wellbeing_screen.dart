@@ -15,8 +15,11 @@ class WellbeingScreen extends StatefulWidget {
     return 'apex360_wellbeing_v1_${scope}_$day';
   }
 
-  static Future<int?> savedMood(String scope) async =>
-      int.tryParse(await const FlutterSecureStorage().read(key: moodKey(scope)) ?? '');
+  static Future<int?> savedMood(String scope) async {
+    final stored = await const FlutterSecureStorage().read(key: moodKey(scope));
+    final value = int.tryParse(stored ?? '');
+    return value != null && value >= 0 && value <= 4 ? value : null;
+  }
 
   @override
   State<WellbeingScreen> createState() => _WellbeingScreenState();
@@ -131,9 +134,8 @@ class _WellbeingScreenState extends State<WellbeingScreen> {
       onTap: _busy ? null : select,
       child: ExcludeSemantics(
         child: Material(
-          color: selected
-              ? colors.primaryContainer
-              : colors.surfaceContainerLow,
+          color:
+              selected ? colors.primaryContainer : colors.surfaceContainerLow,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
             side: BorderSide(
@@ -216,9 +218,8 @@ class _WellbeingScreenState extends State<WellbeingScreen> {
               ),
             ),
             FilledButton.icon(
-              onPressed: _busy || _selected == null
-                  ? null
-                  : () => _save(_selected),
+              onPressed:
+                  _busy || _selected == null ? null : () => _save(_selected),
               icon: const Icon(Icons.check_rounded),
               label: Text(
                 _saved != null && _saved == _selected

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_theme.dart';
-import '../theme/world_scene.dart';
+import '../theme/appearance.dart';
 
 class PreferencesScreen extends StatefulWidget {
   const PreferencesScreen({
@@ -20,38 +19,73 @@ class PreferencesScreen extends StatefulWidget {
 class _PreferencesScreenState extends State<PreferencesScreen> {
   late bool _dark = widget.dark;
 
+  Future<void> _select(Appearance appearance) async {
+    if (await ApexAppearance.select(appearance) || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('ذخیرهٔ ظاهر ممکن نشد. دوباره تلاش کن.')),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => Theme(
-      data: _dark ? AppTheme.dark : AppTheme.light,
-      child: Scaffold(
-        appBar: AppBar(title: const Text('تنظیمات ظاهر')),
-        body: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            WorldScene(
-              world: _dark ? World.advisor : World.sanctuary,
-              title: _dark ? 'نمای شب' : 'نمای روز',
-              detail: 'ظاهر را برای مطالعه تنظیم کن.',
-              event: _dark,
-            ),
-            Card(
-              child: SwitchListTile(
+  Widget build(BuildContext context) => ValueListenableBuilder<Appearance>(
+        valueListenable: ApexAppearance.current,
+        builder: (context, appearance, _) => Scaffold(
+          appBar: AppBar(title: const Text('تنظیمات ظاهر')),
+          body: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Text('سبک مطالعه', style: Theme.of(context).textTheme.titleLarge),
+              for (final style in ApexStyle.values)
+                ListTile(
+                  leading: Icon(switch (style) {
+                    ApexStyle.energetic => Icons.wb_sunny_outlined,
+                    ApexStyle.calm => Icons.spa_outlined,
+                    ApexStyle.minimal => Icons.horizontal_rule_rounded,
+                  }),
+                  title: Text(style.label),
+                  subtitle: Text(style.detail),
+                  selected: appearance.style == style,
+                  trailing: appearance.style == style
+                      ? const Icon(Icons.check_circle_outline)
+                      : null,
+                  onTap: () => _select((style: style, guide: appearance.guide)),
+                ),
+              const Divider(),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('شخصیت همراه'),
+                trailing: DropdownButton<ApexGuide>(
+                  value: appearance.guide,
+                  onChanged: (guide) {
+                    if (guide != null) {
+                      _select((style: appearance.style, guide: guide));
+                    }
+                  },
+                  items: [
+                    for (final guide in ApexGuide.values)
+                      DropdownMenuItem(value: guide, child: Text(guide.label)),
+                  ],
+                ),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
                 value: _dark,
-                secondary: Icon(_dark ? Icons.dark_mode : Icons.light_mode),
                 title: const Text('حالت شب'),
+                subtitle: Text(_dark ? 'نمای شب' : 'نمای روز'),
                 onChanged: (dark) {
                   setState(() => _dark = dark);
                   widget.onThemeChanged(dark);
                 },
               ),
-            ),
-            const ListTile(
-              leading: Icon(Icons.motion_photos_off_outlined),
-              title: Text('کاهش حرکت'),
-              subtitle: Text(
-                  'حرکت صحنه‌ها از تنظیم دسترس‌پذیری دستگاه پیروی می‌کند.'),
-            ),
-          ],
+              const ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.motion_photos_off_outlined),
+                title: Text('کاهش حرکت'),
+                subtitle:
+                    Text('حرکت از تنظیم دسترس‌پذیری دستگاه پیروی می‌کند.'),
+              ),
+            ],
+          ),
         ),
-      ));
+      );
 }

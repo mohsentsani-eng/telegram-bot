@@ -6,9 +6,8 @@ class TaranomBrand extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = light
-        ? const Color(0xFFD5E6FF)
-        : Theme.of(context).colorScheme.primary;
+    final color =
+        light ? const Color(0xFFD5E6FF) : Theme.of(context).colorScheme.primary;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -17,64 +16,13 @@ class TaranomBrand extends StatelessWidget {
         Flexible(
           child: Text(
             'ترنم همدلی',
-            style: Theme.of(context).textTheme.titleMedium
-                ?.copyWith(color: color),
+            style:
+                Theme.of(context).textTheme.titleMedium?.copyWith(color: color),
           ),
         ),
       ],
     );
   }
-}
-
-class NightLandscape extends CustomPainter {
-  const NightLandscape();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.save();
-    canvas.scale(size.width / 360, size.height / 240);
-    final paint = Paint()..color = const Color(0xFF203F77);
-    canvas.drawCircle(const Offset(72, 75), 49, paint);
-    paint.color = const Color(0xFF2F5288);
-    canvas.drawCircle(const Offset(78, 71), 28, paint);
-    paint.color = const Color(0xFF203761);
-    canvas.drawPath(
-      Path()
-        ..moveTo(0, 169)
-        ..quadraticBezierTo(55, 114, 126, 154)
-        ..quadraticBezierTo(220, 201, 360, 112)
-        ..lineTo(360, 240)
-        ..lineTo(0, 240)
-        ..close(),
-      paint,
-    );
-    paint.color = const Color(0xFF172D53);
-    canvas.drawPath(
-      Path()
-        ..moveTo(0, 199)
-        ..quadraticBezierTo(120, 158, 194, 210)
-        ..quadraticBezierTo(275, 223, 360, 177)
-        ..lineTo(360, 240)
-        ..lineTo(0, 240)
-        ..close(),
-      paint,
-    );
-    paint.color = const Color(0xFFC4D9FA);
-    for (final (x, y, radius) in [
-      (26.0, 44.0, 1.7),
-      (124.0, 25.0, 2.2),
-      (137.0, 86.0, 1.4),
-      (172.0, 20.0, 1.2),
-      (309.0, 19.0, 1.2),
-      (19.0, 108.0, 1.4),
-    ]) {
-      canvas.drawCircle(Offset(x, y), radius, paint);
-    }
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(NightLandscape oldDelegate) => false;
 }
 
 class TrailPainter extends CustomPainter {

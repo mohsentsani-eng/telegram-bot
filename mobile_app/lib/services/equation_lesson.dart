@@ -156,16 +156,26 @@ class EquationProgress {
     return DateTime.parse(last['at'] as String).add(Duration(days: days));
   }
 
+  List<EquationSkill> overdue(DateTime now) {
+    final deadlines = [
+      for (final skill in EquationSkill.values)
+        if (due(skill) case final DateTime deadline when !deadline.isAfter(now))
+          (skill: skill, deadline: deadline),
+    ]..sort((a, b) {
+        final date = a.deadline.compareTo(b.deadline);
+        return date == 0 ? a.skill.index.compareTo(b.skill.index) : date;
+      });
+    return [for (final item in deadlines) item.skill];
+  }
+
   EquationQuestion next(DateTime now, {EquationSkill? similarTo}) {
     if (attempts.isNotEmpty && attempts.last['solved'] == false) {
       return equationQuestions
           .firstWhere((q) => q.id == attempts.last['question']);
     }
     if (similarTo != null) return _variant(similarTo);
-    for (final skill in EquationSkill.values) {
-      final deadline = due(skill);
-      if (deadline != null && !deadline.isAfter(now)) return _variant(skill);
-    }
+    final review = overdue(now);
+    if (review.isNotEmpty) return _variant(review.first);
     for (final skill in EquationSkill.values) {
       if (history(skill).isEmpty) return _variant(skill);
     }

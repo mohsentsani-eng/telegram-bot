@@ -18,6 +18,18 @@ class StudyMomentum {
     final (minutesToday, testsToday) = daily[today] ?? (0, 0);
     todayMinutes = minutesToday;
     todayTests = testsToday;
+    final recent = daily.entries
+        .where((entry) =>
+            entry.key.isBefore(today) &&
+            today.difference(entry.key).inDays <= 7 &&
+            entry.value.$1 > 0)
+        .toList();
+    if (recent.isNotEmpty) {
+      final average =
+          recent.fold(0, (total, entry) => total + entry.value.$1) ~/
+              recent.length;
+      suggestedFocus = ((average ~/ 5) * 5).clamp(5, 25);
+    }
     final active = daily.keys.where((day) {
       final (minutes, tests) = daily[day]!;
       return minutes > 0 || tests > 0;
@@ -42,6 +54,7 @@ class StudyMomentum {
       math.min(todayMinutes ~/ 5, 6) + (todayTests > 0 ? 2 : 0);
   int points = 0, todayMinutes = 0, todayTests = 0;
   int bestMinutes = 0;
+  int suggestedFocus = 5;
   int activeDays = 0, streak = 0, bestStreak = 0;
   DateTime? lastActiveDay;
 

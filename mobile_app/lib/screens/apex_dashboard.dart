@@ -1,3 +1,4 @@
+import '../theme/appearance.dart';
 import '../theme/expedition.dart';
 import 'dart:math' as math;
 
@@ -18,6 +19,10 @@ class ApexDashboard extends StatelessWidget {
     required this.dateLabel,
     this.recentMood,
     this.learningStart,
+    this.onQuickStart,
+    this.onAdvisor,
+    this.onPractice,
+    this.onStartMission,
     required this.tasks,
     required this.momentum,
     required this.onPlan,
@@ -34,6 +39,8 @@ class ApexDashboard extends StatelessWidget {
   final List<Map<String, dynamic>> tasks;
   final StudyMomentum momentum;
   final VoidCallback onPlan, onReport, onFocus, onMood, onProgress;
+  final VoidCallback? onQuickStart, onAdvisor, onPractice;
+  final ValueChanged<int>? onStartMission;
   final void Function(Map<String, dynamic>, bool) onToggleTask;
 
   @override
@@ -55,25 +62,58 @@ class ApexDashboard extends StatelessWidget {
                 style: Theme.of(context).textTheme.labelMedium),
           ]),
         ),
-        AvaHero(
-          title: allDone ? 'همه کارهای امروز تیک خوردن!' : 'قدم بعدی',
-          mood: recentMood,
-          guidance: (recentMood ?? 3) <= 2
-              ? 'اگر دوست داری، امروز یک قدم کوچک بردار یا کمی مکث کن.'
+        StudyLaunch(
+          detail: (recentMood != null && recentMood! <= 2)
+              ? 'اگر دوست داری، یک مرور کوتاه یا کمی مکث را انتخاب کن.'
               : allDone
-                  ? 'وقت یک استراحت کوتاهه.'
-                  : tasks.isEmpty
-                      ? 'یک مرور کوتاه برای شروع کافیه.'
-                      : 'از ${tasks.firstWhere((task) => task['done'] != true)['title']} شروع کن.',
-          celebrating: allDone || momentum.todayMinutes > 0,
-          onPlan: onPlan,
-          onReport: onReport,
-          onFocus: onFocus,
+                  ? 'کارهای امروز ثبت شدند. اگر خواستی یک مرور کوتاه انجام بده.'
+                  : 'یک موضوع آشنا برای نوبت کوتاه تمرکز انتخاب کن.',
+          active: allDone || momentum.todayMinutes > 0,
+          onStart: onQuickStart ?? onFocus,
         ),
-        RewardsEntry(momentum: momentum),
-        MissionBoard(momentum: momentum, onFocus: onFocus, onReport: onReport),
+        const SizedBox(height: 12),
+        StudyShortcuts(actions: [
+          (World.calendar, 'برنامهٔ درسی', onPlan),
+          if (onPractice case final open?)
+            (World.learning, 'آزمون و تمرین', open),
+          if (onAdvisor case final open?) (World.advisor, 'مشاور من', open),
+          (World.progress, 'رشد من', onProgress),
+        ]),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const WorldMark(World.sanctuary, size: 38),
+          title: const Text('حال امروز'),
+          subtitle: const Text('اختیاری · پیشنهاد متناسب با حال تو'),
+          trailing: const Icon(Icons.chevron_left),
+          onTap: onMood,
+        ),
+        Wrap(
+          children: [
+            TextButton.icon(
+              onPressed: onFocus,
+              icon: const Icon(Icons.timer_outlined),
+              label: const Text('زمان‌سنج تمرکز'),
+            ),
+            TextButton(
+              onPressed: () => showStudyGuide(
+                context,
+                guidance: 'یک موضوع کوچک انتخاب کن و از حافظه مرورش کن.',
+                onPlan: onPlan,
+                onReport: onReport,
+              ),
+              child: const Text('روش مرور'),
+            ),
+          ],
+        ),
         if (learningStart != null) learningStart!,
-        JourneyActions(onMood: onMood, onProgress: onProgress),
+        RewardsEntry(momentum: momentum),
+        MissionBoard(
+          momentum: momentum,
+          lowEnergy: recentMood != null && recentMood! <= 2,
+          onStartMission: onStartMission,
+          onFocus: onFocus,
+          onReport: onReport,
+        ),
         ApexSection(
           'هدف‌های امروز',
           detail: tasks.isEmpty
@@ -168,71 +208,25 @@ class JourneyActions extends StatelessWidget {
   }
 }
 
-class AvaHero extends StatelessWidget {
-  const AvaHero({
-    super.key,
-    required this.title,
-    this.mood,
-    required this.guidance,
-    required this.celebrating,
-    required this.onPlan,
-    required this.onReport,
-    required this.onFocus,
-  });
-  final String title, guidance;
-  final int? mood;
-  final bool celebrating;
-  final VoidCallback onPlan, onReport, onFocus;
-
-  @override
-  Widget build(BuildContext context) {
-    return WorldScene(
-      world: World.observatory,
-      height: 240,
-      event: (celebrating, mood),
-      title: title,
-      label: 'Apex360  ·  همراه من، آوا',
-      detail: guidance,
-      companion: IconButton(
-        tooltip: 'از آوا کمک بگیر',
-        onPressed: () => showAva(context,
-            guidance: guidance, onPlan: onPlan, onReport: onReport),
-        icon: AvaCompanion(celebrating: celebrating, mood: mood, size: 100),
-      ),
-      footer: Wrap(spacing: 8, runSpacing: 4, children: [
-        FilledButton.icon(
-          style: FilledButton.styleFrom(
-              backgroundColor: AppColors.mint,
-              foregroundColor: AppColors.night),
-          onPressed: onFocus,
-          icon: const Icon(Icons.play_arrow_rounded),
-          label: const Text('زمان‌سنج تمرکز'),
-        ),
-        TextButton.icon(
-          style: TextButton.styleFrom(foregroundColor: Colors.white),
-          onPressed: onReport,
-          icon: const Icon(Icons.edit_note),
-          label: const Text('ثبت مطالعه'),
-        ),
-      ]),
-    );
-  }
-}
-
 class MissionBoard extends StatelessWidget {
   const MissionBoard({
     super.key,
     required this.momentum,
     required this.onFocus,
     required this.onReport,
+    this.lowEnergy = false,
+    this.onStartMission,
   });
   final StudyMomentum momentum;
   final VoidCallback onFocus, onReport;
+  final bool lowEnergy;
+  final ValueChanged<int>? onStartMission;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final c = theme.colorScheme;
+    final target = lowEnergy ? 5 : momentum.suggestedFocus;
     final steps = [
       (
         'قدم اول',
@@ -245,12 +239,18 @@ class MissionBoard extends StatelessWidget {
       ),
       (
         'جزیرهٔ تمرکز',
-        '۲۵ دقیقه مطالعه',
+        '${fa(target)} دقیقه مطالعه',
         Icons.timer_outlined,
-        momentum.todayMinutes >= 25,
+        momentum.todayMinutes >= target,
         c.secondaryContainer,
         c.onSecondaryContainer,
-        onFocus,
+        () {
+          if (onStartMission case final start?) {
+            start(target);
+          } else {
+            onFocus();
+          }
+        },
       ),
       (
         'قلهٔ تمرین',
@@ -292,6 +292,7 @@ class MissionBoard extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             ExpeditionMap(
+              hints: [for (final step in steps) step.$2],
               completed: [for (final step in steps) step.$4],
               onVisit: (index) {
                 final step = steps[index];
@@ -408,7 +409,7 @@ class RewardsEntry extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Card(
         child: ListTile(
-          leading: const Icon(Icons.workspace_premium_rounded),
+          leading: const WorldMark(World.reward),
           title: const Text('سطح و پاداش‌ها'),
           subtitle: Text('${fa(momentum.points)} امتیاز تلاش'),
           trailing: const Icon(Icons.chevron_left),
@@ -466,7 +467,7 @@ class StudyAchievements extends StatelessWidget {
               detail: 'سطح ${fa(level + 1)} · ${_studyLevels[level].$2}',
               event: (level, momentum.activeDays),
               height: 258,
-              companion: AvaCompanion(celebrating: level > 0, size: 125),
+              companion: const WorldMark(World.rewardChest, size: 42),
               footer: Row(
                 children: [
                   Expanded(
@@ -479,14 +480,14 @@ class StudyAchievements extends StatelessWidget {
                         borderRadius: BorderRadius.circular(12),
                         minHeight: 8,
                         color: const Color(0xffffcc65),
-                        backgroundColor: const Color(0xff53518a),
+                        backgroundColor: const Color(0xff32656D),
                         semanticsLabel: 'پیشرفت تا نشان بعدی',
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Text('${fa(momentum.points)} امتیاز',
-                      style: const TextStyle(color: Colors.white)),
+                      style: TextStyle(color: c.onSurface)),
                 ],
               ),
             ),
@@ -611,7 +612,7 @@ class StudyAchievements extends StatelessWidget {
   }
 }
 
-Future<void> showAva(
+Future<void> showStudyGuide(
   BuildContext context, {
   required String guidance,
   required VoidCallback onPlan,
@@ -644,7 +645,7 @@ Future<void> showAva(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
-                            'آوا، همراه مطالعه',
+                            'همراه مطالعه',
                             style: TextStyle(
                               color: AppColors.mint,
                               fontWeight: FontWeight.bold,
@@ -672,7 +673,7 @@ Future<void> showAva(
               ),
               const ExpansionTile(
                 leading: Icon(Icons.lightbulb_outline),
-                title: Text('روش مرور آوا'),
+                title: Text('روش مرور هدفمند'),
                 children: [
                   Padding(
                     padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -717,232 +718,124 @@ class _AvaCompanionState extends State<AvaCompanion> {
   int _greetings = 0;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-        button: true,
-        label: widget.celebrating ? 'آوا، همراه موفقیت' : 'آوا، همراه مطالعه',
-        hint: 'برای سلام به آوا لمس کن',
-        child: InkResponse(
-          radius: widget.size / 2,
-          onTap: () => setState(() => _greetings++),
-          child: RepaintBoundary(
-            child: MotionBeat(
-              event: (
-                widget.celebrating,
-                widget.focused,
-                widget.mood,
-                _greetings
-              ),
-              milliseconds: 840,
-              child: SizedBox.square(dimension: widget.size),
-              builder: (context, progress, child) {
-                final lift = progress == 1 ? 0.0 : math.sin(math.pi * progress);
-                final wing = lift * math.sin(progress * math.pi * 4);
-                final blink = progress > .18 && progress < .43
-                    ? math.sin((progress - .18) / .25 * math.pi)
-                    : 0.0;
-                return CustomPaint(
-                  foregroundPainter: _AvaExpression(
-                    blink: blink,
-                    greeting: _greetings.isOdd,
-                    celebrating: widget.celebrating,
-                    focused: widget.focused,
-                    mood: widget.mood,
-                    lift: lift,
+  Widget build(BuildContext context) => ValueListenableBuilder<Appearance>(
+        valueListenable: ApexAppearance.current,
+        builder: (context, appearance, _) {
+          final guide = appearance.guide;
+          if (guide == ApexGuide.hidden) return const SizedBox.shrink();
+          return Semantics(
+            button: true,
+            label: '${guide.label}، همراه مطالعه',
+            child: InkResponse(
+              radius: widget.size / 2,
+              onTap: () => setState(() => _greetings++),
+              child: RepaintBoundary(
+                child: MotionBeat(
+                  event: (
+                    widget.celebrating,
+                    widget.focused,
+                    widget.mood,
+                    _greetings
                   ),
-                  child: SizedBox.square(
-                    dimension: widget.size,
-                    child: Transform.translate(
-                      offset: Offset(0, -lift * widget.size * .05),
-                      child: Transform.rotate(
-                        angle: lift * math.sin(2 * math.pi * progress) * .07,
-                        child: Transform.scale(
-                          scale: .88,
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              for (final side in [-1, 1])
-                                Transform.rotate(
-                                  angle: side * wing * .13,
-                                  alignment: Alignment(-side * .14, .20),
-                                  child: ClipPath(
-                                    clipper: _OwlLayer(side),
-                                    child: const _OwlArtwork(),
-                                  ),
-                                ),
-                              const ClipPath(
-                                clipper: _OwlLayer(0),
-                                child: _OwlArtwork(),
-                              ),
-                            ],
-                          ),
+                  milliseconds: 610,
+                  child: const SizedBox.shrink(),
+                  builder: (context, progress, _) {
+                    final leap = math.sin(math.pi * progress);
+                    return Transform.translate(
+                      offset: Offset(0, -leap * 4),
+                      child: CustomPaint(
+                        size: Size.square(widget.size),
+                        foregroundPainter: _HumanGuide(
+                          guide,
+                          smiling: widget.celebrating || _greetings.isOdd,
+                          calm: widget.focused ||
+                              widget.mood == 1 ||
+                              widget.mood == 2,
+                          blink: progress > .29 && progress < .43,
                         ),
                       ),
-                    ),
-                  ),
-                );
-              },
+                    );
+                  },
+                ),
+              ),
             ),
-          ),
-        ),
+          );
+        },
       );
 }
 
-class _OwlArtwork extends StatelessWidget {
-  const _OwlArtwork();
+class _HumanGuide extends CustomPainter {
+  const _HumanGuide(this.guide,
+      {required this.smiling, required this.calm, required this.blink});
 
-  @override
-  Widget build(BuildContext context) => Image.asset(
-        'assets/worlds/ava-owl.webp',
-        fit: BoxFit.fill,
-        excludeFromSemantics: true,
-      );
-}
-
-class _OwlLayer extends CustomClipper<Path> {
-  const _OwlLayer(this.side);
-
-  final int side;
-
-  @override
-  Path getClip(Size size) {
-    final points = switch (side) {
-      -1 => const [
-          Offset(0, .13),
-          Offset(.20, .22),
-          Offset(.26, .43),
-          Offset(.38, .52),
-          Offset(.40, .61),
-          Offset(.31, .75),
-          Offset(0, .84),
-        ],
-      1 => const [
-          Offset(1, .10),
-          Offset(.80, .20),
-          Offset(.76, .37),
-          Offset(.68, .49),
-          Offset(.68, .67),
-          Offset(.76, .75),
-          Offset(1, .82),
-        ],
-      _ => const [
-          Offset(0, 0),
-          Offset(1, 0),
-          Offset(1, .19),
-          Offset(.80, .20),
-          Offset(.76, .37),
-          Offset(.70, .49),
-          Offset(.70, .67),
-          Offset(.77, .77),
-          Offset(1, .92),
-          Offset(1, 1),
-          Offset(0, 1),
-          Offset(0, .94),
-          Offset(.29, .75),
-          Offset(.38, .61),
-          Offset(.36, .52),
-          Offset(.25, .43),
-          Offset(.18, .24),
-          Offset(0, .21),
-        ],
-    };
-    return Path()
-      ..addPolygon(
-        [for (final p in points) Offset(p.dx * size.width, p.dy * size.height)],
-        true,
-      );
-  }
-
-  @override
-  bool shouldReclip(_OwlLayer oldClipper) => side != oldClipper.side;
-}
-
-class _AvaExpression extends CustomPainter {
-  const _AvaExpression({
-    required this.blink,
-    required this.greeting,
-    required this.celebrating,
-    required this.focused,
-    required this.mood,
-    required this.lift,
-  });
-
-  final double blink, lift;
-  final bool greeting, celebrating, focused;
-  final int? mood;
+  final ApexGuide guide;
+  final bool smiling, calm, blink;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final width = size.width;
-    final step = width * .88;
-    final origin = Offset(width * .06, width * (.06 - .05 * lift));
-    if (blink > .85 || focused || mood == 1 || mood == 2) {
-      final relax = focused || mood == 1 || mood == 2;
-      for (final (x, y, angle) in [
-        (.423, .345, -.22),
-        (.603, .292, -.26),
-      ]) {
-        final center = origin + Offset(step * x, step * y);
-        canvas.save();
-        canvas.translate(center.dx, center.dy);
-        canvas.rotate(angle);
-        final lid = Rect.fromCenter(
-          center: Offset.zero,
-          width: step * .124,
-          height: step * .100,
-        );
-        canvas.drawOval(
-          lid,
-          Paint()
-            ..shader = const LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color(0xffefd7c8), Color(0xffc7a19b)],
-            ).createShader(lid),
-        );
-        canvas.drawArc(
-          lid.deflate(step * .014),
-          relax ? math.pi : 0,
-          math.pi,
-          false,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeCap = StrokeCap.round
-            ..strokeWidth = step * .016
-            ..color = const Color(0xff422544),
-        );
-        canvas.restore();
+    canvas.scale(size.width / 100, size.height / 100);
+    final ava = guide == ApexGuide.ava;
+    final paint = Paint()..color = const Color(0xffD2F5EF);
+    canvas.drawCircle(const Offset(50, 50), 47, paint);
+    canvas.clipPath(Path()..addOval(const Rect.fromLTWH(3, 3, 94, 94)));
+    paint.color = ava ? const Color(0xff283749) : const Color(0xff37302C);
+    canvas.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromLTWH(25, 14, 50, ava ? 70 : 53),
+            const Radius.circular(22)),
+        paint);
+    paint.color = ava ? const Color(0xff168A87) : const Color(0xff287CA7);
+    canvas.drawOval(const Rect.fromLTWH(19, 70, 62, 49), paint);
+    paint.color = ava ? const Color(0xffC98765) : const Color(0xffB97656);
+    canvas.drawRRect(
+        RRect.fromRectAndRadius(
+            const Rect.fromLTWH(43, 61, 14, 16), const Radius.circular(5)),
+        paint);
+    paint.color = ava ? const Color(0xffE9AC86) : const Color(0xffDA9A73);
+    canvas.drawOval(const Rect.fromLTWH(32, 24, 36, 45), paint);
+    paint.color = ava ? const Color(0xff283749) : const Color(0xff37302C);
+    canvas.drawPath(
+        Path()
+          ..moveTo(29, 42)
+          ..quadraticBezierTo(32, 12, 58, 21)
+          ..quadraticBezierTo(72, 24, 68, 42)
+          ..quadraticBezierTo(58, 39, 50, 29)
+          ..quadraticBezierTo(40, 41, 29, 42),
+        paint);
+    for (final x in [42.0, 58.0]) {
+      final eye = Offset(x, 47);
+      if (blink || calm) {
+        canvas.drawLine(eye.translate(-2.3, 0), eye.translate(2.3, 0),
+            paint..strokeWidth = 1.8);
+      } else {
+        canvas.drawCircle(eye, 2.2, paint);
       }
     }
-    if (greeting || celebrating) {
-      final paint = Paint()..color = const Color(0xffffd681);
-      for (final (x, y) in [(.13, .22), (.86, .20), (.92, .57)]) {
-        final center = Offset(width * x, width * (y - .09 * lift));
-        final radius = width * (.020 + .015 * lift);
-        canvas.drawPath(
-          Path()
-            ..moveTo(center.dx, center.dy - radius)
-            ..quadraticBezierTo(
-                center.dx, center.dy, center.dx + radius, center.dy)
-            ..quadraticBezierTo(
-                center.dx, center.dy, center.dx, center.dy + radius)
-            ..quadraticBezierTo(
-                center.dx, center.dy, center.dx - radius, center.dy)
-            ..quadraticBezierTo(
-                center.dx, center.dy, center.dx, center.dy - radius),
-          paint,
-        );
-      }
+    canvas.drawArc(
+      Rect.fromCenter(
+          center: const Offset(50, 55),
+          width: smiling ? 13 : 8,
+          height: smiling ? 9 : 6),
+      .15,
+      math.pi - .3,
+      false,
+      Paint()
+        ..color = const Color(0xff663939)
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = smiling ? 2.6 : 1.7,
+    );
+    if (ava) {
+      canvas.drawCircle(
+          const Offset(68, 55), 2.3, Paint()..color = const Color(0xffFFD775));
     }
   }
 
   @override
-  bool shouldRepaint(_AvaExpression oldDelegate) =>
-      oldDelegate.blink != blink ||
-      oldDelegate.lift != lift ||
-      oldDelegate.greeting != greeting ||
-      oldDelegate.celebrating != celebrating ||
-      oldDelegate.focused != focused ||
-      oldDelegate.mood != mood;
+  bool shouldRepaint(_HumanGuide oldDelegate) =>
+      oldDelegate.guide != guide ||
+      oldDelegate.smiling != smiling ||
+      oldDelegate.calm != calm ||
+      oldDelegate.blink != blink;
 }
 
 class StudyReportCharts extends StatefulWidget {
@@ -1161,8 +1054,8 @@ class _ApexWeekChartState extends State<ApexWeekChart> {
                                                         Color(0xff315fd8)
                                                       ]
                                                     : const [
-                                                        Color(0xffe6a4ff),
-                                                        Color(0xff6935c5)
+                                                        Color(0xffA2E9C9),
+                                                        Color(0xff24856C)
                                                       ],
                                               ),
                                               border: index == selected
@@ -1208,4 +1101,98 @@ class _ApexWeekChartState extends State<ApexWeekChart> {
       ),
     );
   }
+}
+
+class StudyLaunch extends StatelessWidget {
+  const StudyLaunch({
+    super.key,
+    required this.detail,
+    required this.active,
+    required this.onStart,
+  });
+
+  final String detail;
+  final bool active;
+  final VoidCallback onStart;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        decoration: apexSurface(context, World.observatory, lifted: true),
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('قدم بعدی مطالعه',
+                      style: Theme.of(context).textTheme.titleLarge),
+                  const SizedBox(height: 4),
+                  Text(detail),
+                  const SizedBox(height: 8),
+                  MotionPress(
+                    child: FilledButton.icon(
+                      onPressed: onStart,
+                      icon: const Icon(Icons.play_arrow_rounded),
+                      label: const Text('شروع ۵ دقیقه مطالعه'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            AvaCompanion(celebrating: active, size: 66),
+          ],
+        ),
+      );
+}
+
+class StudyShortcuts extends StatelessWidget {
+  const StudyShortcuts({super.key, required this.actions});
+
+  final List<(World, String, VoidCallback)> actions;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, bounds) {
+          final singleColumn = bounds.maxWidth < 310 ||
+              MediaQuery.textScalerOf(context).scale(14) > 20;
+          final width =
+              singleColumn ? bounds.maxWidth : (bounds.maxWidth - 8) / 2;
+          return Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final (world, label, open) in actions)
+                SizedBox(
+                  width: width,
+                  child: DecoratedBox(
+                    decoration: apexSurface(context, world, radius: 16),
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: open,
+                        child: Padding(
+                          padding: const EdgeInsets.all(9),
+                          child: Row(
+                            children: [
+                              WorldMark(world, size: 36),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(label,
+                                    style:
+                                        Theme.of(context).textTheme.labelLarge),
+                              ),
+                              const Icon(Icons.chevron_left_rounded, size: 16),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      );
 }

@@ -153,11 +153,14 @@ class _StudyCompanionScreenState extends State<StudyCompanionScreen> {
       ),
     ];
     return Scaffold(
-      appBar: AppBar(title: const Text('همراه مطالعهٔ آوا')),
+      appBar: AppBar(title: const Text('همراه مطالعه')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const WorldScene(world: World.reward, title: 'تلاش‌های من', detail: 'قدم‌هایی را ببین که خودت برداشته‌ای.'),
+          const WorldScene(
+              world: World.reward,
+              title: 'تلاش‌های من',
+              detail: 'قدم‌هایی را ببین که خودت برداشته‌ای.'),
           Card(
             color: colors.primaryContainer,
             child: Padding(

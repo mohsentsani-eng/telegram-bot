@@ -27,8 +27,6 @@ dev_dependencies:
   record_platform_interface: ^1.6.0
 flutter:
   uses-material-design: true
-  assets:
-    - assets/worlds/
   fonts:
     - family: Vazirmatn
       fonts:

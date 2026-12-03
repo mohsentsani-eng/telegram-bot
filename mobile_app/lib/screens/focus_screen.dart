@@ -8,6 +8,7 @@ import '../services/focus_session.dart';
 import '../theme/apex_components.dart';
 import '../theme/apex_motion.dart';
 import 'apex_dashboard.dart';
+import '../theme/world_scene.dart';
 
 class FocusScreen extends StatefulWidget {
   const FocusScreen(
@@ -15,12 +16,13 @@ class FocusScreen extends StatefulWidget {
       required this.scope,
       this.challenge = false,
       this.initialMinutes,
-      this.transient = false});
+      this.transient = false,
+      this.autoStart = false});
 
   final String scope;
   final bool challenge;
   final int? initialMinutes;
-  final bool transient;
+  final bool transient, autoStart;
 
   @override
   State<FocusScreen> createState() => _FocusScreenState();
@@ -43,6 +45,10 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     if (widget.transient) {
       _busy = false;
+      if (widget.autoStart) {
+        _session = FocusSession.start(_minutes, DateTime.now());
+        _refreshTicker();
+      }
     } else {
       _prefs = SharedPreferences.getInstance();
       _load();
@@ -59,6 +65,9 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
         _busy = false;
       });
       _refreshTicker();
+      if (session == null && widget.autoStart) {
+        await _persist(FocusSession.start(_minutes, DateTime.now()));
+      }
     } catch (_) {
       if (mounted)
         setState(() {
@@ -264,86 +273,34 @@ class _FocusRoom extends StatelessWidget {
             : started
                 ? 'مکث کوتاه'
                 : 'آمادهٔ تمرکز';
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(26),
+    final colors = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: apexSurface(context, lit ? World.calendar : World.focus,
+          lifted: true),
       child: Stack(
         children: [
-          const Positioned.fill(
-            child: Image(
-              image: AssetImage('assets/worlds/focus-room.webp'),
-              fit: BoxFit.cover,
-              excludeFromSemantics: true,
-            ),
-          ),
-          const Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Color(0x380c1033),
-                    Color(0x000c1033),
-                    Color(0xf0131033)
-                  ],
-                  stops: [0, .63, 1],
-                ),
-              ),
-            ),
-          ),
-          Positioned.fill(
-            child: IgnorePointer(
-              child: AnimatedOpacity(
-                opacity: lit ? 1 : 0,
-                duration: motionDuration(context, 350),
-                child: const DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      center: Alignment(.83, .25),
-                      radius: .72,
-                      colors: [Color(0x5fffb960), Color(0x00ffb960)],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          if (running && !MediaQuery.disableAnimationsOf(context))
-            Positioned.fill(
-              child: IgnorePointer(
-                child: RepaintBoundary(
-                  child: MotionBeat(
-                    event: clock,
-                    milliseconds: 1000,
-                    child: const SizedBox.expand(),
-                    builder: (_, phase, child) => CustomPaint(
-                      painter: _WindowRain(phase),
-                      child: child,
-                    ),
-                  ),
-                ),
-              ),
-            ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 38, 12, 14),
+            padding: const EdgeInsets.fromLTRB(12, 30, 12, 14),
             child: Column(
               children: [
                 LayoutBuilder(
                   builder: (context, constraints) {
-                    final diameter = math.min(232.0, constraints.maxWidth);
+                    final diameter = math.min(198.0, constraints.maxWidth);
                     return Center(
                       child: SizedBox.square(
                         dimension: diameter,
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
-                            const DecoratedBox(
+                            DecoratedBox(
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: Color(0xe319153f),
+                                color: colors.surface,
                                 boxShadow: [
                                   BoxShadow(
-                                      color: Color(0x98675cff), blurRadius: 24),
+                                      color:
+                                          colors.primary.withValues(alpha: .14),
+                                      blurRadius: 18),
                                 ],
                               ),
                             ),
@@ -357,8 +314,8 @@ class _FocusRoom extends StatelessWidget {
                                   value: value,
                                   strokeWidth: 7,
                                   strokeCap: StrokeCap.round,
-                                  color: const Color(0xffc7fa85),
-                                  backgroundColor: const Color(0xffa997f1),
+                                  color: colors.primary,
+                                  backgroundColor: colors.outlineVariant,
                                   semanticsLabel: 'پیشرفت نوبت تمرکز',
                                 ),
                               ),
@@ -373,8 +330,8 @@ class _FocusRoom extends StatelessWidget {
                                     textAlign: TextAlign.center,
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                        color: Color(0xffeee6ff)),
+                                    style: TextStyle(
+                                        color: colors.onSurfaceVariant),
                                   ),
                                   Flexible(
                                     child: FittedBox(
@@ -386,7 +343,7 @@ class _FocusRoom extends StatelessWidget {
                                             .textTheme
                                             .displaySmall
                                             ?.copyWith(
-                                          color: Colors.white,
+                                          color: colors.onSurface,
                                           fontWeight: FontWeight.w700,
                                           fontFeatures: const [
                                             FontFeature.tabularFigures()
@@ -420,7 +377,7 @@ class _FocusRoom extends StatelessWidget {
                   tween: Tween(begin: 0.0, end: progress),
                   duration: motionDuration(context, 480),
                   builder: (_, value, __) => CustomPaint(
-                    size: const Size(130, 110),
+                    size: const Size(100, 84),
                     painter: _FocusSeedling(value),
                   ),
                 ),
@@ -429,7 +386,7 @@ class _FocusRoom extends StatelessWidget {
                     Expanded(
                       child: DecoratedBox(
                         decoration: BoxDecoration(
-                          color: const Color(0xffd9c2f5),
+                          color: colors.secondaryContainer,
                           borderRadius: BorderRadius.circular(18),
                         ),
                         child: Padding(
@@ -437,8 +394,9 @@ class _FocusRoom extends StatelessWidget {
                           child: Text(
                             complete
                                 ? 'خوب پیش رفتی! می‌توانی زمان مطالعه را به گزارش منتقل کنی.'
-                                : 'با هر دقیقه تمرکز، جوانهٔ آوا کمی بزرگ‌تر می‌شود.',
-                            style: const TextStyle(color: Color(0xff23163c)),
+                                : 'با هر دقیقه تمرکز، جوانهٔ تمرکز کمی بزرگ‌تر می‌شود.',
+                            style:
+                                TextStyle(color: colors.onSecondaryContainer),
                           ),
                         ),
                       ),
@@ -457,9 +415,8 @@ class _FocusRoom extends StatelessWidget {
             child: IconButton(
               tooltip: lit ? 'خاموش کردن نور صحنه' : 'روشن کردن نور صحنه',
               onPressed: onToggleLight,
-              color: const Color(0xfff1deff),
-              style: IconButton.styleFrom(
-                  backgroundColor: const Color(0xcf262040)),
+              color: colors.primary,
+              style: IconButton.styleFrom(backgroundColor: colors.surface),
               icon: Icon(
                   lit ? Icons.light_mode_rounded : Icons.light_mode_outlined),
             ),
@@ -537,29 +494,4 @@ class _FocusSeedling extends CustomPainter {
   @override
   bool shouldRepaint(_FocusSeedling oldDelegate) =>
       oldDelegate.progress != progress;
-}
-
-class _WindowRain extends CustomPainter {
-  const _WindowRain(this.phase);
-
-  final double phase;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rain = Paint()
-      ..strokeWidth = 1
-      ..strokeCap = StrokeCap.round;
-    for (var index = 0; index < 18; index++) {
-      final travel = (index * .271 + phase) % 1;
-      final x = size.width * (.14 + (index * .137 % 1) * .70);
-      final y = size.height * (.07 + travel * .59);
-      rain.color = const Color(0xff9ec8ff).withValues(
-        alpha: .35 * math.sin(math.pi * travel),
-      );
-      canvas.drawLine(Offset(x, y), Offset(x - 2, y + 9), rain);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_WindowRain oldDelegate) => oldDelegate.phase != phase;
 }
