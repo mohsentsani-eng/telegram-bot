@@ -14,6 +14,9 @@ from . import advisor_messages, db
 
 router = APIRouter()
 ITERATIONS = 310000
+PLAN_DAYS = ("شنبه", "یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه")
+PLAN_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+COACHING_TOPICS = {"review": "مرور", "plan": "تنظیم برنامه"}
 
 def _esc(value):
     return html.escape(str(value or ""))
@@ -104,11 +107,29 @@ def dashboard(req: Request):
         FROM ai_flags f JOIN students s ON s.id=f.student_id
         JOIN student_counselor_assignments a ON a.student_id=s.id AND a.active=1 AND a.counselor_id=?
         WHERE f.status='open' ORDER BY CASE f.severity WHEN 'urgent_review' THEN 1 WHEN 'followup' THEN 2 ELSE 3 END,f.id DESC LIMIT 50""", (co["id"],)).fetchall()
+    requests = c.execute(
+        """SELECT s.id student_id,s.first_name,s.last_name,r.subject,q.topic,q.created_at
+           FROM student_counselor_assignments a
+           JOIN students s ON s.id=a.student_id
+           JOIN mobile_coaching_requests q ON q.assignment_id=a.id
+           JOIN mobile_study_activities r ON r.id=q.activity_id AND r.student_id=s.id
+           LEFT JOIN mobile_report_feedback f ON f.activity_id=r.id AND f.assignment_id=a.id
+           WHERE a.active=1 AND a.counselor_id=? AND f.activity_id IS NULL
+           ORDER BY q.created_at,r.id LIMIT 50""", (co["id"],),
+    ).fetchall()
     c.close()
+    queue = "".join(
+        f"<tr><td><a href='/counselor/student/{r['student_id']}#apex-reports'>"
+        f"{_esc(r['first_name'])} {_esc(r['last_name'])}</a></td><td>{_esc(r['subject'])}</td>"
+        f"<td>{_esc(COACHING_TOPICS.get(r['topic']))}</td><td>{_esc(r['created_at'])}</td></tr>"
+        for r in requests
+    )
     trs = "".join(f"<tr><td><a href='/counselor/student/{r['id']}'>{_esc(r['first_name'])} {_esc(r['last_name'])}</a></td><td>{_esc(r['grade'])}</td><td>{_esc(r['track'])}</td><td>{_esc(r['last_report'] or 'هنوز ندارد')}</td><td>{r['open_followups']}</td></tr>" for r in students)
     frows = "".join(f"<tr><td><a href='/counselor/student/{r['student_id']}'>{_esc(r['first_name'])} {_esc(r['last_name'])}</a></td><td>{_esc(r['severity'])}</td><td>{_esc(r['reason'])}</td><td>{_esc(r['created_at'])}</td></tr>" for r in flags)
     body = f"""<h2>داشبورد من</h2><div class="grid"><div class="card">دانش‌آموزان تخصیص‌یافته<h2>{len(students)}</h2></div><div class="card">موارد نیازمند بررسی<h2>{len(flags)}</h2></div></div>
 <p class="muted">فقط پرونده‌هایی نمایش داده می‌شوند که در حال حاضر به شما تخصیص فعال دارند.</p>
+<h2>درخواست‌های بی‌پاسخ Apex360</h2>
+<table><tr><th>دانش‌آموز</th><th>درس</th><th>درخواست</th><th>زمان (UTC)</th></tr>{queue or '<tr><td colspan="4">درخواست بی‌پاسخی وجود ندارد.</td></tr>'}</table>
 <h2>پرونده دانش‌آموزان</h2><table><tr><th>نام</th><th>پایه</th><th>رشته</th><th>آخرین گزارش</th><th>پیگیری باز</th></tr>{trs or '<tr><td colspan="5">هنوز دانش‌آموزی به شما تخصیص داده نشده است.</td></tr>'}</table>
 <h2>موارد نیازمند بررسی</h2><table><tr><th>دانش‌آموز</th><th>اولویت</th><th>خلاصه</th><th>تاریخ</th></tr>{frows or '<tr><td colspan="4">مورد بازی ثبت نشده است.</td></tr>'}</table>
 <div class="warn">جزئیات حساس دانش‌آموز در پیام تلگرام ارسال نمی‌شود؛ اطلاعات پرونده فقط در پنل امن دیده می‌شود.</div>"""
@@ -142,6 +163,12 @@ def student_page(req: Request, student_id: int):
            ORDER BY (q.topic IS NOT NULL AND f.message IS NULL) DESC,
                     r.client_created_at DESC,r.id DESC LIMIT 45""", (co["id"], student_id),
     ).fetchall()
+    summary = c.execute(
+        """SELECT COUNT(*) reports, COUNT(DISTINCT date(client_created_at)) study_days,
+                  COALESCE(SUM(duration_minutes),0) minutes, COALESCE(SUM(test_count),0) tests
+           FROM mobile_study_activities
+           WHERE student_id=? AND julianday(client_created_at) BETWEEN julianday('now','-7 days') AND julianday('now')""", (student_id,),
+    ).fetchone()
     equation_help = c.execute(
         """SELECT h.question_id,h.answer,h.hint_count,h.mistake_count,h.created_at
            FROM mobile_equation_help h
@@ -174,6 +201,15 @@ def student_page(req: Request, student_id: int):
         f"{_esc(r['message'])}</textarea><button>ارسال بازخورد</button></form></td></tr>"
         for r in mobile_reports
     )
+    pending = next((r for r in mobile_reports if r["topic"] and not r["message"]), None)
+    suggestion = ""
+    if pending:
+        action = COACHING_TOPICS[pending["topic"]]
+        suggestion = (
+            f'<p class="muted">پیشنهاد برای برنامه: یک نوبت کوتاه برای '
+            f'{_esc(action)} درس «{_esc(pending["subject"])}» در نظر بگیرید. '
+            f'این درس در درخواست بی‌پاسخ دانش‌آموز آمده است.</p>'
+        )
     context = db.mobile_counselor_plan(student_id)
     plan = context["plan"]
     if not context["assignment"] or context["assignment"]["id"] != s["assignment_id"]:
@@ -228,20 +264,23 @@ def student_page(req: Request, student_id: int):
     nrows = "".join(f"<li>{_esc(n['note'])} <span class='muted'>({_esc(n['created_at'])})</span></li>" for n in notes)
     furows = "".join(f"<tr><td>{_esc(f['followup_type'])}</td><td>{_esc(f['priority'])}</td><td>{_esc(f['due_at'] or '—')}</td><td>{_esc(f['note'])}</td><td><form method='post' action='/counselor/followup/{f['id']}/complete'><input type='hidden' name='student_id' value='{student_id}'><button>تکمیل شد</button></form></td></tr>" for f in followups)
     body = f"""<h2>پرونده {_esc(s['first_name'])} {_esc(s['last_name'])}</h2><p>پایه: {_esc(s['grade'])} | رشته: {_esc(s['track'])}</p>
+<div class="card"><h3>عملکرد هفت روز اخیر در Apex360</h3>
+<p>{summary['reports']} گزارش · {summary['study_days']} روز فعالیت · {summary['minutes']} دقیقه · {summary['tests']} تست ثبت‌شده</p></div>
 {help_card}
 {advisor_card}
 <div class="card"><h3>ثبت یادداشت مشاور</h3><form method="post" action="/counselor/student/{student_id}/note"><textarea name="note" required maxlength="4000" placeholder="خلاصه جلسه، نکته مهم، اقدام بعدی..."></textarea><button>ثبت یادداشت</button></form></div>
 <div class="card"><h3>ثبت پیگیری جدید</h3><form method="post" action="/counselor/student/{student_id}/followup"><label>نوع پیگیری</label><select name="followup_type"><option value="general">عمومی</option><option value="study_plan">برنامه درسی</option><option value="parent_contact">تماس با والدین</option><option value="daily_report_followup">گزارش روزانه</option></select><label>اولویت</label><select name="priority"><option value="normal">عادی</option><option value="high">بالا</option><option value="urgent">فوری</option></select><label>زمان پیگیری (اختیاری)</label><input name="due_at" placeholder="2026-10-12 16:00"><label>یادداشت</label><textarea name="note" maxlength="2000"></textarea><button>ثبت پیگیری</button></form></div>
-<div class="card"><h3>انتشار برنامه مشاور در Apex360</h3><p>{plan_status}</p>
+<div class="card"><h3>انتشار برنامه مشاور در Apex360</h3><p>{plan_status}</p>{suggestion}
 <form method="post" action="/counselor/student/{student_id}/plan">
 <input type="hidden" name="csrf" value="{_esc(plan_token)}">
 <label>عنوان برنامه<input name="title" maxlength="100" required></label>
 <label>هر فعالیت در یک خط با قالب روز | شروع | پایان | درس
-<textarea name="schedule" maxlength="4000" required placeholder="شنبه | 16:00 | 16:45 | ریاضی"></textarea></label>
+<textarea name="schedule" maxlength="4000" required placeholder="شنبه | ۱۶:۰۰ | ۱۶:۴۵ | ریاضی"></textarea></label>
+<p class="muted">بازه‌ها به ترتیب هفته مرتب می‌شوند. بازه‌های یک روز نباید هم‌پوشانی داشته باشند.</p>
 <label>تکلیف‌ها (اختیاری)، هر خط: تاریخ میلادی | شرح
 <textarea name="tasks" maxlength="4000" placeholder="2026-12-09 | حل تمرین‌های معادله"></textarea></label>
 <button>انتشار برنامه</button></form></div>
-<h3>گزارش‌های Apex360</h3><table><tr><th>زمان (UTC)</th><th>درس</th><th>فعالیت</th><th>دقیقه</th><th>تست</th><th>بازخورد دانش‌آموز</th></tr>{mrows or '<tr><td colspan="6">هنوز گزارشی دریافت نشده است.</td></tr>'}</table>
+<h3 id="apex-reports">گزارش‌های Apex360</h3><table><tr><th>زمان (UTC)</th><th>درس</th><th>فعالیت</th><th>دقیقه</th><th>تست</th><th>بازخورد دانش‌آموز</th></tr>{mrows or '<tr><td colspan="6">هنوز گزارشی دریافت نشده است.</td></tr>'}</table>
 <h3>یادداشت‌های اخیر</h3><ul>{nrows or '<li>یادداشتی ثبت نشده است.</li>'}</ul>
 <h3>پیگیری‌های باز</h3><table><tr><th>نوع</th><th>اولویت</th><th>زمان</th><th>یادداشت</th><th>عملیات</th></tr>{furows or '<tr><td colspan="5">پیگیری بازی وجود ندارد.</td></tr>'}</table>
 <h3>گزارش‌های روزانه</h3><table><tr><th>تاریخ</th><th>ساعت</th><th>اجرای برنامه</th><th>تمرین</th><th>مشکل اصلی</th><th>حال روحی</th><th>استرس</th><th>انگیزه</th><th>وضعیت</th></tr>{rrows or '<tr><td colspan="9">گزارشی ثبت نشده است.</td></tr>'}</table>
@@ -338,7 +377,6 @@ def publish_plan(req: Request, student_id: int, title: str = Form(..., max_lengt
     if not token or not secrets.compare_digest(token.encode(), csrf.encode()):
         raise HTTPException(403, "invalid_form_token")
     blocks = []
-    days = {"شنبه", "یکشنبه", "دوشنبه", "سه‌شنبه", "سه شنبه", "چهارشنبه", "پنجشنبه", "جمعه"}
     for line in schedule.splitlines():
         if not line.strip():
             continue
@@ -346,7 +384,9 @@ def publish_plan(req: Request, student_id: int, title: str = Form(..., max_lengt
         if len(fields) != 4:
             raise HTTPException(422, "invalid_plan_row")
         day, start, end, subject = fields
-        if (day not in days or not 1 <= len(subject) <= 80
+        day = "سه‌شنبه" if day == "سه شنبه" else day
+        start, end = start.translate(PLAN_DIGITS), end.translate(PLAN_DIGITS)
+        if (day not in PLAN_DAYS or not 1 <= len(subject) <= 80
                 or not all(re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", t) for t in (start, end))
                 or start >= end):
             raise HTTPException(422, "invalid_plan_row")
@@ -355,11 +395,16 @@ def publish_plan(req: Request, student_id: int, title: str = Form(..., max_lengt
         blocks.append([day, 60 * start_hour + start_minute, 60 * end_hour + end_minute, subject])
     if not title.strip() or not 1 <= len(blocks) <= 60:
         raise HTTPException(422, "invalid_plan")
+    blocks.sort(key=lambda block: (PLAN_DAYS.index(block[0]), block[1]))
+    for previous, following in zip(blocks, blocks[1:]):
+        if previous[0] == following[0] and previous[2] > following[1]:
+            raise HTTPException(422, "overlapping_plan_blocks")
     dated = []
     for line in tasks.splitlines():
         if not line.strip():
             continue
         due, sep, label = (part.strip() for part in line.partition("|"))
+        due = due.translate(PLAN_DIGITS)
         try:
             if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", due):
                 raise ValueError()

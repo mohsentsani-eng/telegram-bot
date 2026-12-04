@@ -86,6 +86,12 @@ void main() {
     await tap('سه‌چهارم');
     await tap('ادامه');
     expect(find.text('۱ پاسخ درست از ۲'), findsOneWidget);
+    final missed = find.textContaining('منفی سه');
+    expect(missed, findsOneWidget);
+    await tester.ensureVisible(missed);
+    await tester.tap(missed);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('هفت گام به راست'), findsOneWidget);
     await tap('تمرین دوبارهٔ ۱ سؤال');
     expect(find.textContaining('منفی سه'), findsOneWidget);
     await tap('۴');

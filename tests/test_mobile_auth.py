@@ -238,7 +238,13 @@ def test_local_api_login_plan_and_report_retry(tmp_path, monkeypatch):
     assert client.post(publish_url, data={**form, "csrf": "wrong"}).status_code == 403
     assert client.post(publish_url, data={**form, "schedule": "شنبه | 18:50 | 18:45 | علوم"}).status_code == 422
     assert client.post(f"/counselor/student/{other}/plan", data=form).status_code == 403
-    assert client.post(publish_url, data=form, follow_redirects=False).status_code == 303
+    collision = client.post(publish_url, data={
+        **form, "schedule": "سه شنبه | ۱۸:۰۰ | ۱۸:۴۵ | علوم\nسه‌شنبه | 18:30 | 19:00 | ریاضی",
+    })
+    assert collision.status_code == 422 and collision.json()["detail"] == "overlapping_plan_blocks"
+    assert client.post(publish_url, data={
+        **form, "schedule": "شنبه | ۱۸:۰۰ | ۱۸:۴۵ | علوم",
+    }, follow_redirects=False).status_code == 303
     assert client.get(route, headers=headers).json()["plan"]["schedule"] == [["شنبه", 1080, 1125, "علوم"]]
 
     db.assign_counselor(STUDENT_ID, db.add_counselor("مشاور تازه"))
@@ -376,7 +382,10 @@ def test_v18_central_https_with_synthetic_accounts(tmp_path, monkeypatch, https_
                        follow_redirects=False).headers["location"] == "/admin/login"
 
     manager = central
-    assignment_form = manager.get(f"/admin/student/{student}/reports")
+    roster_url = "/admin/students?unassigned=true"
+    student_link = f"/admin/student/{student}/reports"
+    assert student_link in manager.get(roster_url).text
+    assignment_form = manager.get(student_link)
     assignment_csrf = re.search(r'name="csrf" value="([^"]+)"', assignment_form.text)[1]
     assert manager.post(assignment_url, data={"counselor_id": counselor}).status_code == 403
     assert manager.post(assignment_url, data={
@@ -387,6 +396,8 @@ def test_v18_central_https_with_synthetic_accounts(tmp_path, monkeypatch, https_
     }, follow_redirects=False).status_code == 303
     assigned = central.get(context, headers=headers).json()["assignment"]
     assert assigned["name"] == "مشاور آزمایشی ترنم"
+    assert student_link not in manager.get(roster_url).text
+    assert assigned["name"] in manager.get("/admin/students").text
 
     counselor_web = make_client()
     portal = f"/counselor/student/{student}"
@@ -432,9 +443,12 @@ def test_v18_central_https_with_synthetic_accounts(tmp_path, monkeypatch, https_
     assert central.post(receipt_path, headers=headers).json() == receipt
     assert "دریافت توسط دانش‌آموز تأیید شده" in counselor_web.get(portal).text
 
+    from datetime import datetime, timedelta, timezone
+
     event = {
         "event_id": "demo-v16-report-001", "subject": "زیست", "activity_type": "study",
-        "duration_minutes": 45, "test_count": 12, "created_at": "2026-11-27T12:00:00Z",
+        "duration_minutes": 45, "test_count": 12,
+        "created_at": (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat(),
     }
     submit = "/api/v1/mobile/student/study-activities/sync"
     assert central.post(submit, json={"activities": [event, event]}, headers=headers).json() == {
@@ -572,6 +586,7 @@ def test_v18_central_https_with_synthetic_accounts(tmp_path, monkeypatch, https_
     assert counselor_web.post(f"{portal}/feedback", data={**message, "csrf": "invalid"}).status_code == 403
     assert counselor_web.post(f"/counselor/student/{second['id']}/feedback", data=message).status_code == 404
     assert counselor_web.post(f"{portal}/feedback", data=message, follow_redirects=False).status_code == 303
+    assert f"href='{portal}#apex-reports'" not in counselor_web.get("/counselor").text
     assert central.get(feedback_path, headers=other_headers).json() == {"feedback": []}
     feedback = central.get(feedback_path, headers=headers).json()["feedback"]
     assert [(row["event_id"], row["message"]) for row in feedback] == [

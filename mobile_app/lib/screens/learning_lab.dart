@@ -394,6 +394,16 @@ class _LearningLabState extends State<LearningLab> {
                         icon: const Icon(Icons.replay_rounded),
                         label: Text('تمرین دوبارهٔ ${fa(_missed.length)} سؤال'),
                       ),
+                      for (final card in _missed)
+                        ExpansionTile(
+                          title: Text(card.question),
+                          children: [
+                            ListTile(
+                              title: Text(card.options[card.correct]),
+                              subtitle: Text(card.explanation),
+                            ),
+                          ],
+                        ),
                     ],
                     TextButton(
                       onPressed: _writing ? null : () => setState(_reset),

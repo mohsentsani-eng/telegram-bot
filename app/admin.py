@@ -1,3 +1,4 @@
+from contextlib import closing
 import os
 import csv
 import io
@@ -290,17 +291,29 @@ def marketing(req: Request):
 
 
 @app.get("/admin/students", response_class=HTMLResponse)
-def students(req: Request):
+def students(req: Request, unassigned: bool = False):
     if (g := guard(req)):
         return g
 
-    rows = db.list_students()
+    with closing(db.conn()) as c:
+        rows = c.execute(
+            """SELECT s.*, (SELECT co.name FROM student_counselor_assignments a
+                            JOIN counselors co ON co.id=a.counselor_id AND co.active=1
+                            WHERE a.student_id=s.id AND a.active=1
+                            ORDER BY a.id DESC LIMIT 1) counselor_name
+               FROM students s WHERE ?=0 OR (s.registered=1 AND NOT EXISTS (
+                   SELECT 1 FROM student_counselor_assignments a
+                   JOIN counselors co ON co.id=a.counselor_id AND co.active=1
+                   WHERE a.student_id=s.id AND a.active=1
+               )) ORDER BY s.id DESC LIMIT 500""", (unassigned,),
+        ).fetchall()
     trs = "".join(
         f"<tr><td>{r['id']}</td>"
         f"<td>{esc(r['first_name'])} {esc(r['last_name'])}</td>"
         f"<td>{esc(r['grade'])}</td><td>{esc(r['track'])}</td>"
         f"<td>{esc(r['city'])}</td><td>{esc(r['phone'])}</td>"
         f"<td>{esc(r['referral_source'])}</td>"
+        f"<td>{esc(r['counselor_name'] or 'بدون تخصیص')}</td>"
         f"<td><div class='actions' style='margin:0'>"
         f"<a class='btn' href='/admin/student/{r['id']}'>مشاهده پرونده</a>"
         f"<a class='btn primary' href='/admin/student/{r['id']}/reports'>گزارش‌ها و تخصیص مشاور</a>"
@@ -311,9 +324,11 @@ def students(req: Request):
     body = (
         "<h1>پرونده دانش‌آموزان</h1>"
         "<p class='muted'>برای تخصیص دانش‌آموز به مشاور، از گزینه «گزارش‌ها و تخصیص مشاور» در ردیف همان دانش‌آموز استفاده کنید.</p>"
+        "<p><a href='/admin/students'>همهٔ پرونده‌ها</a> · "
+        "<a href='/admin/students?unassigned=true'>پرونده‌های بدون مشاور</a></p>"
         "<table><tr><th>ID</th><th>نام</th><th>پایه</th><th>رشته</th>"
-        "<th>شهر</th><th>تلفن</th><th>منبع جذب</th><th>عملیات</th></tr>"
-        + trs
+        "<th>شهر</th><th>تلفن</th><th>منبع جذب</th><th>مشاور فعال</th><th>عملیات</th></tr>"
+        + (trs or "<tr><td colspan='9'>پرونده‌ای در این نما وجود ندارد.</td></tr>")
         + "</table>"
     )
     return page("دانش‌آموزان", body)
