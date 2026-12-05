@@ -73,12 +73,12 @@ abstract final class AppTheme {
       ),
       textTheme: const TextTheme(
         headlineSmall: TextStyle(
-          fontSize: 24,
+          fontSize: 21,
           fontWeight: FontWeight.w700,
           height: 1.42,
         ),
         titleLarge: TextStyle(
-          fontSize: 19,
+          fontSize: 17,
           fontWeight: FontWeight.w700,
           height: 1.45,
         ),

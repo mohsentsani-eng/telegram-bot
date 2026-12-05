@@ -52,8 +52,8 @@ class StudentNavigation extends StatelessWidget {
                           children: [
                             AnimatedContainer(
                               duration: motionDuration(context, 200),
-                              width: 49,
-                              height: 33,
+                              width: 46,
+                              height: 29,
                               alignment: Alignment.center,
                               decoration: BoxDecoration(
                                 color: selected == index
@@ -62,7 +62,7 @@ class StudentNavigation extends StatelessWidget {
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: FieldMark(icon,
-                                  size: 26, quiet: selected != index),
+                                  size: 23, quiet: selected != index),
                             ),
                             const SizedBox(height: 3),
                             Text(

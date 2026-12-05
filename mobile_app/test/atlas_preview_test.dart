@@ -1,6 +1,11 @@
 import 'dart:convert';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:taranom_hamdeli/screens/advisor_screen.dart';
+import 'package:taranom_hamdeli/services/mobile_auth_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -40,6 +45,7 @@ void main() {
           'tasks': [{'date': day, 'title': 'مرور علوم', 'done': false, 'plannedMinutes': 25}],
           'reports': [{'date': day, 'subject': 'علوم', 'minutes': 15, 'tests': 3, 'satisfaction': 7, 'mood': 3, 'stress': 2}],
         });
+        FlutterSecureStorage.setMockInitialValues({});
         SharedPreferences.setMockInitialValues({'apex360_offline_v1': fixture, 'apex360_dark_mode': dark});
         const boundary = ValueKey('atlas-capture');
         Future<void> open(Widget page) async {
@@ -61,14 +67,51 @@ void main() {
         await check('login');
         await open(const ApexDemoScreen());
         await check('home');
+        for (final (label, key) in [('برنامه شخصی','plan'), ('گزارش','report'), ('پیشرفت','progress')]) {
+          await tester.tap(find.descendant(of: find.byKey(const ValueKey('apex-offline-navigation')), matching: find.text(label)));
+          await tester.pumpAndSettle();
+          await check(key);
+        }
         final mission = find.text('نقشهٔ مأموریت‌های امروز');
         await Scrollable.ensureVisible(tester.element(mission), alignment: .04);
         await tester.pumpAndSettle();
         await check('mission');
-        for (final (label, key) in [('برنامه شخصی','plan'), ('گزارش','report'), ('پیشرفت','progress'), ('حساب','account')]) {
-          await tester.tap(find.descendant(of: find.byKey(const ValueKey('apex-offline-navigation')), matching: find.text(label)));
+        await Scrollable.ensureVisible(tester.element(find.text('اولین قدم')), alignment: .24);
+        await tester.pumpAndSettle();
+        await check('medals');
+        await tester.tap(find.text('حساب'));
+        await tester.pumpAndSettle();
+        await check('account');
+        await tester.tap(find.text('مشاور من'));
+        await tester.pumpAndSettle();
+        await check('advisor');
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+        if (const String.fromEnvironment('API_BASE_URL').isNotEmpty) {
+          final origin = Uri.parse(const String.fromEnvironment('API_BASE_URL')).origin;
+          FlutterSecureStorage.setMockInitialValues({
+            'mobile_session_origin': origin, 'mobile_access_token': 'fixture', 'cached_student_id': '41',
+          });
+          final auth = MobileAuthService(client: MockClient((req) async {
+            final data = switch (req.url.path.split('/').last) {
+              'counselor' => {'assignment': {'id': 7, 'name': 'مشاور آزمایشی'},
+                              'plan': {'id': 1, 'title': 'برنامهٔ مرور علوم'}},
+              'messages' => {'assignment_id': 7, 'messages': [
+                {'id': 11, 'author': 'counselor', 'text': 'تمرین امروز چطور پیش رفت؟', 'read_at': null}
+              ]},
+              'feedback' => {'feedback': [{'subject': 'علوم', 'message': 'مثال دوم را دوباره مرور کن.'}]},
+              _ => throw StateError('Unexpected fixture request'),
+            };
+            return http.Response.bytes(utf8.encode(jsonEncode(data)), 200,
+                headers: {'content-type': 'application/json; charset=utf-8'});
+          }));
+          await open(AdvisorScreen(auth: auth, studentId: 41, onPlan: () {}));
+          expect(find.text('تمرین امروز چطور پیش رفت؟'), findsOneWidget);
+          await check('advisor-account');
+          await tester.tap(find.text('بازخوردهای مشاور'));
           await tester.pumpAndSettle();
-          await check(key);
+          expect(find.text('مثال دوم را دوباره مرور کن.'), findsOneWidget);
+          await check('feedback');
         }
         expect((await SharedPreferences.getInstance()).getString('apex360_offline_v1'), fixture);
       });

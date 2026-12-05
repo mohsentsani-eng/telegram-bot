@@ -256,19 +256,27 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
           ),
         ),
         bottomNavigationBar: StudentNavigation(
-          selected: _selectedIndex,
-          onSelect: _goToTab,
-          destinations: const [
-            (FieldIcon.home, 'خانه'),
-            (FieldIcon.plan, 'برنامه'),
-            (FieldIcon.book, 'آزمون‌ها'),
-            (FieldIcon.report, 'گزارش'),
-            (FieldIcon.account, 'حساب من'),
-          ],
+          selected: _selectedIndex == 4 ? -1 : _selectedIndex,
+          onSelect: (index) {
+            if (index == 4) {
+              _openAdvisor();
+            } else {
+              _goToTab(index);
+            }
+          },
+          destinations: _destinations,
         ),
       ),
     );
   }
+
+  static const _destinations = [
+            (FieldIcon.home, 'خانه'),
+            (FieldIcon.plan, 'برنامه'),
+            (FieldIcon.book, 'آزمون‌ها'),
+            (FieldIcon.report, 'گزارش'),
+            (FieldIcon.chat, 'مشاور من'),
+  ];
 
   Future<void> _openAdvisor() async {
     int? id;
@@ -284,6 +292,11 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
           textDirection: TextDirection.rtl,
           child: AdvisorScreen(
             studentId: id,
+            navigation: StudentNavigation(selected: 4, destinations: _destinations, onSelect: (index) {
+              if (index == 4) return;
+              Navigator.of(context).pop();
+              _goToTab(index);
+            }),
             onSignIn: id == null
                 ? () {
                     Navigator.of(context).pop();
@@ -405,7 +418,6 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                     StudyReportCharts(entries: entries, now: now),
                     if (_learningScope case final String scope)
                       SavedEquationSkillMap(scope: scope),
-                    RewardsEntry(momentum: momentum),
                     StudyAchievements(momentum: momentum),
                   ],
                 ),
@@ -423,6 +435,8 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
             Row(
               children: [
                 const Expanded(child: TaranomBrand()),
+                IconButton(tooltip: 'حساب من', icon: const Icon(Icons.account_circle_outlined),
+                  onPressed: () => _goToTab(4)),
                 if (MobileAuthService.isLocalTest)
                   const Chip(label: Text('حساب آزمایشی'))
                 else
@@ -451,24 +465,11 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
             ),
             const SizedBox(height: 12),
             StudyShortcuts(actions: [
-              (
-                World.calendar,
-                _newPlan ? 'برنامهٔ جدید' : 'برنامهٔ درسی',
-                () => _goToTab(1)
-              ),
-              (World.learning, 'آزمون و تمرین', () => _goToTab(2)),
-              (World.advisor, 'مشاور من', _openAdvisor),
+              if (_newPlan) (World.calendar, 'برنامهٔ جدید', () => _goToTab(1)),
+              (World.sanctuary, 'حال امروز', () => _openTool(wellbeing: true)),
               (World.progress, 'رشد من', openProgress),
             ]),
             const SizedBox(height: 6),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const WorldMark(World.sanctuary, size: 38),
-              title: const Text('حال امروز'),
-              subtitle: const Text('اختیاری · پیشنهاد متناسب با حال تو'),
-              trailing: const Icon(Icons.chevron_left),
-              onTap: () => _openTool(wellbeing: true),
-            ),
             if (_learningScope case final String scope)
               LearningStart(
                 key: ValueKey(_learningRevision),
@@ -534,29 +535,6 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                   ),
                 ));
               },
-            ),
-            RewardsEntry(momentum: momentum),
-            MissionBoard(
-              momentum: momentum,
-              lowEnergy: _lowEnergy,
-              onStartMission: (minutes) => _openTool(
-                wellbeing: false,
-                initialMinutes: minutes,
-                challenge: minutes == 5,
-                autoStart: true,
-              ),
-              onFocus: () => _openTool(wellbeing: false),
-              onReport: () => _goToTab(3),
-            ),
-            ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              title: const Text('ابزارهای مطالعه'),
-              children: [
-                JourneyActions(
-                  onMood: () => _openTool(wellbeing: true),
-                  onProgress: openProgress,
-                ),
-              ],
             ),
             if (pending > 0)
               Card(

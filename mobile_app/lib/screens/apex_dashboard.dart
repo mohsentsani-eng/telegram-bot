@@ -21,7 +21,6 @@ class ApexDashboard extends StatelessWidget {
     this.recentMood,
     this.learningStart,
     this.onQuickStart,
-    this.onAdvisor,
     this.onPractice,
     this.onStartMission,
     this.onTaskReport,
@@ -41,7 +40,7 @@ class ApexDashboard extends StatelessWidget {
   final List<Map<String, dynamic>> tasks;
   final StudyMomentum momentum;
   final VoidCallback onPlan, onReport, onFocus, onMood, onProgress;
-  final VoidCallback? onQuickStart, onAdvisor, onPractice;
+  final VoidCallback? onQuickStart, onPractice;
   final ValueChanged<int>? onStartMission;
   final ValueChanged<Map<String, dynamic>>? onTaskReport;
   final void Function(Map<String, dynamic>, bool) onToggleTask;
@@ -82,23 +81,11 @@ class ApexDashboard extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         StudyShortcuts(actions: [
-          (World.calendar, 'برنامهٔ درسی', onPlan),
           if (onPractice case final open?)
             (World.learning, 'آزمون و تمرین', open),
-          if (onAdvisor case final open?) (World.advisor, 'مشاور من', open),
-          (World.progress, 'رشد من', onProgress),
+          (World.sanctuary, 'حال امروز', onMood),
         ]),
         const SizedBox(height: 12),
-        Card(
-          child: ListTile(
-            contentPadding: const EdgeInsetsDirectional.fromSTEB(12, 4, 10, 4),
-            leading: const WorldMark(World.sanctuary, size: 37),
-            title: const Text('حال امروز'),
-            subtitle: const Text('اختیاری · پیشنهاد متناسب با حال تو'),
-            trailing: const Icon(Icons.chevron_left),
-            onTap: onMood,
-          ),
-        ),
         Wrap(
           children: [
             TextButton.icon(
@@ -161,83 +148,8 @@ class ApexDashboard extends StatelessWidget {
           ),
         const SizedBox(height: 12),
         if (learningStart != null) learningStart!,
-        MissionBoard(
-          momentum: momentum,
-          lowEnergy: recentMood != null && recentMood! <= 2,
-          onStartMission: onStartMission,
-          onFocus: onFocus,
-          onReport: onReport,
-        ),
-        RewardsEntry(momentum: momentum),
         const SizedBox(height: 14),
       ],
-    );
-  }
-}
-
-class JourneyActions extends StatelessWidget {
-  const JourneyActions({
-    super.key,
-    required this.onMood,
-    required this.onProgress,
-  });
-  final VoidCallback onMood, onProgress;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final (index, (label, icon, bg, fg, action)) in [
-            (
-              'حال روزانه',
-              Icons.sentiment_satisfied_alt,
-              c.secondaryContainer,
-              c.onSecondaryContainer,
-              onMood,
-            ),
-            (
-              'پیشرفت من',
-              Icons.explore_outlined,
-              c.tertiaryContainer,
-              c.onTertiaryContainer,
-              onProgress,
-            ),
-          ].indexed) ...[
-            if (index > 0) const SizedBox(width: 8),
-            Expanded(
-              child: Material(
-                color: bg,
-                borderRadius: BorderRadius.circular(20),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(20),
-                  onTap: action,
-                  child: Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: Column(
-                      children: [
-                        Icon(icon, color: fg, size: 25),
-                        const SizedBox(height: 4),
-                        Text(
-                          label,
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context)
-                              .textTheme
-                              .labelLarge
-                              ?.copyWith(color: fg),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
     );
   }
 }
@@ -427,43 +339,30 @@ class ProgressRing extends StatelessWidget {
   }
 }
 
-class RewardsEntry extends StatelessWidget {
-  const RewardsEntry({super.key, required this.momentum});
-
-  final StudyMomentum momentum;
-
-  @override
-  Widget build(BuildContext context) => Card(
-        child: ListTile(
-          leading: const WorldMark(World.reward),
-          title: const Text('سطح و پاداش‌ها'),
-          subtitle: Text('${fa(momentum.points)} امتیاز تلاش'),
-          trailing: const Icon(Icons.chevron_left),
-          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-            builder: (_) => Directionality(
-              textDirection: TextDirection.rtl,
-              child: Scaffold(
-                appBar: AppBar(title: const Text('سطح و پاداش‌ها')),
-                body: WorldBackdrop(
-                  world: World.reward,
-                  child: ListView(
-                    padding: const EdgeInsets.all(14),
-                    children: [StudyAchievements(momentum: momentum)],
-                  ),
-                ),
-              ),
-            ),
-          )),
-        ),
-      );
-}
-
 const _studyLevels = [
   (0, 'آغازگر'),
   (1, 'ره‌جو'),
   (3, 'راه‌بلد'),
   (7, 'کاوشگر'),
 ];
+
+class _MedalPin extends StatelessWidget {
+  const _MedalPin(this.medal, {required this.earned});
+  final StudyMedal medal;
+  final bool earned;
+
+  @override
+  Widget build(BuildContext context) {
+    final pin = Image.asset('assets/medals/${medal.name}.webp',
+        width: 48, height: 48, excludeFromSemantics: true);
+    return earned ? pin : ColorFiltered(
+      colorFilter: const ColorFilter.matrix([
+        .21,.72,.07,0,0, .21,.72,.07,0,0, .21,.72,.07,0,0, 0,0,0,.62,0,
+      ]),
+      child: pin,
+    );
+  }
+}
 
 class StudyMedalNotice extends StatelessWidget {
   const StudyMedalNotice(this.medal, {super.key});
@@ -472,8 +371,8 @@ class StudyMedalNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
         children: [
-          ExpeditionSeal(
-              stage: medal.index, earned: true, celebrateOnMount: true),
+          MotionBeat(event: medal, milliseconds: 380, builder: motionArrival,
+              child: _MedalPin(medal, earned: true)),
           const SizedBox(width: 14),
           Expanded(child: Text('نشان تازه · ${medal.title}')),
         ],
@@ -592,8 +491,7 @@ class StudyAchievements extends StatelessWidget {
             for (final medal in StudyMedal.values)
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: ExpeditionSeal(
-                    stage: medal.index, earned: medal.earned(momentum)),
+                leading: _MedalPin(medal, earned: medal.earned(momentum)),
                 title: Text(medal.title),
                 subtitle: Text(medal.detail),
                 trailing: Icon(
@@ -1171,7 +1069,7 @@ class StudyLaunch extends StatelessWidget {
                         celebrating: active && (mood == null || mood! > 2),
                         mood: mood,
                         onInteract: () => _openChoices(context),
-                        size: 74),
+                        size: 76),
                   ),
                 ],
               ),
@@ -1242,7 +1140,7 @@ class StudyShortcuts extends StatelessWidget {
           final columns = bounds.maxWidth < 305 ||
                   MediaQuery.textScalerOf(context).scale(14) > 18
               ? 2
-              : 4;
+              : math.min(actions.length, 4);
           final width = (bounds.maxWidth - (columns - 1) * gap) / columns;
           final colors = Theme.of(context).colorScheme;
           return Wrap(
@@ -1266,7 +1164,7 @@ class StudyShortcuts extends StatelessWidget {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            WorldMark(world, size: 36),
+                            WorldMark(world, size: 27),
                             const SizedBox(height: 4),
                             Text(
                               label,

@@ -133,12 +133,12 @@ class _WorldSceneState extends State<WorldScene> {
         decoration: apexSurface(context, _lit ? World.calendar : widget.world,
             lifted: true),
         constraints: BoxConstraints(
-            minHeight: widget.height.clamp(76.0, 120.0).toDouble()),
+            minHeight: widget.height.clamp(72.0, 96.0).toDouble()),
         padding: EdgeInsetsDirectional.fromSTEB(
-          16,
           14,
-          widget.interactiveLight ? 8 : 15,
-          14,
+          10,
+          widget.interactiveLight ? 8 : 14,
+          10,
         ),
         child: Stack(
           children: [
@@ -164,7 +164,7 @@ class _WorldSceneState extends State<WorldScene> {
                   children: [
                     if (widget.companion == null ||
                         widget.interactiveLight) ...[
-                      WorldMark(widget.world, size: 48),
+                      WorldMark(widget.world, size: 36),
                       const SizedBox(width: 12),
                     ],
                     Expanded(

@@ -164,8 +164,8 @@ class _LearningStartState extends State<LearningStart> {
                       spacing: 8,
                       children: [
                         for (final (label, minutes) in [
-                          ('شروع پانزده‌دقیقه‌ای', 15),
-                          ('مطالعهٔ جدی', 25),
+                          ('نوبت ۱۵ دقیقه‌ای', 15),
+                          ('نوبت ۲۵ دقیقه‌ای', 25),
                         ])
                           TextButton(
                             onPressed: () => plan.equation

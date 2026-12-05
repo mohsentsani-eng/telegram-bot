@@ -1,5 +1,6 @@
 import '../theme/apex_motion.dart';
 import 'advisor_screen.dart';
+import 'student_sections.dart';
 import 'learning_lab.dart';
 import 'learning_start.dart';
 import 'adventure_screen.dart';
@@ -464,7 +465,19 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
             textDirection: TextDirection.rtl,
             child: AdvisorScreen(
               studentId: widget.studentId,
+              navigation: StudentNavigation(selected: 4, destinations: _destinations, onSelect: (index) {
+                if (index == 4) return;
+                Navigator.of(route).pop();
+                setState(() => tab = index);
+              }),
               onPlan: () {
+                if (widget.studentId != null) {
+                  Navigator.of(route).push(MaterialPageRoute<void>(
+                    builder: (_) => const Directionality(textDirection: TextDirection.rtl,
+                      child: StudyPlanScreen(active: true)),
+                  ));
+                  return;
+                }
                 Navigator.of(route).pop();
                 openTodayPlan();
               },
@@ -505,7 +518,6 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
           openFocus(initialMinutes: 5, autoStart: true, task: pending),
       onStartMission: (minutes) =>
           openFocus(initialMinutes: minutes, autoStart: true, task: pending),
-      onAdvisor: _openOfflineAdvisor,
       onPractice: _openOfflinePractice,
       learningStart: Column(children: [
         LearningStart(
@@ -1552,7 +1564,6 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
         ),
         StudyReportCharts(entries: studyEntries, now: now),
         SavedEquationSkillMap(scope: _scope),
-        RewardsEntry(momentum: momentum),
         StudyAchievements(momentum: momentum),
         Card(
           child: ListTile(
@@ -2177,17 +2188,25 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
     );
   }
 
-  Widget offlineNavigation() => StudentNavigation(
-        key: const ValueKey('apex-offline-navigation'),
-        selected: tab,
-        onSelect: (index) => setState(() => tab = index),
-        destinations: const [
+  static const _destinations = [
           (FieldIcon.home, 'خانه'),
           (FieldIcon.plan, 'برنامه شخصی'),
           (FieldIcon.map, 'پیشرفت'),
           (FieldIcon.report, 'گزارش'),
-          (FieldIcon.account, 'حساب'),
-        ],
+          (FieldIcon.chat, 'مشاور من'),
+  ];
+
+  Widget offlineNavigation() => StudentNavigation(
+        key: const ValueKey('apex-offline-navigation'),
+        selected: tab == 4 ? -1 : tab,
+        onSelect: (index) {
+          if (index == 4) {
+            _openOfflineAdvisor();
+          } else {
+            setState(() => tab = index);
+          }
+        },
+        destinations: _destinations,
       );
 
   @override
@@ -2202,6 +2221,9 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
           appBar: AppBar(
             title: const TaranomBrand(),
             actions: [
+              if (ready && profileComplete)
+                TextButton.icon(icon: const Icon(Icons.account_circle_outlined, size: 19),
+                  label: const Text('حساب'), onPressed: () => setState(() => tab = 4)),
               IconButton(
                 tooltip: dark ? 'حالت روز' : 'حالت شب',
                 onPressed: ready ? () => toggleTheme(!dark) : null,

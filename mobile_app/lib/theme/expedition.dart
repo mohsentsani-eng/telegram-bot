@@ -34,13 +34,16 @@ class ExpeditionMap extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(22),
       child: LayoutBuilder(builder: (context, box) {
-        final height = _mapSize.height * scale.clamp(1.0, 1.65);
+        final height = 220.0 * scale.clamp(1.0, 1.65);
         return SizedBox(
           height: height,
           child: Stack(children: [
             Positioned.fill(
               child: RepaintBoundary(
-                child: CustomPaint(painter: _Cartographer(colors.brightness)),
+                child: Image.asset('assets/illustrations/growth-coast.webp',
+                    fit: BoxFit.fill, excludeFromSemantics: true,
+                    color: colors.brightness == Brightness.dark ? const Color(0x88516b77) : null,
+                    colorBlendMode: BlendMode.multiply),
               ),
             ),
             Positioned.fill(
@@ -133,9 +136,13 @@ class _RouteLight extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (progress <= 0) return;
+
     canvas.scale(size.width / _mapSize.width, size.height / _mapSize.height);
-    final trail = _route().computeMetrics().first;
+    final route = _route();
+    canvas.drawPath(route, Paint()..color = const Color(0xbaffffff)
+      ..strokeWidth = 5..style = PaintingStyle.stroke..strokeCap = StrokeCap.round);
+    if (progress <= 0) return;
+    final trail = route.computeMetrics().first;
     final distance = trail.length * progress;
     final earned = trail.extractPath(0, distance);
     for (final (width, color) in [
@@ -162,138 +169,6 @@ class _RouteLight extends CustomPainter {
 
   @override
   bool shouldRepaint(_RouteLight old) => old.progress != progress;
-}
-
-class _Cartographer extends CustomPainter {
-  const _Cartographer(this.brightness);
-  final Brightness brightness;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / _mapSize.width, size.height / _mapSize.height);
-    const bounds = Rect.fromLTWH(0, 0, 360, 268);
-    final dark = brightness == Brightness.dark;
-    canvas.drawRect(
-        bounds,
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: dark
-                ? const [Color(0xff204d52), Color(0xff274952)]
-                : const [Color(0xffdffbed), Color(0xffaee6f3)],
-          ).createShader(bounds));
-    final contour = Paint()
-      ..color = const Color(0xff057586).withValues(alpha: .18)
-      ..strokeWidth = 1
-      ..style = PaintingStyle.stroke;
-    for (final (x, y, angle) in [(34.0, 202.0, -.54), (324.0, 33.0, .28)]) {
-      canvas.save();
-      canvas.translate(x, y);
-      canvas.rotate(angle);
-      for (final radius in [24.0, 36.0, 48.0, 60.0, 72.0, 84.0, 96.0]) {
-        canvas.drawOval(
-            Rect.fromCenter(
-                center: Offset.zero,
-                width: radius * 2.7,
-                height: radius * 1.36),
-            contour);
-      }
-      canvas.restore();
-    }
-
-    _island(canvas, const Offset(75, 64), 57, const Color(0xff8cdbed),
-        const Color(0xff3495ad));
-    _island(canvas, const Offset(178, 135), 61, const Color(0xff9bebbb),
-        const Color(0xff39a37f));
-    _island(canvas, const Offset(272, 205), 60, const Color(0xffffdf9b),
-        const Color(0xffdc9451));
-
-    final trail = _route();
-    final stroke = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-    canvas.drawPath(
-        trail,
-        stroke
-          ..strokeWidth = 13
-          ..color = const Color(0x882c9098));
-    canvas.drawPath(
-        trail,
-        stroke
-          ..strokeWidth = 9
-          ..color = const Color(0xfff9fffd));
-    final metric = trail.computeMetrics().first;
-    for (double d = 0; d < metric.length; d += 10) {
-      canvas.drawPath(
-          metric.extractPath(d, math.min(d + 4, metric.length)),
-          stroke
-            ..strokeWidth = 2.7
-            ..color = const Color(0xff499c9a));
-    }
-
-    for (final (x, y, r) in [
-      (38.0, 139.0, 8.0),
-      (304.0, 95.0, 9.0),
-      (138.0, 212.0, 7.0),
-      (317.0, 113.0, 4.0),
-      (161.0, 40.0, 4.0)
-    ]) {
-      canvas.drawPath(
-          fieldStar(Offset(x, y), r), Paint()..color = const Color(0xfff3fffb));
-    }
-    canvas.drawCircle(
-        const Offset(312, 39), 13, Paint()..color = const Color(0x99ffffff));
-    canvas.drawPath(fieldStar(const Offset(312, 39), 17),
-        Paint()..color = const Color(0xff127e82));
-    canvas.drawPath(fieldStar(const Offset(312, 39), 9),
-        Paint()..color = const Color(0xffffb54f));
-  }
-
-  void _island(
-      Canvas canvas, Offset center, double radius, Color top, Color edge) {
-    canvas.save();
-    canvas.translate(center.dx, center.dy);
-    final land = Path()
-      ..moveTo(-radius, 0)
-      ..lineTo(-radius * .49, -radius * .41)
-      ..quadraticBezierTo(0, -radius * .65, radius * .44, -radius * .43)
-      ..lineTo(radius, -radius * .02)
-      ..quadraticBezierTo(
-          radius * .87, radius * .29, radius * .28, radius * .48)
-      ..quadraticBezierTo(-radius * .39, radius * .40, -radius, 0)
-      ..close();
-    canvas.drawPath(land.shift(const Offset(0, 8)), Paint()..color = edge);
-    canvas.drawPath(
-        land,
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color.lerp(top, Colors.white, .65)!, top],
-          ).createShader(land.getBounds()));
-    canvas.drawPath(
-        land,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..color = const Color(0xccffffff));
-
-    final ridge = Path()
-      ..moveTo(-radius * .79, radius * .01)
-      ..quadraticBezierTo(
-          -radius * .28, radius * .41, radius * .29, radius * .31)
-      ..quadraticBezierTo(
-          radius * .61, radius * .21, radius * .80, radius * .03);
-    canvas.drawPath(
-        ridge,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..color = edge.withValues(alpha: .5));
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_Cartographer old) => old.brightness != brightness;
 }
 
 class ExpeditionSeal extends StatelessWidget {
@@ -420,6 +295,13 @@ class _Seal extends CustomPainter {
         Paint()
           ..color = const Color(0xaaffffff)
           ..style = PaintingStyle.stroke);
+    for (var i = 0; i < 16; i++) {
+      final angle = math.pi * i / 8;
+      final ray = Offset(math.cos(angle), math.sin(angle));
+      canvas.drawLine(const Offset(30, 26) + ray * 14.8,
+          const Offset(30, 26) + ray * 16.3,
+          Paint()..color = const Color(0xbaffffff)..strokeWidth = 1.15);
+    }
     final mark = switch (stage % 4) {
       0 => Path()
         ..addPolygon(const [

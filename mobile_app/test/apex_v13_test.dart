@@ -218,8 +218,12 @@ void main() {
   ) async {
     await openApp(tester);
     expect(find.text('سلام، دانش‌آموز آزمایشی'), findsOneWidget);
-    expect(find.text('۲۷۰ دقیقه مطالعه'), findsOneWidget);
-    expect(find.text('۱۵۶ تست'), findsOneWidget);
+    await tester.tap(find.text('پیشرفت'));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byType(MissionBoard), matching: find.text('۲۷۰ دقیقه مطالعه')), findsOneWidget);
+    expect(find.descendant(of: find.byType(MissionBoard), matching: find.text('۱۵۶ تست')), findsOneWidget);
+    await tester.tap(find.text('خانه'));
+    await tester.pumpAndSettle();
     expect(
       Theme.of(tester.element(find.byType(ApexDashboard))).brightness,
       Brightness.light,

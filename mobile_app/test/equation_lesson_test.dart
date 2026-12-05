@@ -103,8 +103,8 @@ void main() {
 
     await tester.pumpWidget(home);
     await tester.pumpAndSettle();
-    expect(find.text('شروع پانزده‌دقیقه‌ای'), findsOneWidget);
-    expect(find.text('مطالعهٔ جدی'), findsOneWidget);
+    expect(find.text('نوبت ۱۵ دقیقه‌ای'), findsOneWidget);
+    expect(find.text('نوبت ۲۵ دقیقه‌ای'), findsOneWidget);
     await tap('شروع پنج‌دقیقه‌ای');
     await tester.enterText(find.byType(TextField), '۱۵');
     await tap('بررسی پاسخ');
