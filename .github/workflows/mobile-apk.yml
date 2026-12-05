@@ -22,7 +22,8 @@ on:
 
 concurrency:
   group: apex360-android-${{ github.ref }}
-  cancel-in-progress: true
+  # The successor verifies in-place upgrades using the preceding signed candidate.
+  cancel-in-progress: false
 
 permissions:
   contents: read
