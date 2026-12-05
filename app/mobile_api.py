@@ -11,7 +11,7 @@ from contextlib import closing
 from threading import BoundedSemaphore
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Header, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Header, Query, Request, Response
 from pydantic import BaseModel, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
@@ -393,7 +393,8 @@ def request_coaching(payload: CoachingRequest, authorization: str | None = Heade
 
 
 @router.get("/student/counselor/messages")
-def read_advisor_messages(authorization: str | None = Header(default=None)):
+def read_advisor_messages(authorization: str | None = Header(default=None),
+                          before: int | None = Query(None, ge=1, le=2**63 - 1)):
     student = _authenticated_student(authorization)
     c = db.conn()
     try:
@@ -401,8 +402,9 @@ def read_advisor_messages(authorization: str | None = Header(default=None)):
         active = advisor_messages.assignment(c, student["id"])
         if active is None:
             return {"assignment_id": None, "messages": []}
-        return {"assignment_id": active["id"],
-                "messages": advisor_messages.messages(c, active["id"]), "attachments": True}
+        messages, cursor = advisor_messages.message_page(c, active["id"], before)
+        return {"assignment_id": active["id"], "messages": messages,
+                "next_before": cursor, "attachments": True}
     finally:
         c.close()
 

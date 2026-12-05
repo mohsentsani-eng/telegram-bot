@@ -78,7 +78,10 @@ class _AdvisorScreenState extends State<AdvisorScreen>
     WidgetsBinding.instance.addObserver(this);
     _load();
     _retry = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (_rows('queue').isNotEmpty) unawaited(_refresh());
+      if (!_local &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        unawaited(_refresh());
+      }
     });
   }
 
@@ -235,8 +238,9 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                   if (messageId != null) 'id': messageId,
                 },
                 ..._rows('messages')
-                    .where((row) => row['event_id'] != message['event_id']),
-              ].take(60).toList(),
+                    .where((row) => row['author'] != 'student' ||
+                        row['event_id'] != message['event_id']),
+              ],
             });
       }
       if (legacyAck && mounted) {

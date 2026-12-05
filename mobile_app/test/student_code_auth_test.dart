@@ -48,4 +48,42 @@ void main() {
     expect(await auth.restoreSession(), isTrue);
     expect(await auth.cachedStudentId(), 42);
   }, skip: const String.fromEnvironment('API_BASE_URL').isEmpty);
+  test('an unverifiable or expired session cannot open an offline account', () async {
+    final origin = Uri.parse(const String.fromEnvironment('API_BASE_URL')).origin;
+    for (final expiry in [null, 'invalid', '2000-01-01T00:00:00Z']) {
+      FlutterSecureStorage.setMockInitialValues({
+        'mobile_session_origin': origin,
+        'mobile_refresh_token': 'fixture',
+        'cached_student_id': '42',
+        if (expiry != null) 'mobile_refresh_expires_at': expiry,
+      });
+      final auth = MobileAuthService(client: MockClient((_) async {
+        throw http.ClientException('offline');
+      }));
+      expect(await auth.restoreSession(), isFalse);
+    }
+  }, skip: const String.fromEnvironment('API_BASE_URL').isEmpty);
+
+  test('message history keeps assignment boundaries between pages', () async {
+    final origin = Uri.parse(const String.fromEnvironment('API_BASE_URL')).origin;
+    FlutterSecureStorage.setMockInitialValues({
+      'mobile_session_origin': origin,
+      'mobile_access_token': 'fixture',
+      'cached_student_id': '42',
+    });
+    var reassigned = false;
+    final auth = MobileAuthService(client: MockClient((request) async {
+      final older = request.url.queryParameters['before'] == '5';
+      return http.Response(jsonEncode({
+        'assignment_id': older && reassigned ? 2 : 1,
+        'next_before': older ? null : 5,
+        'messages': [{'id': older ? 3 : 5}],
+      }), 200);
+    }));
+    final history = await auth.fetchAdvisorMessages(42);
+    expect(history['messages'], [{'id': 5}, {'id': 3}]);
+    reassigned = true;
+    await expectLater(auth.fetchAdvisorMessages(42), throwsStateError);
+  }, skip: const String.fromEnvironment('API_BASE_URL').isEmpty);
+
 }

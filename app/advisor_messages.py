@@ -99,15 +99,17 @@ def read_audio(student_id, message_id, *, counselor_id=None):
     return None
 
 
-def messages(c, assignment_id):
-    return [dict(row) for row in c.execute(
+def message_page(c, assignment_id, before=None):
+    rows = [dict(row) for row in c.execute(
         """SELECT m.id, m.event_id, m.author, m.text, m.audio IS NOT NULL AS has_audio,
                   m.reply_to, m.created_at, att.media_type AS attachment_type
            FROM mobile_advisor_messages m
            LEFT JOIN mobile_advisor_attachments att ON att.message_id=m.id
-           WHERE m.assignment_id=? ORDER BY m.id DESC LIMIT 60""",
-        (assignment_id,),
+           WHERE m.assignment_id=? AND m.id < COALESCE(?, 9223372036854775807)
+           ORDER BY m.id DESC LIMIT 61""",
+        (assignment_id, before),
     )]
+    return rows[:60], rows[59]["id"] if len(rows) > 60 else None
 
 
 def save(student_id, assignment_id, event_id, author, text, audio=None,

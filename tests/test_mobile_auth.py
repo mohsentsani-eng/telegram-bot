@@ -532,12 +532,14 @@ def test_v18_central_https_with_synthetic_accounts(tmp_path, monkeypatch, https_
     assert central.get(messages_path, headers=other_headers).json()["messages"] == []
     reply = {"assignment_id": assigned["id"], "reply_to": message_id, "event_id": "de" * 16,
              "text": "گزارش را شنیدم", "csrf": csrf}
+    assert f"#message-{message_id}'" in counselor_web.get("/counselor").text
     assert counselor_web.post(f"{portal}/messages", data={**reply, "csrf": "invalid"}).status_code == 403
     for _ in range(2):
         assert counselor_web.post(f"{portal}/messages", data=reply, follow_redirects=False).status_code == 303
     thread = central.get(messages_path, headers=headers).json()["messages"]
     assert len(thread) == 2 and thread[0]["text"] == reply["text"]
     assert thread[0]["reply_to"] == message_id
+    assert f"#message-{message_id}'" not in counselor_web.get("/counselor").text
     from app import advisor_messages
 
     # Three-minute ADTS envelope made from an actual synthetic AAC silence frame.
@@ -703,6 +705,26 @@ def test_center_issues_independent_account_and_runs_full_https_cycle(tmp_path, m
     outbound = {"assignment_id": int(assignment), "event_id": "52" * 16, "text": "پاسخ ساختگی دانش‌آموز"}
     assert student.post(messages, json=outbound, headers=headers).status_code == 200
     assert "پاسخ ساختگی دانش‌آموز" in advisor.get(portal).text
+
+    oldest = incoming["id"]
+    student_message = student.get(messages, headers=headers).json()["messages"][0]["id"]
+    with db.conn() as connection:
+        connection.executemany(
+            """INSERT INTO mobile_advisor_messages(assignment_id,event_id,author,text)
+               VALUES (?,?,'counselor',?)""",
+            [(int(assignment), f"{i:032x}", f"fixture {i}") for i in range(65)],
+        )
+    first = student.get(messages, headers=headers).json()
+    assert len(first["messages"]) == 60
+    cursor = first["next_before"]
+    second = student.get(messages, params={"before": cursor}, headers=headers).json()
+    ids = [row["id"] for row in first["messages"] + second["messages"]]
+    assert len(ids) == len(set(ids)) == 67 and ids[-1] == oldest
+    assert second["next_before"] is None
+    assert f"?before={cursor}#messages" in advisor.get(portal).text
+    link = f"{portal}?before={student_message + 1}#message-{student_message}"
+    assert link in advisor.get("/counselor").text
+    assert f"id='message-{student_message}'" in advisor.get(link).text
 
     event = {"event_id": "offline-independent-39", "subject": "ریاضی پذیرش مستقل",
              "activity_type": "study", "duration_minutes": 29, "test_count": 4,

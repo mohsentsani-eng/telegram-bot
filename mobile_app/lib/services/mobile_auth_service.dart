@@ -215,7 +215,7 @@ class MobileAuthService {
       final expiresAt = DateTime.tryParse(
         await _read('mobile_refresh_expires_at') ?? '',
       );
-      return (expiresAt == null || expiresAt.isAfter(DateTime.now())) &&
+      return (expiresAt != null && expiresAt.isAfter(DateTime.now())) &&
           await _read('mobile_refresh_token') != null &&
           await cachedStudentId() != null;
     }
@@ -451,11 +451,31 @@ class MobileAuthService {
   });
 
   Future<Map<String, dynamic>> fetchAdvisorMessages(int studentId) async {
-    final response = await _studentGet('counselor/messages', studentId: studentId);
-    if (response.statusCode != 200) {
-      throw StateError('دریافت پیام‌ها ممکن نشد.');
+    Future<Map<String, dynamic>> page(String path) async {
+      final response = await _studentGet(path, studentId: studentId);
+      if (response.statusCode != 200) {
+        throw StateError('دریافت پیام‌ها ممکن نشد.');
+      }
+      return jsonDecode(response.body) as Map<String, dynamic>;
     }
-    return jsonDecode(response.body) as Map<String, dynamic>;
+
+    const path = 'counselor/messages';
+    final first = await page(path);
+    final messages = List<dynamic>.of(first['messages'] as List);
+    var cursor = first['next_before'] as int?;
+    while (cursor != null) {
+      final older = await page('$path?before=$cursor');
+      if (older['assignment_id'] != first['assignment_id']) {
+        throw StateError('تخصیص مشاور تغییر کرد. صفحه را تازه‌سازی کن.');
+      }
+      messages.addAll(older['messages'] as List);
+      final next = older['next_before'] as int?;
+      if (next != null && next >= cursor) {
+        throw const FormatException('Invalid message cursor');
+      }
+      cursor = next;
+    }
+    return {...first, 'messages': messages};
   }
 
   Future<Uint8List> fetchAdvisorMedia(int studentId, int messageId, {bool attachment = false}) async {

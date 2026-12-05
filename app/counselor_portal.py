@@ -5,7 +5,7 @@ import secrets
 import re
 from datetime import date
 
-from fastapi import APIRouter, Request, Form, HTTPException
+from fastapi import APIRouter, Request, Form, HTTPException, Query
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
@@ -117,6 +117,16 @@ def dashboard(req: Request):
            WHERE a.active=1 AND a.counselor_id=? AND f.activity_id IS NULL
            ORDER BY q.created_at,r.id LIMIT 50""", (co["id"],),
     ).fetchall()
+    unanswered = c.execute(
+        """SELECT s.id student_id,s.first_name,s.last_name,m.id,m.text,m.created_at,
+                  m.audio IS NOT NULL has_audio
+           FROM student_counselor_assignments a JOIN students s ON s.id=a.student_id
+           JOIN mobile_advisor_messages m ON m.assignment_id=a.id AND m.author='student'
+           WHERE a.active=1 AND a.counselor_id=? AND NOT EXISTS (
+               SELECT 1 FROM mobile_advisor_messages r WHERE r.assignment_id=a.id
+               AND r.author='counselor' AND r.reply_to=m.id)
+           ORDER BY m.id LIMIT 50""", (co["id"],),
+    ).fetchall()
     c.close()
     queue = "".join(
         f"<tr><td><a href='/counselor/student/{r['student_id']}#apex-reports'>"
@@ -124,10 +134,18 @@ def dashboard(req: Request):
         f"<td>{_esc(COACHING_TOPICS.get(r['topic']))}</td><td>{_esc(r['created_at'])}</td></tr>"
         for r in requests
     )
+    inbox = "".join(
+        f"<tr><td><a href='/counselor/student/{m['student_id']}?before={m['id'] + 1}#message-{m['id']}'>"
+        f"{_esc(m['first_name'])} {_esc(m['last_name'])}</a></td>"
+        f"<td>{_esc(m['text'][:100]) or ('پیام صوتی' if m['has_audio'] else 'پیوست')}</td>"
+        f"<td>{_esc(m['created_at'])}</td></tr>" for m in unanswered
+    )
     trs = "".join(f"<tr><td><a href='/counselor/student/{r['id']}'>{_esc(r['first_name'])} {_esc(r['last_name'])}</a></td><td>{_esc(r['grade'])}</td><td>{_esc(r['track'])}</td><td>{_esc(r['last_report'] or 'هنوز ندارد')}</td><td>{r['open_followups']}</td></tr>" for r in students)
     frows = "".join(f"<tr><td><a href='/counselor/student/{r['student_id']}'>{_esc(r['first_name'])} {_esc(r['last_name'])}</a></td><td>{_esc(r['severity'])}</td><td>{_esc(r['reason'])}</td><td>{_esc(r['created_at'])}</td></tr>" for r in flags)
     body = f"""<h2>داشبورد من</h2><div class="grid"><div class="card">دانش‌آموزان تخصیص‌یافته<h2>{len(students)}</h2></div><div class="card">موارد نیازمند بررسی<h2>{len(flags)}</h2></div></div>
 <p class="muted">فقط پرونده‌هایی نمایش داده می‌شوند که در حال حاضر به شما تخصیص فعال دارند.</p>
+<h2>پیام‌های در انتظار پاسخ</h2>
+<table><tr><th>دانش‌آموز</th><th>پیام</th><th>زمان (UTC)</th></tr>{inbox or '<tr><td colspan="3">پیام بی‌پاسخی وجود ندارد.</td></tr>'}</table>
 <h2>درخواست‌های بی‌پاسخ Apex360</h2>
 <table><tr><th>دانش‌آموز</th><th>درس</th><th>درخواست</th><th>زمان (UTC)</th></tr>{queue or '<tr><td colspan="4">درخواست بی‌پاسخی وجود ندارد.</td></tr>'}</table>
 <h2>پرونده دانش‌آموزان</h2><table><tr><th>نام</th><th>پایه</th><th>رشته</th><th>آخرین گزارش</th><th>پیگیری باز</th></tr>{trs or '<tr><td colspan="5">هنوز دانش‌آموزی به شما تخصیص داده نشده است.</td></tr>'}</table>
@@ -136,7 +154,7 @@ def dashboard(req: Request):
     return _page("داشبورد مشاور", body, co)
 
 @router.get("/counselor/student/{student_id}", response_class=HTMLResponse)
-def student_page(req: Request, student_id: int):
+def student_page(req: Request, student_id: int, before: int | None = Query(None, ge=1, le=2**63 - 1)):
     co = _guard(req)
     if not co: return RedirectResponse("/counselor/login", status_code=303)
     c = db.conn()
@@ -177,7 +195,7 @@ def student_page(req: Request, student_id: int):
            WHERE a.student_id=? AND a.counselor_id=? AND a.active=1 AND co.active=1
            ORDER BY h.created_at DESC,h.rowid DESC LIMIT 45""", (student_id, co["id"]),
     ).fetchall()
-    thread = advisor_messages.messages(c, s["assignment_id"])
+    thread, cursor = advisor_messages.message_page(c, s["assignment_id"], before)
     notes = c.execute("SELECT note,created_at FROM counselor_notes WHERE student_id=? ORDER BY id DESC LIMIT 25", (student_id,)).fetchall()
     followups = c.execute("SELECT id,followup_type,priority,due_at,note,created_at FROM followups WHERE student_id=? AND status='open' ORDER BY id DESC LIMIT 40", (student_id,)).fetchall()
     c.close()
@@ -258,9 +276,14 @@ def student_page(req: Request, student_id: int):
         attachment = (f"<a href='/counselor/student/{student_id}/messages/{mid}/attachment'>دریافت پیوست</a>"
                       if message["attachment_type"] else "")
         reply = composer(mid) if message["author"] == "student" else ""
-        message_rows.append(f"<li>{kind} · {_esc(message['created_at'])}"
+        message_rows.append(f"<li id='message-{mid}'>{kind} · {_esc(message['created_at'])}"
                             f"<p>{_esc(message['text'])}</p>{audio}{attachment}{reply}</li>")
-    advisor_card = f'<div class="card"><h3>پیام‌های Apex360</h3>{composer()}<ul>{"".join(message_rows)}</ul></div>'
+    navigation = ""
+    if before is not None:
+        navigation += f"<a href='/counselor/student/{student_id}#messages'>تازه‌ترین پیام‌ها</a> "
+    if cursor:
+        navigation += f"<a href='/counselor/student/{student_id}?before={cursor}#messages'>پیام‌های قدیمی‌تر</a>"
+    advisor_card = f'<div class="card"><h3 id="messages">پیام‌های Apex360</h3>{composer()}<ul>{"".join(message_rows)}</ul>{navigation}</div>'
     nrows = "".join(f"<li>{_esc(n['note'])} <span class='muted'>({_esc(n['created_at'])})</span></li>" for n in notes)
     furows = "".join(f"<tr><td>{_esc(f['followup_type'])}</td><td>{_esc(f['priority'])}</td><td>{_esc(f['due_at'] or '—')}</td><td>{_esc(f['note'])}</td><td><form method='post' action='/counselor/followup/{f['id']}/complete'><input type='hidden' name='student_id' value='{student_id}'><button>تکمیل شد</button></form></td></tr>" for f in followups)
     body = f"""<h2>پرونده {_esc(s['first_name'])} {_esc(s['last_name'])}</h2><p>پایه: {_esc(s['grade'])} | رشته: {_esc(s['track'])}</p>
