@@ -82,6 +82,7 @@ def main_menu():
         ["🎓 انتخاب رشته کنکور","👨‍👩‍👧 مشاوره والدین"],
         ["🤖 دستیار هوشمند","👤 پرونده من"],
         ["📞 درخواست مشاوره","💬 ارتباط با مشاور"],
+        ["📅 جلسه بعدی مشاور"],
         ["🔄 ثبت‌نام مجدد"]
     ])
 
@@ -762,6 +763,20 @@ def _staff_chat_markup(student_id:int,status:str="open"):
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="💬 باز کردن گفتگو",callback_data=f"staff_chat_open:{student_id}")]
     ])
+
+@dp.message(F.text == "📅 جلسه بعدی مشاور")
+async def next_advisor_meeting(message: Message):
+    if message.chat.type != "private":
+        return await message.answer("زمان جلسه در گفتگوی خصوصی بات در دسترس است.")
+    student = db.get_student_by_tg(message.from_user.id)
+    if not student or not student["registered"]:
+        return await message.answer("پرونده‌ای برای این حساب تلگرام در دسترس نیست.")
+    slots = db.mobile_counselor_plan(student["id"]).get("meetings", [])
+    if not slots:
+        return await message.answer("جلسهٔ آینده‌ای برای شما ثبت نشده است.")
+    utc = datetime.datetime.strptime(slots[0], "%Y-%m-%dT%H:%MZ").replace(tzinfo=datetime.timezone.utc)
+    await message.answer(f"جلسهٔ بعدی شما به وقت تهران: {utc.astimezone(TEHRAN_TZ):%Y-%m-%d %H:%M}")
+
 
 @dp.message(F.text=="💬 ارتباط با مشاور")
 async def start_human_contact(message:Message,state:FSMContext):

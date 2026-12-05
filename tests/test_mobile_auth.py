@@ -608,7 +608,19 @@ def test_v18_central_https_with_synthetic_accounts(tmp_path, monkeypatch, https_
     assert item["author"] == "counselor" and item["reply_to"] is None
     assert central.get(f"{messages_path}/{item['id']}/audio", headers=headers).content == aac
 
+    meeting = {"starts": "2099-12-05T16:30", "assignment_id": message_payload["assignment_id"],
+               "csrf": csrf, "action": "schedule"}
+    url = f"{portal}/meetings"
+    assert counselor_web.post(url, data={**meeting, "csrf": "bad"}).status_code == 403
+    for _ in range(2):
+        assert counselor_web.post(url, data=meeting, follow_redirects=False).status_code == 303
+    assert central.get(context, headers=headers).json()["meetings"] == ["2099-12-05T13:00Z"]
+    assert counselor_web.post(url, data={**meeting, "action": "cancel"}, follow_redirects=False).status_code == 303
+    assert central.get(context, headers=headers).json()["meetings"] == []
+    counselor_web.post(url, data=meeting)
     db.assign_counselor(student, db.add_counselor("مشاور دوم"))
+    assert counselor_web.post(url, data=meeting).status_code == 404
+    assert central.get(context, headers=headers).json()["meetings"] == []
     assert central.post(task_path, headers=headers).status_code == 404
     assert counselor_web.get(file_path).status_code == 404
     assert counselor_web.get(audio_path).status_code == 404

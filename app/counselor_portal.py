@@ -3,7 +3,9 @@ import hmac
 import html
 import secrets
 import re
-from datetime import date
+from contextlib import closing
+from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Request, Form, HTTPException, Query
 from starlette.concurrency import run_in_threadpool
@@ -195,6 +197,7 @@ def student_page(req: Request, student_id: int, before: int | None = Query(None,
            WHERE a.student_id=? AND a.counselor_id=? AND a.active=1 AND co.active=1
            ORDER BY h.created_at DESC,h.rowid DESC LIMIT 45""", (student_id, co["id"]),
     ).fetchall()
+    meetings = db.upcoming_meetings(c, s["assignment_id"])
     thread, cursor = advisor_messages.message_page(c, s["assignment_id"], before)
     notes = c.execute("SELECT note,created_at FROM counselor_notes WHERE student_id=? ORDER BY id DESC LIMIT 25", (student_id,)).fetchall()
     followups = c.execute("SELECT id,followup_type,priority,due_at,note,created_at FROM followups WHERE student_id=? AND status='open' ORDER BY id DESC LIMIT 40", (student_id,)).fetchall()
@@ -256,6 +259,15 @@ def student_page(req: Request, student_id: int, before: int | None = Query(None,
         for h in equation_help
     )
     help_card = f'<div class="card"><h3>محل توقف در تمرین معادله</h3><ul>{help_rows}</ul></div>' if help_rows else ""
+    meeting_fields = (f'<input type="hidden" name="csrf" value="{_esc(plan_token)}">'
+                      f'<input type="hidden" name="assignment_id" value="{s["assignment_id"]}">')
+    meeting_action = f'/counselor/student/{student_id}/meetings'
+    meeting_rows = []
+    for value in meetings:
+        local = datetime.strptime(value, "%Y-%m-%dT%H:%MZ").replace(tzinfo=timezone.utc).astimezone(ZoneInfo("Asia/Tehran"))
+        meeting_rows.append(f'<form method="post" action="{meeting_action}">{meeting_fields}'
+                            f'<input type="hidden" name="starts" value="{local:%Y-%m-%dT%H:%M}">'
+                            f'{local:%Y-%m-%d %H:%M} <button name="action" value="cancel">لغو جلسه</button></form>')
     def composer(reply_to=None):
         label = "ارسال پیام" if reply_to is None else "ارسال پاسخ"
         return f"""<form method="post" enctype="multipart/form-data" action="/counselor/student/{student_id}/messages">
@@ -295,6 +307,9 @@ def student_page(req: Request, student_id: int, before: int | None = Query(None,
 <p>{summary['reports']} گزارش · {summary['study_days']} روز فعالیت · {summary['minutes']} دقیقه · {summary['tests']} تست ثبت‌شده</p></div>
 {help_card}
 {advisor_card}
+<div class="card" id="meetings"><h3>جلسات مشاوره</h3>{"".join(meeting_rows)}
+<form method="post" action="{meeting_action}">{meeting_fields}<label>تاریخ میلادی و ساعت تهران
+<input type="datetime-local" name="starts" required></label><button name="action" value="schedule">ثبت جلسه</button></form></div>
 <div class="card"><h3>ثبت یادداشت مشاور</h3><form method="post" action="/counselor/student/{student_id}/note"><textarea name="note" required maxlength="4000" placeholder="خلاصه جلسه، نکته مهم، اقدام بعدی..."></textarea><button>ثبت یادداشت</button></form></div>
 <div class="card"><h3>ثبت پیگیری جدید</h3><form method="post" action="/counselor/student/{student_id}/followup"><label>نوع پیگیری</label><select name="followup_type"><option value="general">عمومی</option><option value="study_plan">برنامه درسی</option><option value="parent_contact">تماس با والدین</option><option value="daily_report_followup">گزارش روزانه</option></select><label>اولویت</label><select name="priority"><option value="normal">عادی</option><option value="high">بالا</option><option value="urgent">فوری</option></select><label>زمان پیگیری (اختیاری)</label><input name="due_at" placeholder="2026-10-12 16:00"><label>یادداشت</label><textarea name="note" maxlength="2000"></textarea><button>ثبت پیگیری</button></form></div>
 <div class="card"><h3>انتشار برنامه مشاور در Apex360</h3><p>{plan_status}</p>{suggestion}
@@ -402,6 +417,33 @@ async def advisor_reply(req: Request, student_id: int):
     if outcome != "saved":
         raise HTTPException({"unavailable": 404, "conflict": 409, "full": 429}[outcome], outcome)
     return RedirectResponse(f"/counselor/student/{student_id}", status_code=303)
+
+
+@router.post("/counselor/student/{student_id}/meetings")
+def change_meeting(req: Request, student_id: int, starts: str = Form(..., max_length=16),
+                   assignment_id: int = Form(...), csrf: str = Form(...), action: str = Form(...)):
+    counselor = _guard(req)
+    token = req.session.get("plan_csrf")
+    if not counselor or not token or not secrets.compare_digest(csrf.encode(), token.encode()):
+        raise HTTPException(403, "invalid_form_token")
+    try:
+        local = datetime.strptime(starts, "%Y-%m-%dT%H:%M").replace(tzinfo=ZoneInfo("Asia/Tehran"))
+        utc = local.astimezone(timezone.utc)
+    except (ValueError, OverflowError):
+        raise HTTPException(422, "invalid_meeting_time")
+    if action not in ("schedule", "cancel") or (action == "schedule" and utc <= datetime.now(timezone.utc)):
+        raise HTTPException(422, "invalid_meeting")
+    slot = (assignment_id, utc.strftime("%Y-%m-%dT%H:%MZ"))
+    with closing(db.conn()) as c, c:
+        c.execute("BEGIN IMMEDIATE")
+        active = advisor_messages.assignment(c, student_id, counselor_id=counselor["id"])
+        if not active or active["id"] != assignment_id:
+            raise HTTPException(404, "inactive_assignment")
+        if action == "schedule":
+            c.execute("INSERT INTO counselor_meetings VALUES(?,?) ON CONFLICT DO NOTHING", slot)
+        else:
+            c.execute("DELETE FROM counselor_meetings WHERE assignment_id=? AND starts_at=?", slot)
+    return RedirectResponse(f"/counselor/student/{student_id}#meetings", status_code=303)
 
 
 @router.post("/counselor/student/{student_id}/plan")

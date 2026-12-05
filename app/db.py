@@ -842,6 +842,14 @@ def publish_counselor_plan(student_id, counselor_id, title, schedule, tasks=()):
         c.close()
 
 
+def upcoming_meetings(c, assignment_id):
+    return [row["starts_at"] for row in c.execute(
+        """SELECT starts_at FROM counselor_meetings WHERE assignment_id=?
+           AND starts_at >= strftime('%Y-%m-%dT%H:%MZ','now') ORDER BY starts_at""",
+        (assignment_id,),
+    )]
+
+
 def mobile_counselor_plan(student_id):
     c = conn()
     try:
@@ -880,7 +888,7 @@ def mobile_counselor_plan(student_id):
                 {**task, "index": index, "completed": index in completed}
                 for index, task in enumerate(json.loads(row["content_json"]).get("tasks", []))
             ]
-        return {"assignment": dict(assignment), "plan": plan}
+        return {"assignment": dict(assignment), "plan": plan, "meetings": upcoming_meetings(c, assignment["id"])}
     finally:
         c.close()
 
