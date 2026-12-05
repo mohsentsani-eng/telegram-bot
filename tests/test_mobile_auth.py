@@ -668,6 +668,8 @@ def test_center_issues_independent_account_and_runs_full_https_cycle(tmp_path, m
     login = f"{api}/auth/student-code"
     activate = {"code": code, "password": temporary}
     persistent = "fictional-student-password"
+    invalid = student.post(login, json={**activate, "new_password": "reject-me"})
+    assert invalid.status_code == 422 and "reject-me" not in invalid.text
     assert student.post(login, json={**activate, "password": "incorrect"}).status_code == 401
     assert student.post(login, json=activate).json() == {"status": "password_change_required"}
     result = student.post(login, json={**activate, "new_password": persistent})

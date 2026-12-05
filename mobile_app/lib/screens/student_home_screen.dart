@@ -317,6 +317,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
         builder: (_) => ApexDemoScreen(
           onThemeChanged: widget.onThemeChanged,
           accountScope: auth.studyToolScope(id),
+          studentId: id,
         ),
       ),
     );

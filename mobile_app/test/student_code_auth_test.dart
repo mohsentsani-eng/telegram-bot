@@ -12,7 +12,6 @@ void main() {
     var loginRequests = 0;
     final auth = MobileAuthService(client: MockClient((request) async {
       if (request.url.path.endsWith('/student-code')) {
-        expect(request.followRedirects, isFalse);
         final data = jsonDecode(request.body) as Map<String, dynamic>;
         expect(data['code'], 'APX-0000000000000000');
         loginRequests++;

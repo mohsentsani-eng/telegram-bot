@@ -29,7 +29,13 @@ import 'preferences_screen.dart';
 
 /// Offline-only workspace; does not contact the production bot or API.
 class ApexDemoScreen extends StatefulWidget {
-  const ApexDemoScreen({super.key, this.onThemeChanged, this.accountScope});
+  const ApexDemoScreen({
+    super.key,
+    this.onThemeChanged,
+    this.accountScope,
+    this.studentId,
+  });
+  final int? studentId;
   final String? accountScope;
   final ValueChanged<bool>? onThemeChanged;
   @override
@@ -456,6 +462,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
           builder: (route) => Directionality(
             textDirection: TextDirection.rtl,
             child: AdvisorScreen(
+              studentId: widget.studentId,
               onPlan: () {
                 Navigator.of(route).pop();
                 openTodayPlan();
