@@ -620,3 +620,100 @@ def test_v18_central_https_with_synthetic_accounts(tmp_path, monkeypatch, https_
     assert central.get("/api/v1/mobile/student/study-plan", headers=headers).json() == {"plan": None}
     assert central.get(feedback_path, headers=headers).json() == {"feedback": []}
     assert not migrations.migrate()
+
+
+def test_center_issues_independent_account_and_runs_full_https_cycle(tmp_path, monkeypatch, https_service):
+    import re
+    from datetime import datetime, timezone
+
+    from tools.mobile_test_api import ADMIN_USERNAME, COUNSELOR_USERNAME, seed
+
+    monkeypatch.setattr(db, "DB", tmp_path / "independent.sqlite3")
+    counselor = seed("fictional-counselor-password", preconfigured=False)
+    monkeypatch.setenv("ADMIN_USERNAME", ADMIN_USERNAME)
+    monkeypatch.setenv("ADMIN_PASSWORD", "fictional-administrator-password")
+    monkeypatch.setenv("ADMIN_SECRET", "temporary-independent-test-secret")
+    _, _, make_client = https_service
+    manager, advisor, student, outsider = (make_client() for _ in range(4))
+    enrollment = "/admin/student-accounts"
+    fields = {"first_name": "ناهید", "last_name": "آزمایشی", "grade": "نهم"}
+    assert outsider.post(enrollment, data={**fields, "csrf": "fake"},
+                         follow_redirects=False).headers["location"] == "/admin/login"
+    manager.post("/admin/login", data={
+        "username": ADMIN_USERNAME, "password": "fictional-administrator-password",
+    })
+    form = manager.get(enrollment).text
+    csrf = re.search(r'name="csrf" value="([^"]+)"', form)[1]
+    stale_cookie = manager.cookies.get("session")
+    assert manager.post(enrollment, data={**fields, "csrf": "fake"}).status_code == 403
+    issued = manager.post(enrollment, data={**fields, "csrf": csrf})
+    assert issued.status_code == 200 and issued.headers["cache-control"] == "no-store"
+    replay = outsider.post(enrollment, data={**fields, "csrf": csrf},
+                           headers={"Cookie": f"session={stale_cookie}"})
+    assert replay.status_code == 409
+    code, temporary = re.findall(r"<bdi>([^<]+)</bdi>", issued.text)
+    student_id = int(re.search(r"/admin/student/(\d+)/reports", issued.text)[1])
+    admin_reports = f"/admin/student/{student_id}/reports"
+    manager_form = manager.get(admin_reports).text
+    assignment_csrf, credential_csrf = re.findall(r'name="csrf" value="([^"]+)"', manager_form)[:2]
+    assert temporary not in manager_form
+    assert manager.post(f"/admin/student/{student_id}/assign-counselor", data={
+        "counselor_id": counselor, "csrf": assignment_csrf,
+    }, follow_redirects=False).status_code == 303
+    assert manager.post(f"/admin/student/{student_id}/service-access", data={
+        "plan_code": "Pro", "days": 30, "csrf": credential_csrf,
+    }, follow_redirects=False).status_code == 303
+
+    api = "/api/v1/mobile"
+    login = f"{api}/auth/student-code"
+    activate = {"code": code, "password": temporary}
+    persistent = "fictional-student-password"
+    assert student.post(login, json={**activate, "password": "incorrect"}).status_code == 401
+    assert student.post(login, json=activate).json() == {"status": "password_change_required"}
+    result = student.post(login, json={**activate, "new_password": persistent})
+    assert result.status_code == 200
+    tokens = result.json()
+    headers = {"Authorization": f"Bearer {tokens['access_token']}"}
+    assert student.post(login, json=activate).status_code == 401
+    assert student.get(f"{api}/student/profile", headers=headers).json()["student_id"] == student_id
+
+    advisor.post("/counselor/login", data={
+        "username": COUNSELOR_USERNAME, "password": "fictional-counselor-password",
+    })
+    portal = f"/counselor/student/{student_id}"
+    portal_csrf = re.search(r'name="csrf" value="([^"]+)"', advisor.get(portal).text)[1]
+    assert advisor.post(f"{portal}/plan", data={
+        "title": "برنامه مستقل", "schedule": "شنبه | 16:00 | 16:45 | ریاضی", "csrf": portal_csrf,
+    }, follow_redirects=False).status_code == 303
+    context = f"{api}/student/counselor"
+    plan = student.get(context, headers=headers).json()
+    assert plan["plan"]["title"] == "برنامه مستقل"
+    assignment = str(plan["assignment"]["id"])
+    assert student.post(f"{context}/plans/{plan['plan']['id']}/receipt", headers=headers).status_code == 200
+    assert advisor.post(f"{portal}/messages", data={
+        "assignment_id": assignment, "csrf": portal_csrf, "event_id": "51" * 16,
+        "text": "پیام ساختگی مشاور",
+    }, follow_redirects=False).status_code == 303
+    messages = f"{context}/messages"
+    incoming = student.get(messages, headers=headers).json()["messages"][0]
+    assert incoming["text"] == "پیام ساختگی مشاور"
+    assert outsider.get(messages).status_code == 401
+    outbound = {"assignment_id": int(assignment), "event_id": "52" * 16, "text": "پاسخ ساختگی دانش‌آموز"}
+    assert student.post(messages, json=outbound, headers=headers).status_code == 200
+    assert "پاسخ ساختگی دانش‌آموز" in advisor.get(portal).text
+
+    event = {"event_id": "offline-independent-39", "subject": "ریاضی پذیرش مستقل",
+             "activity_type": "study", "duration_minutes": 29, "test_count": 4,
+             "created_at": datetime.now(timezone.utc).isoformat()}
+    for client in (student, make_client()):
+        response = client.post(f"{api}/student/study-activities/sync", json={"activities": [event]}, headers=headers)
+        assert response.json() == {"accepted_event_ids": [event["event_id"]]}
+    report = manager.get(admin_reports).text
+    assert report.count(event["subject"]) == 1 and "Pro" in report
+
+    refresh = f"{api}/auth/refresh"
+    rotated = student.post(refresh, json={"refresh_token": tokens["refresh_token"]}).json()
+    recovered = manager.post(f"/admin/student/{student_id}/credentials", data={"csrf": credential_csrf})
+    assert re.findall(r"<bdi>([^<]+)</bdi>", recovered.text)[0] == code
+    assert student.post(refresh, json={"refresh_token": rotated["refresh_token"]}).status_code == 401
+    assert student.post(login, json={"code": code, "password": persistent}).status_code == 401

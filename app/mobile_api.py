@@ -1,8 +1,4 @@
-"""Telegram-verified authentication foundation for the Taranom Hamdeli mobile app.
-
-Only already-registered student Telegram accounts can approve a login.
-Student endpoints derive ownership from the authenticated session.
-"""
+"""Mobile authentication and student-scoped Apex360 service endpoints."""
 import base64
 import binascii
 import hashlib
@@ -11,13 +7,15 @@ import os
 import re
 import secrets
 from typing import Literal
+from contextlib import closing
+from threading import BoundedSemaphore
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Header, Request, Response
 from pydantic import BaseModel, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from . import advisor_messages, db
+from . import advisor_messages, db, student_credentials
 
 def _disable_caching(response: Response):
     response.headers["Cache-Control"] = "no-store"
@@ -30,6 +28,7 @@ if not re.fullmatch(r"[a-zA-Z0-9_]{2,29}[bB][oO][tT]", BOT_USERNAME):
 CHALLENGE_TTL_MINUTES = 5
 ACCESS_TTL_MINUTES = 15
 REFRESH_TTL_DAYS = 30
+PASSWORD_CHECKS = BoundedSemaphore(4)
 
 
 def _hash(value: str) -> str:
@@ -56,7 +55,7 @@ class ChallengePollRequest(BaseModel):
     secret: str
 
 
-def _new_session(c, telegram_id: int):
+def _new_session(c, telegram_id: int, *, independent=False):
     access = secrets.token_urlsafe(32)
     refresh = secrets.token_urlsafe(48)
     now = _utcnow()
@@ -70,11 +69,14 @@ def _new_session(c, telegram_id: int):
         (telegram_id, _hash(access), _hash(refresh), access_exp.isoformat(),
          refresh_exp.isoformat(), now.isoformat()),
     )
+    if independent:
+        c.execute("UPDATE mobile_sessions SET independent=1 WHERE access_token_hash=?", (_hash(access),))
     return {
         "access_token": access,
         "refresh_token": refresh,
         "token_type": "Bearer",
         "expires_in": ACCESS_TTL_MINUTES * 60,
+        "refresh_expires_at": refresh_exp.isoformat(),
     }
 
 
@@ -99,6 +101,7 @@ def mobile_capabilities():
         "advisor_aac": True,
         "plan_tasks": True,
         "authentication": "telegram-deep-link-approval",
+        "student_code_auth": True,
         "telegram_bot_username": BOT_USERNAME,
         "offline": {
             "downloadable_study_plans": True,
@@ -114,6 +117,70 @@ def mobile_capabilities():
         ],
         "online_only": ["live_messaging", "ai_analysis", "push_notification_delivery"],
     }
+
+
+class StudentCodeLogin(BaseModel):
+    code: str = Field(min_length=1, max_length=32)
+    password: str = Field(min_length=1, max_length=128)
+    new_password: str | None = Field(default=None, min_length=12, max_length=128)
+
+
+@router.post("/auth/student-code")
+async def student_code_login(request: Request):
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > 4096:
+            raise HTTPException(413, "credentials_too_large")
+        body.extend(chunk)
+    try:
+        payload = StudentCodeLogin.model_validate_json(body)
+    except ValidationError:
+        raise HTTPException(422, "invalid_credential_form") from None
+    return await run_in_threadpool(_student_code_login, payload)
+
+
+def _student_code_login(payload):
+    code = payload.code.strip().upper()
+    if not re.fullmatch(r"APX-[0-9A-F]{16}", code):
+        raise HTTPException(401, "invalid_student_credentials")
+    if not PASSWORD_CHECKS.acquire(blocking=False):
+        raise HTTPException(429, "try_again_later")
+    try:
+        return _verify_student_code(code, payload)
+    finally:
+        PASSWORD_CHECKS.release()
+
+
+def _verify_student_code(code, payload):
+    now = _utcnow()
+    with closing(db.conn()) as c, c:
+        row = student_credentials.verify(c, code, payload.password, now)
+        if not row or (row["temporary_until"] and row["temporary_until"] <= now.isoformat()):
+            raise HTTPException(401, "invalid_student_credentials")
+        if row["temporary_until"] and payload.new_password is None:
+            return {"status": "password_change_required"}
+        salt, digest = row["salt"], row["digest"]
+        if payload.new_password is not None:
+            if payload.new_password == payload.password or not payload.new_password.strip():
+                raise HTTPException(422, "choose_a_different_password")
+            salt, digest = student_credentials.password_record(payload.new_password)
+        updated = c.execute(
+            """UPDATE student_credentials SET salt=?,digest=?,temporary_until=NULL,failures=0,locked_until=NULL
+               WHERE student_id=? AND digest=? AND (locked_until IS NULL OR locked_until<=?)
+                 AND EXISTS (SELECT 1 FROM students WHERE id=? AND registered=1)""",
+            (salt, digest, row["student_id"], row["digest"], now.isoformat(), row["student_id"]),
+        )
+        if updated.rowcount != 1:
+            raise HTTPException(401, "invalid_student_credentials")
+        if payload.new_password is not None:
+            c.execute(
+                """UPDATE mobile_sessions SET revoked_at=?
+                   WHERE telegram_id=? AND independent=1 AND revoked_at IS NULL""",
+                (now.isoformat(), row["telegram_id"]),
+            )
+            student_credentials.audit(c, row["student_id"], "password_changed", "student")
+        return {"status": "authenticated", "role": "student",
+                **_new_session(c, row["telegram_id"], independent=True)}
 
 
 @router.post("/auth/challenge")
@@ -566,7 +633,9 @@ def refresh_session(payload: RefreshRequest):
     if revoked.rowcount != 1:
         c.close()
         raise HTTPException(status_code=401, detail="invalid_refresh_token")
-    tokens = _new_session(c, int(row["telegram_id"]))
+    tokens = _new_session(
+        c, int(row["telegram_id"]), independent="independent" in row.keys() and bool(row["independent"]),
+    )
     c.commit()
     c.close()
     return {"role": "student", **tokens}

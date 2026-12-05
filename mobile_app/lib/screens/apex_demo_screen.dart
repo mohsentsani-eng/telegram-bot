@@ -9,6 +9,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/encrypted_backup.dart';
@@ -28,14 +29,39 @@ import 'preferences_screen.dart';
 
 /// Offline-only workspace; does not contact the production bot or API.
 class ApexDemoScreen extends StatefulWidget {
-  const ApexDemoScreen({super.key, this.onThemeChanged});
+  const ApexDemoScreen({super.key, this.onThemeChanged, this.accountScope});
+  final String? accountScope;
   final ValueChanged<bool>? onThemeChanged;
   @override
   State<ApexDemoScreen> createState() => _ApexDemoScreenState();
 }
 
 class _ApexDemoScreenState extends State<ApexDemoScreen> {
-  static const storageKey = 'apex360_offline_v1';
+  String get storageKey => widget.accountScope == null
+      ? 'apex360_offline_v1'
+      : 'apex360_offline_v1_${widget.accountScope}';
+  String get _scope => widget.accountScope == null
+      ? 'personal'
+      : 'personal_${widget.accountScope}';
+  static const _secureStorage = FlutterSecureStorage();
+
+  Future<String?> _readWorkspace(String key) async {
+    if (widget.accountScope != null) return _secureStorage.read(key: key);
+    return (await SharedPreferences.getInstance()).getString(key);
+  }
+
+  Future<bool> _writeWorkspace(String key, String value) async {
+    try {
+      if (widget.accountScope == null) {
+        return (await SharedPreferences.getInstance()).setString(key, value);
+      }
+      await _secureStorage.write(key: key, value: value);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static const themeKey = 'apex360_dark_mode';
   bool? darkMode;
 
@@ -107,7 +133,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
       final prefs = await SharedPreferences.getInstance();
       final preference = prefs.get(themeKey);
       if (preference is bool) darkMode ??= preference;
-      final raw = prefs.getString(storageKey);
+      final raw = await _readWorkspace(storageKey);
       if (raw != null) {
         final data = jsonDecode(raw) as Map<String, dynamic>;
         studentName = data['studentName']?.toString() ?? '';
@@ -138,8 +164,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
   }
 
   Future<bool> save() async {
-    final prefs = await SharedPreferences.getInstance();
-    final success = await prefs.setString(
+    final success = await _writeWorkspace(
       storageKey,
       jsonEncode({
         'tasks': tasks,
@@ -370,7 +395,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
             child: Directionality(
               textDirection: TextDirection.rtl,
               child: FocusScreen(
-                scope: initialMinutes == 5 ? 'challenge_personal' : 'personal',
+                scope: initialMinutes == 5 ? 'challenge_$_scope' : _scope,
                 challenge: initialMinutes == 5,
                 initialMinutes: initialMinutes,
                 autoStart: autoStart,
@@ -408,9 +433,9 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
     await Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => Theme(
         data: offlineTheme,
-        child: const Directionality(
+        child: Directionality(
           textDirection: TextDirection.rtl,
-          child: WellbeingScreen(scope: 'personal'),
+          child: WellbeingScreen(scope: _scope),
         ),
       ),
     ));
@@ -419,7 +444,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
 
   Future<void> _loadPrivateMood() async {
     try {
-      final mood = await WellbeingScreen.savedMood('personal');
+      final mood = await WellbeingScreen.savedMood(_scope);
       if (mounted) setState(() => _privateMood = mood);
     } catch (_) {
       // Learning remains available when the optional mood cannot be read.
@@ -447,7 +472,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
             child: Directionality(
               textDirection: TextDirection.rtl,
               child: LearningLab(
-                scope: 'personal',
+                scope: _scope,
                 initialGrade: studentGrade,
                 initialTrack: studentTrack,
               ),
@@ -476,7 +501,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
       onPractice: _openOfflinePractice,
       learningStart: Column(children: [
         LearningStart(
-          scope: 'personal',
+          scope: _scope,
           grade: studentGrade,
           track: studentTrack,
           plannedSubjects: tasks
@@ -494,7 +519,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
           onFocus: (minutes) =>
               openFocus(initialMinutes: minutes, autoStart: minutes == 5),
         ),
-        const AdventureEntry(scope: 'personal'),
+        AdventureEntry(scope: _scope),
       ]),
       onTaskReport: (task) => reportTask(tasks.indexOf(task)),
       onPlan: openTodayPlan,
@@ -1518,7 +1543,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
           onReport: () => setState(() => tab = 3),
         ),
         StudyReportCharts(entries: studyEntries, now: now),
-        const SavedEquationSkillMap(scope: 'personal'),
+        SavedEquationSkillMap(scope: _scope),
         RewardsEntry(momentum: momentum),
         StudyAchievements(momentum: momentum),
         Card(
@@ -1621,8 +1646,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
   }
 
   Future<void> recoverPreviousBackup() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString('${storageKey}_before_restore');
+    final raw = await _readWorkspace('${storageKey}_before_restore');
     if (!mounted) return;
     if (raw == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1876,10 +1900,9 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
         ),
       );
       if (confirmed != true || !mounted) return;
-      final prefs = await SharedPreferences.getInstance();
-      final previousRaw = prefs.getString(storageKey);
+      final previousRaw = await _readWorkspace(storageKey);
       if (previousRaw != null &&
-          !await prefs.setString('${storageKey}_before_restore', previousRaw))
+          !await _writeWorkspace('${storageKey}_before_restore', previousRaw))
         throw const FormatException();
       final payload = jsonEncode({
         'tasks': newTasks,
@@ -1888,7 +1911,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
         'studentGrade': data['studentGrade']?.toString() ?? '',
         'studentTrack': data['studentTrack']?.toString() ?? '',
       });
-      if (!await prefs.setString(storageKey, payload))
+      if (!await _writeWorkspace(storageKey, payload))
         throw const FormatException();
       if (!mounted) return;
       setState(() {

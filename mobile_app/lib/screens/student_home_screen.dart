@@ -308,11 +308,19 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
     if (mounted) await _loadLearningContext();
   }
 
-  void _openPersonal() => Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => ApexDemoScreen(onThemeChanged: widget.onThemeChanged),
+  Future<void> _openPersonal() async {
+    final auth = MobileAuthService();
+    final id = await auth.cachedStudentId();
+    if (!mounted || id == null) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ApexDemoScreen(
+          onThemeChanged: widget.onThemeChanged,
+          accountScope: auth.studyToolScope(id),
         ),
-      );
+      ),
+    );
+  }
 
   Widget _homePage() {
     final now = DateTime.now();

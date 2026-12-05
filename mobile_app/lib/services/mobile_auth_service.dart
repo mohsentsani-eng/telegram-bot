@@ -90,9 +90,57 @@ class MobileAuthService {
       key: _key('mobile_refresh_token'),
       value: tokens['refresh_token'] as String,
     );
+    if (tokens['refresh_expires_at'] case final String expiresAt) {
+      await _storage.write(
+        key: _key('mobile_refresh_expires_at'),
+        value: expiresAt,
+      );
+    }
     if (!isLocalTest) {
       await _storage.write(key: _key('mobile_session_origin'), value: _origin);
     }
+  }
+
+  Future<bool> loginWithStudentCode(
+    String code,
+    String password, {
+    String? newPassword,
+  }) async {
+    if (!isConfigured || isLocalTest) {
+      throw StateError('نشانی امن سامانه تنظیم نشده است.');
+    }
+    final response = await _post(
+      Uri.parse('$_endpoint/api/v1/mobile/auth/student-code'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'code': code.trim(),
+        'password': password,
+        if (newPassword != null) 'new_password': newPassword,
+      }),
+    ).timeout(const Duration(seconds: 12));
+    if (response.statusCode != 200) {
+      throw StateError(switch (response.statusCode) {
+        401 => 'کد یا رمز پذیرفته نشد. برای بازیابی رمز با مرکز تماس بگیر.',
+        404 => 'ورود با کد هنوز در این سامانه فعال نیست.',
+        422 => 'یک رمز تازه و متفاوت با حداقل ۱۲ نویسه انتخاب کن.',
+        429 => 'سامانه مشغول است. کمی بعد دوباره تلاش کن.',
+        _ => 'ورود ممکن نشد. اتصال سامانه را بررسی کن.',
+      });
+    }
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    if (data['status'] == 'password_change_required') return false;
+    if (data['status'] != 'authenticated') {
+      throw const FormatException('Unexpected authentication response');
+    }
+    await clearSession();
+    await _saveSession(data);
+    try {
+      await fetchStudentProfile();
+    } catch (_) {
+      await clearSession();
+      rethrow;
+    }
+    return true;
   }
 
   Future<void> loginLocally(String code) async {
@@ -119,6 +167,7 @@ class MobileAuthService {
     await _storage.delete(key: _key('mobile_session_origin'));
     await _storage.delete(key: _key('mobile_access_token'));
     await _storage.delete(key: _key('mobile_refresh_token'));
+    await _storage.delete(key: _key('mobile_refresh_expires_at'));
     await _storage.delete(key: _key('cached_student_id'));
   }
 
@@ -163,7 +212,11 @@ class MobileAuthService {
       return await _refreshSession();
     } on Exception {
       // Keep the previously authenticated account available during outages.
-      return await _read('mobile_refresh_token') != null &&
+      final expiresAt = DateTime.tryParse(
+        await _read('mobile_refresh_expires_at') ?? '',
+      );
+      return (expiresAt == null || expiresAt.isAfter(DateTime.now())) &&
+          await _read('mobile_refresh_token') != null &&
           await cachedStudentId() != null;
     }
   }

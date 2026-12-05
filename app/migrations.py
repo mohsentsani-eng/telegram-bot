@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 from . import db
 
-TARGET_VERSION = 12
+TARGET_VERSION = 13
 
 
 def backup_before_migration():
@@ -509,6 +509,30 @@ def migrate():
             task_index INTEGER NOT NULL,
             completed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY (plan_id, task_index)
+        );
+        """)
+
+    if current < 13:
+        session_fields = {row[1] for row in c.execute("PRAGMA table_info(mobile_sessions)")}
+        if "independent" not in session_fields:
+            c.execute("ALTER TABLE mobile_sessions ADD COLUMN independent INTEGER NOT NULL DEFAULT 0")
+        c.executescript("""
+        CREATE TABLE IF NOT EXISTS student_credentials (
+            student_id INTEGER PRIMARY KEY REFERENCES students(id),
+            code TEXT NOT NULL UNIQUE,
+            enrollment_key TEXT UNIQUE,
+            salt TEXT NOT NULL,
+            digest TEXT NOT NULL,
+            temporary_until TEXT,
+            failures INTEGER NOT NULL DEFAULT 0,
+            locked_until TEXT
+        );
+        CREATE TABLE IF NOT EXISTS student_credential_events (
+            id INTEGER PRIMARY KEY,
+            student_id INTEGER NOT NULL REFERENCES students(id),
+            event TEXT NOT NULL,
+            actor TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
         """)
 

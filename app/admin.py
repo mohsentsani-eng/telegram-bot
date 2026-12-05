@@ -1,5 +1,6 @@
 from contextlib import closing
 import os
+import hashlib
 import csv
 import io
 import secrets
@@ -11,7 +12,7 @@ from fastapi import FastAPI, Request, Form, UploadFile, File, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import db
+from . import db, student_credentials
 from . import psych_access
 from .counselor_portal import router as counselor_router, _hash_password
 from .mobile_api import router as mobile_router
@@ -323,6 +324,7 @@ def students(req: Request, unassigned: bool = False):
 
     body = (
         "<h1>پرونده دانش‌آموزان</h1>"
+        "<p><a class='btn primary' href='/admin/student-accounts'>ثبت دانش‌آموز با کد مستقل</a></p>"
         "<p class='muted'>برای تخصیص دانش‌آموز به مشاور، از گزینه «گزارش‌ها و تخصیص مشاور» در ردیف همان دانش‌آموز استفاده کنید.</p>"
         "<p><a href='/admin/students'>همهٔ پرونده‌ها</a> · "
         "<a href='/admin/students?unassigned=true'>پرونده‌های بدون مشاور</a></p>"
@@ -332,6 +334,85 @@ def students(req: Request, unassigned: bool = False):
         + "</table>"
     )
     return page("دانش‌آموزان", body)
+
+
+@app.get("/admin/student-accounts", response_class=HTMLResponse)
+def student_accounts(req: Request):
+    if (g := guard(req)):
+        return g
+    csrf = req.session.setdefault("student_account_csrf", secrets.token_urlsafe(24))
+    return page("ثبت حساب مستقل", f"""
+    <h1>ثبت حساب مستقل Apex360</h1>
+    <form method="post">
+      <input type="hidden" name="csrf" value="{esc(csrf)}">
+      <label>نام<input name="first_name" maxlength="80" required></label>
+      <label>نام خانوادگی<input name="last_name" maxlength="80" required></label>
+      <label>پایه<input name="grade" maxlength="25" required></label>
+      <button>ثبت دانش‌آموز و صدور کد</button>
+    </form>""")
+
+
+def _check_student_account_token(req, csrf):
+    expected = req.session.get("student_account_csrf")
+    if not expected or not secrets.compare_digest(expected.encode(), csrf.encode()):
+        raise HTTPException(403, "invalid_form_token")
+
+
+def _issued_student_account(result):
+    if result is None:
+        raise HTTPException(404, "student_unavailable")
+    student_id, code, temporary = result
+    return page("کد و رمز موقت", f"""
+    <h1>فعال‌سازی حساب دانش‌آموز</h1>
+    <p>کد دانش‌آموزی <bdi>{esc(code)}</bdi></p>
+    <p>رمز موقت <bdi>{esc(temporary)}</bdi></p>
+    <p>رمز موقت فقط در این پاسخ نمایش داده می‌شود و ۲۴ ساعت اعتبار دارد. آن را پس از احراز هویت،
+    در اختیار خود دانش‌آموز یا سرپرست مجاز قرار دهید. دانش‌آموز در اولین ورود رمز تازه انتخاب می‌کند.</p>
+    <a class="btn" href="/admin/student/{student_id}/reports">پرونده و تخصیص مشاور</a>""")
+
+
+@app.post("/admin/student-accounts", response_class=HTMLResponse)
+def create_student_account(req: Request, csrf: str = Form(..., max_length=128),
+                           first_name: str = Form(..., max_length=80),
+                           last_name: str = Form(..., max_length=80),
+                           grade: str = Form(..., max_length=25)):
+    if (g := guard(req)):
+        return g
+    _check_student_account_token(req, csrf)
+    fields = tuple(value.strip() for value in (first_name, last_name, grade))
+    if not all(fields):
+        raise HTTPException(422, "student_fields_required")
+    # Consume this form so a browser resubmit does not create another student.
+    req.session.pop("student_account_csrf", None)
+    try:
+        issued = student_credentials.issue(
+            None, new_student=fields, enrollment_key=hashlib.sha256(csrf.encode()).hexdigest(),
+        )
+    except student_credentials.DuplicateEnrollment:
+        raise HTTPException(409, "registration_already_submitted")
+    return _issued_student_account(issued)
+
+
+@app.post("/admin/student/{student_id}/credentials", response_class=HTMLResponse)
+def issue_student_password(req: Request, student_id: int, csrf: str = Form(..., max_length=128)):
+    if (g := guard(req)):
+        return g
+    _check_student_account_token(req, csrf)
+    return _issued_student_account(student_credentials.issue(student_id))
+
+
+@app.post("/admin/student/{student_id}/service-access")
+def student_service_access(req: Request, student_id: int, csrf: str = Form(..., max_length=128),
+                           plan_code: str = Form(...), days: int = Form(..., ge=1, le=365)):
+    if (g := guard(req)):
+        return g
+    _check_student_account_token(req, csrf)
+    if plan_code not in {"Core", "Pro", "Elite"}:
+        raise HTTPException(422, "invalid_service_plan")
+    if not db.get_student(student_id):
+        raise HTTPException(404, "student_unavailable")
+    db.grant_access(student_id, days, plan_code=plan_code, actor="admin", note="Apex360 center panel")
+    return RedirectResponse(f"/admin/student/{student_id}/reports", status_code=303)
 
 
 @app.get("/admin/student/{sid}", response_class=HTMLResponse)
@@ -1071,6 +1152,22 @@ def student_reports(req: Request, student_id: int):
     if assignment_csrf is None:
         assignment_csrf = secrets.token_urlsafe(24)
         req.session["assignment_csrf"] = assignment_csrf
+    account_csrf = req.session.setdefault("student_account_csrf", secrets.token_urlsafe(24))
+    with closing(db.conn()) as account_conn:
+        credential_history = account_conn.execute(
+            """SELECT event,created_at FROM student_credential_events
+               WHERE student_id=? ORDER BY id DESC LIMIT 10""", (student_id,),
+        ).fetchall()
+    history_labels = {"issue": "صدور کد", "reset": "بازنشانی رمز", "password_changed": "تغییر رمز"}
+    credential_items = "".join(
+        f"<li>{esc(history_labels.get(event['event'], event['event']))} · {esc(event['created_at'])}</li>"
+        for event in credential_history
+    )
+    service_access = db.has_active_access(student_id)
+    access_status = (
+        f"{esc(service_access['plan_code'])} · {esc(service_access['expires_at'] or 'بدون انقضا')}"
+        if service_access else "اعتبار فعال ثبت نشده است."
+    )
     counselors_rows="".join(f"<option value='{r['id']}'>{esc(r['name'])}</option>" for r in db.list_counselors(True))
     active=db.active_counselor(student_id)
     plan = db.mobile_counselor_plan(student_id)["plan"]
@@ -1109,6 +1206,20 @@ def student_reports(req: Request, student_id: int):
     <form method="post" action="/admin/student/{student_id}/note" class="card">
       <label>یادداشت مشاور/مدیر</label><textarea name="note" required></textarea>
       <button>ثبت یادداشت</button>
+    </form>
+    <form method="post" action="/admin/student/{student_id}/credentials" class="card">
+      <input type="hidden" name="csrf" value="{esc(account_csrf)}">
+      <h2>ورود مستقل دانش‌آموز</h2>
+      <p>صدور رمز موقت برای بازیابی، نشست‌های قبلی ورود با کد را باطل می‌کند.</p>
+      <button>صدور کد یا بازنشانی رمز</button>
+      <ul>{credential_items}</ul>
+    </form>
+    <form method="post" action="/admin/student/{student_id}/service-access" class="card">
+      <input type="hidden" name="csrf" value="{esc(account_csrf)}">
+      <h2>اعتبار خدمات دانش‌آموز</h2><p>{access_status}</p>
+      <label>طرح<select name="plan_code"><option>Core</option><option>Pro</option><option>Elite</option></select></label>
+      <label>روز اعتبار<input type="number" name="days" min="1" max="365" value="30" required></label>
+      <button>ثبت یا تمدید اعتبار</button>
     </form>
     <section aria-label="گزارش‌های Apex360">
       <h2>گزارش‌های Apex360</h2>

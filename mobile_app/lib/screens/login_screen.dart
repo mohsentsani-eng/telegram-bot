@@ -25,16 +25,26 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _auth = MobileAuthService();
   final _code = TextEditingController();
+  final _password = TextEditingController();
+  final _newPassword = TextEditingController();
+  bool _changingPassword = false;
   static const _local = MobileAuthService.isLocalTest;
 
   bool _busy = false;
   String? _status;
   String? _error;
 
-  Future<void> _login() async {
+  Future<void> _login({bool telegram = false}) async {
     if (_busy) return;
-    if (_local && _code.text.trim().isEmpty) {
-      setState(() => _error = 'کد ورود آزمایشی را وارد کن.');
+    if (!telegram &&
+        (_code.text.trim().isEmpty || (!_local && _password.text.isEmpty))) {
+      setState(() => _error = _local
+          ? 'کد ورود آزمایشی را وارد کن.'
+          : 'کد دانش‌آموزی و رمز عبور را وارد کن.');
+      return;
+    }
+    if (!telegram && _changingPassword && _newPassword.text.length < 12) {
+      setState(() => _error = 'رمز تازه باید حداقل ۱۲ نویسه داشته باشد.');
       return;
     }
     setState(() {
@@ -45,14 +55,33 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       if (_local) {
         await _auth.loginLocally(_code.text.trim());
-      } else {
+      } else if (telegram) {
         await _auth.loginWithTelegram(
           onStatus: (message) {
             if (mounted) setState(() => _status = message);
           },
         );
+      } else {
+        final ok = await _auth.loginWithStudentCode(
+          _code.text,
+          _password.text,
+          newPassword: _changingPassword ? _newPassword.text : null,
+        );
+        if (!ok) {
+          if (mounted) {
+            setState(() {
+              _changingPassword = true;
+              _error = 'برای فعال‌سازی، یک رمز تازه انتخاب کن.';
+            });
+          }
+          return;
+        }
       }
-      if (mounted) widget.onAuthenticated();
+      if (mounted) {
+        _password.clear();
+        _newPassword.clear();
+        widget.onAuthenticated();
+      }
     } catch (error) {
       if (mounted)
         setState(() {
@@ -95,19 +124,11 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  Future<void> _register() async {
-    try {
-      await _auth.openRegistration();
-    } on StateError catch (error) {
-      if (mounted) setState(() => _error = error.message);
-    } catch (_) {
-      if (mounted) setState(() => _error = 'اتصال به سامانه یا باز کردن ربات ممکن نشد.');
-    }
-  }
-
   @override
   void dispose() {
     _code.dispose();
+    _password.dispose();
+    _newPassword.dispose();
     super.dispose();
   }
 
@@ -173,7 +194,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   ApexSection(
                     _local ? 'ورود آزمایشی همایش' : 'ورود به فضای دانش‌آموز',
-                    detail: _local ? 'کد حساب ساختگی را وارد کن.' : 'با حساب تلگرام آزمایشی وارد شو تا برنامهٔ مشاورت را ببینی.',
+                    detail: _local ? 'کد حساب ساختگی را وارد کن.' : 'کد و رمز را از مرکز بگیر. برای بازیابی رمز با مرکز تماس بگیر.',
                   ),
                   if (!connected)
                     Padding(
@@ -196,6 +217,41 @@ class _LoginScreenState extends State<LoginScreen> {
                         labelText: 'کد ورود آزمایشی',
                       ),
                     ),
+                  if (connected) ...[
+                    TextField(
+                      controller: _code,
+                      enabled: !_busy,
+                      textDirection: TextDirection.ltr,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(labelText: 'کد دانش‌آموزی'),
+                    ),
+                    TextField(
+                      controller: _password,
+                      enabled: !_busy,
+                      obscureText: true,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      textInputAction: _changingPassword
+                          ? TextInputAction.next
+                          : TextInputAction.go,
+                      onSubmitted: _changingPassword ? null : (_) => _login(),
+                      decoration: const InputDecoration(labelText: 'رمز عبور'),
+                    ),
+                    if (_changingPassword)
+                      TextField(
+                        controller: _newPassword,
+                        enabled: !_busy,
+                        obscureText: true,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        onSubmitted: (_) => _login(),
+                        decoration: const InputDecoration(
+                          labelText: 'رمز تازه، حداقل ۱۲ نویسه',
+                        ),
+                      ),
+                  ],
                   if (_status != null) ...[
                     const LinearProgressIndicator(),
                     Semantics(liveRegion: true, child: Text(_status!)),
@@ -210,12 +266,12 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   const SizedBox(height: 8),
                   FilledButton.icon(
-                    onPressed: _busy || (!_local && !connected) ? null : _login,
+                    onPressed: _busy || (!_local && !connected) ? null : () => _login(),
                     icon: const Icon(Icons.lock_outline),
                     label: Text(
                       _busy
                           ? 'در حال ورود…'
-                          : (_local ? 'ورود آزمایشی' : 'ورود با تلگرام'),
+                          : (_local ? 'ورود آزمایشی' : 'ورود با کد دانش‌آموزی'),
                     ),
                   ),
                   if (connected)
@@ -224,11 +280,18 @@ class _LoginScreenState extends State<LoginScreen> {
                       icon: const Icon(Icons.wifi_tethering),
                       label: const Text('بررسی اتصال سامانه'),
                     ),
-                  if (connected)
+                  if (connected) ...[
                     TextButton(
-                      onPressed: _busy ? null : _register,
-                      child: const Text('ثبت‌نام در ربات ترنم همدلی'),
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() => _changingPassword = !_changingPassword),
+                      child: Text(_changingPassword ? 'بازگشت به ورود' : 'تغییر رمز عبور'),
                     ),
+                    TextButton(
+                      onPressed: _busy ? null : () => _login(telegram: true),
+                      child: const Text('ورود با تلگرام'),
+                    ),
+                  ],
                   const SizedBox(height: 8),
 
                 ],
