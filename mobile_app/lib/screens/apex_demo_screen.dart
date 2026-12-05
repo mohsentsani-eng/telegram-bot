@@ -59,7 +59,8 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
   Future<bool> _writeWorkspace(String key, String value) async {
     try {
       if (widget.accountScope == null) {
-        return (await SharedPreferences.getInstance()).setString(key, value);
+        final prefs = await SharedPreferences.getInstance();
+        return await prefs.setString(key, value);
       }
       await _secureStorage.write(key: key, value: value);
       return true;
