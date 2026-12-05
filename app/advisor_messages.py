@@ -102,7 +102,7 @@ def read_audio(student_id, message_id, *, counselor_id=None):
 def message_page(c, assignment_id, before=None):
     rows = [dict(row) for row in c.execute(
         """SELECT m.id, m.event_id, m.author, m.text, m.audio IS NOT NULL AS has_audio,
-                  m.reply_to, m.created_at, att.media_type AS attachment_type
+                  m.reply_to, m.created_at, m.read_at, att.media_type AS attachment_type
            FROM mobile_advisor_messages m
            LEFT JOIN mobile_advisor_attachments att ON att.message_id=m.id
            WHERE m.assignment_id=? AND m.id < COALESCE(?, 9223372036854775807)
@@ -110,6 +110,21 @@ def message_page(c, assignment_id, before=None):
         (assignment_id, before),
     )]
     return rows[:60], rows[59]["id"] if len(rows) > 60 else None
+
+
+def mark_read(student_id, message_id, *, counselor_id=None):
+    if not 0 < message_id < 2**63:
+        return False
+    with closing(db.conn()) as c, c:
+        c.execute("BEGIN IMMEDIATE")
+        active = assignment(c, student_id, counselor_id=counselor_id)
+        if not active:
+            return False
+        sender = "student" if counselor_id is not None else "counselor"
+        return c.execute(
+            """UPDATE mobile_advisor_messages SET read_at=COALESCE(read_at,CURRENT_TIMESTAMP)
+               WHERE id=? AND assignment_id=? AND author=?""", (message_id, active["id"], sender),
+        ).rowcount == 1
 
 
 def save(student_id, assignment_id, event_id, author, text, audio=None,

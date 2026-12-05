@@ -478,6 +478,15 @@ class MobileAuthService {
     return {...first, 'messages': messages};
   }
 
+  Future<void> markAdvisorMessageRead(int studentId, int messageId) async {
+    final response = await _authenticatedRequest(
+      (token) => _post(Uri.parse('$_endpoint/api/v1/mobile/student/counselor/messages/$messageId/read'),
+        headers: {'Authorization': 'Bearer $token'}).timeout(const Duration(seconds: 8)),
+      studentId: studentId,
+    );
+    if (response.statusCode != 200) throw StateError('تأیید خواندن پیام ثبت نشد.');
+  }
+
   Future<Uint8List> fetchAdvisorMedia(int studentId, int messageId, {bool attachment = false}) async {
     final response = await _studentGet('counselor/messages/$messageId/${attachment ? 'attachment' : 'audio'}', studentId: studentId);
     if (response.statusCode != 200 || response.bodyBytes.length > 640044) {

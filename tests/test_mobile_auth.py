@@ -706,8 +706,17 @@ def test_center_issues_independent_account_and_runs_full_https_cycle(tmp_path, m
     assert student.post(messages, json=outbound, headers=headers).status_code == 200
     assert "پاسخ ساختگی دانش‌آموز" in advisor.get(portal).text
 
+    receipt = f"{messages}/{incoming['id']}/read"
+    assert outsider.post(receipt).status_code == 401
+    assert student.post(receipt, headers=headers).json() == {"read": True}
+    assert student.post(receipt, headers=headers).json() == {"read": True}
     oldest = incoming["id"]
     student_message = student.get(messages, headers=headers).json()["messages"][0]["id"]
+    assert student.post(f"{messages}/{student_message}/read", headers=headers).status_code == 404
+    advisor_receipt = f"{portal}/messages/{student_message}/read"
+    assert advisor.post(advisor_receipt, data={"csrf": "invalid"}).status_code == 403
+    assert advisor.post(advisor_receipt, data={"csrf": portal_csrf}).status_code == 303
+    assert all(m["read_at"] for m in student.get(messages, headers=headers).json()["messages"])
     with db.conn() as connection:
         connection.executemany(
             """INSERT INTO mobile_advisor_messages(assignment_id,event_id,author,text)

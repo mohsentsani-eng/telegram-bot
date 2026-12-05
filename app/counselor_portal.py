@@ -275,9 +275,13 @@ def student_page(req: Request, student_id: int, before: int | None = Query(None,
                  if message["has_audio"] else "")
         attachment = (f"<a href='/counselor/student/{student_id}/messages/{mid}/attachment'>دریافت پیوست</a>"
                       if message["attachment_type"] else "")
+        receipt = "<small>خوانده شد</small>" if message["read_at"] else ""
+        if not receipt and message["author"] == "student":
+            receipt = (f"<form method='post' action='/counselor/student/{student_id}/messages/{mid}/read'>"
+                       f"<input type='hidden' name='csrf' value='{_esc(plan_token)}'><button>خواندم</button></form>")
         reply = composer(mid) if message["author"] == "student" else ""
         message_rows.append(f"<li id='message-{mid}'>{kind} · {_esc(message['created_at'])}"
-                            f"<p>{_esc(message['text'])}</p>{audio}{attachment}{reply}</li>")
+                            f"<p>{_esc(message['text'])}</p>{audio}{attachment}{receipt}{reply}</li>")
     navigation = ""
     if before is not None:
         navigation += f"<a href='/counselor/student/{student_id}#messages'>تازه‌ترین پیام‌ها</a> "
@@ -342,6 +346,17 @@ def advisor_attachment(req: Request, student_id: int, message_id: int):
         "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
         "Content-Disposition": f'attachment; filename="{name}"',
     })
+
+
+@router.post("/counselor/student/{student_id}/messages/{message_id}/read")
+def mark_student_message_read(req: Request, student_id: int, message_id: int, csrf: str = Form(...)):
+    counselor = _guard(req)
+    token = req.session.get("plan_csrf")
+    if not counselor or not token or not secrets.compare_digest(csrf.encode(), token.encode()):
+        raise HTTPException(403, "invalid_session")
+    if not advisor_messages.mark_read(student_id, message_id, counselor_id=counselor["id"]):
+        raise HTTPException(404, "message_unavailable")
+    return RedirectResponse(f"/counselor/student/{student_id}?before={message_id + 1}#message-{message_id}", status_code=303)
 
 
 @router.post("/counselor/student/{student_id}/messages")

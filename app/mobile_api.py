@@ -409,6 +409,14 @@ def read_advisor_messages(authorization: str | None = Header(default=None),
         c.close()
 
 
+@router.post("/student/counselor/messages/{message_id}/read")
+def acknowledge_advisor_message(message_id: int, authorization: str | None = Header(default=None)):
+    student = _authenticated_student(authorization)
+    if not advisor_messages.mark_read(student["id"], message_id):
+        raise HTTPException(404, "message_unavailable")
+    return {"read": True}
+
+
 @router.get("/student/counselor/messages/{message_id}/audio")
 def student_advisor_audio(message_id: int, authorization: str | None = Header(default=None)):
     student = _authenticated_student(authorization)

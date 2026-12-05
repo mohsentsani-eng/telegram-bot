@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 from . import db
 
-TARGET_VERSION = 13
+TARGET_VERSION = 14
 
 
 def backup_before_migration():
@@ -535,6 +535,11 @@ def migrate():
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
         """)
+
+    if current < 14:
+        fields = {row[1] for row in c.execute("PRAGMA table_info(mobile_advisor_messages)")}
+        if "read_at" not in fields:
+            c.execute("ALTER TABLE mobile_advisor_messages ADD COLUMN read_at TEXT")
 
     c.execute("INSERT OR REPLACE INTO schema_migrations(version, applied_at) VALUES(?,CURRENT_TIMESTAMP)", (TARGET_VERSION,))
     c.commit()

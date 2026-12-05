@@ -21,9 +21,11 @@ class AdvisorScreen extends StatefulWidget {
     this.onSignIn,
     this.simulation = false,
     required this.onPlan,
+    this.navigation,
     this.auth,
   });
 
+  final Widget? navigation;
   final int? studentId;
   final VoidCallback? onSignIn;
   final bool simulation;
@@ -266,6 +268,44 @@ class _AdvisorScreenState extends State<AdvisorScreen>
     } finally {
       if (mounted) setState(() => _refreshing = false);
     }
+  }
+
+  Future<void> _markRead(int messageId) async {
+    try {
+      await _auth.markAdvisorMessageRead(widget.studentId!, messageId);
+      await _refresh();
+    } catch (_) {
+      if (mounted) setState(() => _notice = 'تأیید خواندن ثبت نشد. دوباره تلاش کن.');
+    }
+  }
+
+  Future<void> _showFeedback() async {
+    late final feedback = _auth.fetchReportFeedback(widget.studentId!);
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => Directionality(textDirection: TextDirection.rtl,
+        child: SafeArea(child: ListView(padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+          children: [
+            Text('بازخوردهای مشاور', style: Theme.of(context).textTheme.titleLarge),
+            FutureBuilder<List<Map<String, dynamic>>>(
+              future: feedback,
+              builder: (context, snapshot) {
+                if (snapshot.hasError) return const Text('دریافت بازخورد ممکن نشد. اتصال را بررسی کن.');
+                if (!snapshot.hasData) return const LinearProgressIndicator();
+                if (snapshot.data!.isEmpty) return const Text('هنوز بازخوردی ثبت نشده است.');
+                return Column(children: [
+                  for (final item in snapshot.data!) ListTile(
+                    title: Text(item['subject'] as String),
+                    subtitle: Text(item['message'] as String),
+                  ),
+                ]);
+              },
+            ),
+          ],
+        )),
+      ),
+    );
   }
 
   Future<void> _openPlan() async {
@@ -693,6 +733,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
       _ => null,
     };
     return Scaffold(
+      bottomNavigationBar: widget.navigation,
       appBar: AppBar(
         title: const Text('مشاور من'),
         actions: [
@@ -731,13 +772,17 @@ class _AdvisorScreenState extends State<AdvisorScreen>
               celebrating: _draft != null,
             ),
             const SizedBox(height: 8),
-            FilledButton.tonalIcon(
-              onPressed: _recording || _audioBusy ? null : _openPlan,
-              icon: const WorldMark(World.calendar, size: 28),
-              label: Text(_local && !widget.simulation
-                  ? 'برنامهٔ شخصی'
-                  : 'برنامهٔ امروز و هفته'),
-            ),
+            Wrap(spacing: 8, runSpacing: 4, children: [
+              if (_plan == null)
+                FilledButton.tonalIcon(
+                onPressed: _recording || _audioBusy ? null : _openPlan,
+                icon: const Icon(Icons.calendar_month_outlined),
+                label: Text(_local && !widget.simulation ? 'برنامهٔ شخصی' : 'برنامهٔ امروز و هفته'),
+              ),
+              if (!_local)
+                OutlinedButton.icon(onPressed: _recording || _audioBusy ? null : _showFeedback,
+                  icon: const Icon(Icons.rate_review_outlined), label: const Text('بازخوردهای مشاور')),
+            ]),
             if (_busy && !_confirming) const LinearProgressIndicator(),
             if (_refreshing)
               const LinearProgressIndicator(
@@ -750,6 +795,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                     ? 'در انتظار تأیید دریافت'
                     : 'دریافت برنامه تأیید شد'),
                 leading: const WorldMark(World.calendar, size: 33),
+                trailing: const Icon(Icons.chevron_left_rounded),
                 onTap: _recording || _audioBusy ? null : _openPlan,
               ),
             if (!_local && _offline)
@@ -795,7 +841,11 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                             : 'گزارش صوتی ارسال‌شده')
                         : item['text'] as String,
                   ),
-                  subtitle: Text(item['author'] == 'student'
+                  onTap: !_local && item['author'] == 'counselor' && item.containsKey('read_at') &&
+                      item['read_at'] == null && item['id'] is int ? () => _markRead(item['id'] as int) : null,
+                  subtitle: Text(item['read_at'] != null ? 'خوانده شد' :
+                      item['author'] == 'counselor' && item.containsKey('read_at') ? 'برای تأیید خواندن لمس کن' :
+                      item['author'] == 'student'
                       ? 'شما · ثبت در سامانه'
                       : 'پاسخ مشاور'),
                   trailing: _mediaAction(item),
