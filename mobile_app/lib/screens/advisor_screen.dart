@@ -21,6 +21,7 @@ class AdvisorScreen extends StatefulWidget {
     this.studentId,
     this.onSignIn,
     this.simulation = false,
+    this.demoInbox,
     required this.onPlan,
     this.navigation,
     this.auth,
@@ -30,6 +31,7 @@ class AdvisorScreen extends StatefulWidget {
   final int? studentId;
   final VoidCallback? onSignIn;
   final bool simulation;
+  final ValueNotifier<Map<String, dynamic>?>? demoInbox;
   final FutureOr<void> Function() onPlan;
   final MobileAuthService? auth;
 
@@ -114,7 +116,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
     try {
       final id = widget.studentId;
       final stored = widget.simulation
-          ? <String, dynamic>{
+          ? widget.demoInbox?.value ?? <String, dynamic>{
               'messages': <Map<String, dynamic>>[
                 {
                   'author': 'counselor',
@@ -161,6 +163,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
       }
       final data = change(_data);
       if (!widget.simulation) await _inbox.save(data);
+      if (widget.simulation) widget.demoInbox?.value = data;
       if (mounted) {
         setState(() => _data = data);
       } else {
@@ -339,7 +342,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
 
   Future<void> _showMeetings() {
     final now = DateTime.now();
-    final dates = widget.simulation ? [now.add(const Duration(days: 1))] : [
+    final dates = widget.simulation ? [DateTime(now.year, now.month, now.day + 1, 16)] : [
       for (final value in _meetings ?? [])
         if (DateTime.tryParse(value.toString()) case final DateTime parsed)
           if (parsed.isAfter(now)) parsed.toLocal(),
@@ -414,6 +417,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
         ]};
         _draft = null;
         _text.clear();
+        widget.demoInbox?.value = _data;
         _notice = 'این گفتگو فقط در همین نمایش تمرینی است.';
       });
       return;

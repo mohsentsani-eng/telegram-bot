@@ -75,7 +75,9 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: LearningLab()));
     Future<void> tap(String label) async {
       final target = find.text(label);
-      await tester.ensureVisible(target);
+      if (target.evaluate().isEmpty) await tester.scrollUntilVisible(target, 180, scrollable: find.byType(Scrollable).first);
+      await Scrollable.ensureVisible(tester.element(target), alignment: .42);
+      await tester.pumpAndSettle();
       await tester.tap(target);
       await tester.pumpAndSettle();
     }

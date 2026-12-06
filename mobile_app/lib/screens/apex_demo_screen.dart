@@ -4,7 +4,6 @@ import '../services/personal_workspace.dart';
 import 'student_sections.dart';
 import 'learning_lab.dart';
 import 'learning_start.dart';
-import 'adventure_screen.dart';
 import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
@@ -36,8 +35,10 @@ class ApexDemoScreen extends StatefulWidget {
     this.onThemeChanged,
     this.accountScope,
     this.studentId,
+    this.openPlan = false,
   });
   final int? studentId;
+  final bool openPlan;
   final String? accountScope;
   final ValueChanged<bool>? onThemeChanged;
   @override
@@ -130,6 +131,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.openPlan) tab = 1;
     _loadPrivateMood();
     load();
   }
@@ -492,6 +494,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
               textDirection: TextDirection.rtl,
               child: LearningLab(
                 scope: _scope,
+                studentId: widget.studentId,
                 initialGrade: studentGrade,
                 initialTrack: studentTrack,
               ),
@@ -537,7 +540,6 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
           onFocus: (minutes) =>
               openFocus(initialMinutes: minutes, autoStart: minutes == 5),
         ),
-        AdventureEntry(scope: _scope),
       ]),
       onTaskReport: (task) => reportTask(tasks.indexOf(task)),
       onPlan: openTodayPlan,
@@ -1009,6 +1011,9 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
             title: 'برنامه شخصی روزانه',
             detail: 'یک روز را انتخاب کن و قدم‌های همان روز را ببین.',
             event: (filterDay, tasks.length)),
+        ListTile(title: Text(filterDay == null ? 'برنامه و عملکرد · تمام روزها' : 'برنامه و عملکرد · ${persianDate(filterDay!)}'),
+          subtitle: Text('برنامهٔ شخصی ${fa(dayTasks.fold<int>(0, (n, e) => n + ((e.value['plannedMinutes'] as num?)?.toInt() ?? 0)))} دقیقه'
+            ' · مطالعهٔ ثبت‌شده ${fa(reports.where((r) => filterDay == null || r['date'] == filterDay).fold<int>(0, (n, r) => n + ((r['minutes'] as num?)?.toInt() ?? 0)))} دقیقه')),
         if (widget.studentId != null)
           OutlinedButton.icon(
             onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(

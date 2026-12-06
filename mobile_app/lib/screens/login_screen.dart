@@ -36,6 +36,16 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _login({bool telegram = false}) async {
     if (_busy) return;
+    if (!telegram && _code.text.trim().toUpperCase() == ConferenceScreen.demoCode) {
+      if (_password.text != ConferenceScreen.demoPassword) {
+        setState(() => _error = 'رمز حساب نمونه درست نیست.');
+        return;
+      }
+      _password.clear();
+      setState(() { _error = null; _changingPassword = false; });
+      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ConferenceScreen()));
+      return;
+    }
     if (!telegram &&
         (_code.text.trim().isEmpty || (!_local && _password.text.isEmpty))) {
       setState(() => _error = _local
@@ -155,43 +165,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     subtitle: 'ترنم همدلی · امروز از کجا شروع کنیم؟',
                   ),
                   const SizedBox(height: 10),
-                  Card(
-                    child: ListTile(
-                      leading: const Icon(Icons.phone_android_rounded),
-                      title: const Text('باز کردن داشبورد آفلاین'),
-                      subtitle: const Text('بدون اینترنت برنامه بچین و مطالعهٔ امروزت را ثبت کن.'),
-                      trailing: const Icon(Icons.chevron_left),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => ApexDemoScreen(
-                            onThemeChanged: widget.onThemeChanged,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  FilledButton.tonalIcon(
-                    onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                      builder: (route) => Directionality(
-                        textDirection: TextDirection.rtl,
-                        child: AdvisorScreen(
-                          onSignIn: () => Navigator.of(route).pop(),
-                          onPlan: () => Navigator.of(route).push(MaterialPageRoute<void>(
-                            builder: (_) => ApexDemoScreen(onThemeChanged: widget.onThemeChanged),
-                          )),
-                        ),
-                      ),
-                    )),
-                    icon: const Icon(Icons.mic_none),
-                    label: const Text('مشاور من · ضبط آفلاین'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(builder: (_) => const ConferenceScreen()),
-                    ),
-                    icon: const Icon(Icons.visibility_outlined),
-                    label: const Text('نمایش همایش · دادهٔ ساختگی'),
-                  ),
                   ApexSection(
                     _local ? 'ورود آزمایشی همایش' : 'ورود به فضای دانش‌آموز',
                     detail: _local ? 'کد حساب ساختگی را وارد کن.' : 'کد و رمز را از مرکز بگیر. برای بازیابی رمز با مرکز تماس بگیر.',
@@ -217,7 +190,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         labelText: 'کد ورود آزمایشی',
                       ),
                     ),
-                  if (connected) ...[
+                  if (!_local) ...[
                     TextField(
                       controller: _code,
                       enabled: !_busy,
@@ -266,13 +239,51 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   const SizedBox(height: 8),
                   FilledButton.icon(
-                    onPressed: _busy || (!_local && !connected) ? null : () => _login(),
+                    onPressed: _busy ? null : () => _login(),
                     icon: const Icon(Icons.lock_outline),
                     label: Text(
                       _busy
                           ? 'در حال ورود…'
                           : (_local ? 'ورود آزمایشی' : 'ورود با کد دانش‌آموزی'),
                     ),
+                  ),
+                  const SelectableText('حساب نمونهٔ آفلاین: DEMO-42  ·  رمز: ApexDemo-42!'),
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.phone_android_rounded),
+                      title: const Text('باز کردن داشبورد آفلاین'),
+                      subtitle: const Text('بدون اینترنت برنامه بچین و مطالعهٔ امروزت را ثبت کن.'),
+                      trailing: const Icon(Icons.chevron_left),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => ApexDemoScreen(
+                            onThemeChanged: widget.onThemeChanged,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  FilledButton.tonalIcon(
+                    onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                      builder: (route) => Directionality(
+                        textDirection: TextDirection.rtl,
+                        child: AdvisorScreen(
+                          onSignIn: () => Navigator.of(route).pop(),
+                          onPlan: () => Navigator.of(route).push(MaterialPageRoute<void>(
+                            builder: (_) => ApexDemoScreen(onThemeChanged: widget.onThemeChanged, openPlan: true),
+                          )),
+                        ),
+                      ),
+                    )),
+                    icon: const Icon(Icons.mic_none),
+                    label: const Text('مشاور من · ضبط آفلاین'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(builder: (_) => const ConferenceScreen()),
+                    ),
+                    icon: const Icon(Icons.visibility_outlined),
+                    label: const Text('نمایش همایش · دادهٔ ساختگی'),
                   ),
                   if (connected)
                     TextButton.icon(

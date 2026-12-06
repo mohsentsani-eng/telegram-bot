@@ -35,6 +35,7 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
   final _auth = MobileAuthService();
   Map<String, dynamic>? _counselor;
   List<Map<String, dynamic>> _personalTasks = [];
+  List<Map<String, dynamic>> _personalReports = [], _centralReports = [];
   bool _personalReadFailed = false;
   bool _loading = false;
   bool _offline = false;
@@ -158,16 +159,19 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
       final id = await _auth.cachedStudentId();
       if (id == null) throw StateError('حساب دانش‌آموز در دسترس نیست.');
       try {
-        final tasks = await readPersonalTasks(_auth.studyToolScope(id));
+        final personal = await readPersonalPlanAndReports(_auth.studyToolScope(id));
+        final reports = await _auth.activityStore().read(id);
         if (!mounted) return;
         setState(() {
-          _personalTasks = tasks;
+          _personalTasks = personal.tasks;
+          _personalReports = personal.reports;
+          _centralReports = reports;
           _personalReadFailed = false;
         });
       } catch (_) {
         if (mounted) setState(() {
           _personalReadFailed = true;
-          _personalTasks = [];
+          _personalTasks = []; _personalReports = []; _centralReports = [];
         });
       }
       final cached = await _auth.cachedCounselor(id);
@@ -197,7 +201,7 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
         setState(() {
           if (id == null) {
             _counselor = null;
-            _personalTasks = [];
+            _personalTasks = []; _personalReports = []; _centralReports = [];
             _pending = {};
           }
           _offline = true;
@@ -236,6 +240,17 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
     final now = DateTime.now();
     final today = DateUtils.dateOnly(now);
     final selectedDate = _dateFilter;
+    final compareDay = selectedDate ?? today;
+    final dayKey = _dateKey(compareDay);
+    final advisorMinutes = schedule.cast<List<dynamic>>().where((b) =>
+        b[0].toString().replaceAll('سه شنبه', 'سه‌شنبه') == _dayName(compareDay))
+        .fold<int>(0, (n, b) => n + (b[2] as int) - (b[1] as int));
+    int minutes(Iterable<Map<String, dynamic>> rows, String key) =>
+        rows.fold(0, (n, r) => n + ((r[key] as num?)?.toInt() ?? 0));
+    final mine = minutes(_personalTasks.where((r) => r['date'] == dayKey), 'plannedMinutes');
+    final local = minutes(_personalReports.where((r) => r['date'] == dayKey), 'minutes');
+    final central = minutes(_centralReports.where((r) =>
+      DateUtils.isSameDay(DateTime.tryParse(r['created_at'].toString())?.toLocal(), compareDay)), 'duration_minutes');
     final urgent = tasks.where((task) {
       final due = DateTime.tryParse(task['due'] as String);
       return due != null && !due.isAfter(today) && task['completed'] != true && !queued(task);
@@ -331,7 +346,11 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
             const Text('هنوز مشاوری به حساب شما تخصیص داده نشده است.'),
           if (assignment != null && plan == null)
             const Text('مشاور هنوز برنامه‌ای منتشر نکرده است.'),
-          if (_personalTasks.isNotEmpty || schedule.isNotEmpty || tasks.isNotEmpty) ...[
+          if (!_personalReadFailed)
+            ListTile(title: Text('مقایسهٔ برنامه و عملکرد · ${_taskDate(dayKey)}'),
+              subtitle: Text('برنامهٔ مشاور: ${fa(advisorMinutes)} · برنامهٔ شخصی: ${fa(mine)} دقیقه\n'
+                'گزارش روزانه: ${fa(central)} · گزارش فضای شخصی: ${fa(local)} دقیقه')),
+          if (_personalTasks.isNotEmpty || schedule.isNotEmpty || tasks.isNotEmpty || _centralReports.isNotEmpty || _personalReports.isNotEmpty) ...[
             Row(
               children: [
                 Expanded(child: ApexSection(_weekOffset == 0 ? 'این هفته' : 'تقویم هفتگی')),
@@ -430,11 +449,12 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
 }
 
 class TestsScreen extends StatelessWidget {
-  const TestsScreen({super.key, this.scope, this.grade = '', this.track = ''});
+  const TestsScreen({super.key, this.scope, this.studentId, this.grade = '', this.track = ''});
+  final int? studentId;
   final String? scope;
   final String grade, track;
   @override
-  Widget build(BuildContext context) => LearningLab(scope: scope, initialGrade: grade, initialTrack: track);
+  Widget build(BuildContext context) => LearningLab(scope: scope, studentId: studentId, initialGrade: grade, initialTrack: track);
 }
 
 class DailyReportScreen extends StatefulWidget {

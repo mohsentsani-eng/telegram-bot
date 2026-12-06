@@ -90,20 +90,6 @@ jobs:
       - name: Install dependencies
         working-directory: mobile_app
         run: flutter pub get
-      - name: Declare microphone permission in the Android app
-        working-directory: mobile_app
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          manifest = Path("android/app/src/main/AndroidManifest.xml")
-          source = manifest.read_text()
-          manifest.write_text(source.replace(
-              "    <application",
-              '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n'
-              '    <uses-feature android:name="android.hardware.microphone" android:required="false" />\n'
-              "    <application", 1,
-          ))
-          PY
       - name: Configure APK packaging and signature schemes
         working-directory: mobile_app
         run: |
@@ -135,7 +121,7 @@ jobs:
       - name: Build installable APK
         working-directory: mobile_app
         run: >-
-          flutter build apk --debug --split-per-abi
+          flutter build apk --debug
           --target-platform=android-arm,android-arm64,android-x64
           --dart-define=API_BASE_URL=https://apex360-staging-staging.up.railway.app
           --dart-define=APEX_TELEGRAM_BOT_USERNAME=TaranomApexTestBot
@@ -148,53 +134,37 @@ jobs:
           tools="$(dirname "$tools")"
           expected="$(sha256sum "$RUNNER_TEMP/apex360-signer.der" | cut -d ' ' -f 1)"
           test "$expected" = "$APEX_CERT_SHA256"
-          for abi in armeabi-v7a arm64-v8a x86_64; do
-            apk="build/app/outputs/flutter-apk/app-$abi-debug.apk"
-            python3 ../tools/mobile_audit_apk.py "$apk" "$abi"
-            "$tools/zipalign" -c -P 16 4 "$apk"
-            metadata="$("$tools/aapt" dump badging "$apk")"
-            grep -F "package: name='ir.taranomhamdeli.taranom_hamdeli' versionCode='72' versionName='0.41.0'" <<< "$metadata"
-            grep -Fx "targetSdkVersion:'36'" <<< "$metadata"
-            grep -F "uses-permission: name='android.permission.RECORD_AUDIO'" <<< "$metadata"
-            manifest="$("$tools/aapt" dump xmltree "$apk" AndroidManifest.xml)"
-            grep -E 'android:extractNativeLibs.*0xffffffff$' <<< "$manifest"
-            if grep -E 'android:testOnly.*0xffffffff$' <<< "$manifest"; then
-              exit 1
-            fi
-            signature="$("$tools/apksigner" verify --verbose --print-certs "$apk")"
-            printf '%s\n' "$signature"
-            grep -Fx 'Number of signers: 1' <<< "$signature"
-            actual="$(sed -nE 's/^.*Signer.*certificate SHA-256 digest: ([[:xdigit:]]{64})$/\1/p' <<< "$signature" | tr '[:upper:]' '[:lower:]' | sort -u)"
-            if [ "$actual" != "$expected" ]; then
-              echo "::error::APK signer does not match the existing Apex360 certificate."
-              exit 1
-            fi
-            grep -Fx 'Verified using v2 scheme (APK Signature Scheme v2): true' <<< "$signature"
-            grep -Fx 'Verified using v3 scheme (APK Signature Scheme v3): true' <<< "$signature"
-            sha256sum "$apk"
-          done
+          apk="build/app/outputs/flutter-apk/app-debug.apk"
+          python3 ../tools/mobile_audit_apk.py "$apk" universal
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          metadata="$("$tools/aapt" dump badging "$apk")"
+          grep -F "package: name='ir.taranomhamdeli.taranom_hamdeli' versionCode='73' versionName='0.42.0'" <<< "$metadata"
+          grep -Fx "targetSdkVersion:'36'" <<< "$metadata"
+          grep -F "uses-permission: name='android.permission.RECORD_AUDIO'" <<< "$metadata"
+          manifest="$("$tools/aapt" dump xmltree "$apk" AndroidManifest.xml)"
+          grep -E 'android:extractNativeLibs.*0xffffffff$' <<< "$manifest"
+          if grep -E 'android:testOnly.*0xffffffff$' <<< "$manifest"; then
+            exit 1
+          fi
+          signature="$("$tools/apksigner" verify --verbose --print-certs "$apk")"
+          printf '%s\n' "$signature"
+          grep -Fx 'Number of signers: 1' <<< "$signature"
+          actual="$(sed -nE 's/^.*Signer.*certificate SHA-256 digest: ([[:xdigit:]]{64})$/\1/p' <<< "$signature" | tr '[:upper:]' '[:lower:]' | sort -u)"
+          if [ "$actual" != "$expected" ]; then
+            echo "::error::APK signer does not match the existing Apex360 certificate."
+            exit 1
+          fi
+          grep -Fx 'Verified using v2 scheme (APK Signature Scheme v2): true' <<< "$signature"
+          grep -Fx 'Verified using v3 scheme (APK Signature Scheme v3): true' <<< "$signature"
+          sha256sum "$apk"
       - name: Remove signing material
         if: always()
         run: rm -f "$RUNNER_TEMP/apex360.keystore" "$RUNNER_TEMP/apex360-signer.der"
-      - name: Upload ARMv7 handset APK
+      - name: Upload universal handset and emulator APK
         uses: actions/upload-artifact@v4
         with:
-          name: candidate-apex360-0.41.0-72-armv7
-          path: mobile_app/build/app/outputs/flutter-apk/app-armeabi-v7a-debug.apk
-          if-no-files-found: error
-          retention-days: 14
-      - name: Upload ARM64 handset APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: candidate-apex360-0.41.0-72-arm64
-          path: mobile_app/build/app/outputs/flutter-apk/app-arm64-v8a-debug.apk
-          if-no-files-found: error
-          retention-days: 14
-      - name: Upload x86-64 emulator APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: candidate-apex360-0.41.0-72-x86_64
-          path: mobile_app/build/app/outputs/flutter-apk/app-x86_64-debug.apk
+          name: candidate-apex360-0.42.0-73-universal
+          path: mobile_app/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 14
   verify-upgrade:
@@ -278,6 +248,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: candidate-apex360-0.41.0-72-x86_64
+          path: release42
+          run-id: 47611352173
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-apex360-0.42.0-73-universal
           path: current
       - name: Enable Android emulator acceleration
         run: |
@@ -299,12 +275,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: candidate-apex360-0.41.0-72-*
+          pattern: candidate-apex360-0.42.0-73-*
           path: verified
           merge-multiple: true
       - uses: actions/upload-artifact@v4
         with:
-          name: apex360-0.41.0-72-staging
+          name: apex360-0.42.0-73-staging
           path: verified/*.apk
           if-no-files-found: error
           retention-days: 14

@@ -139,11 +139,18 @@ def main():
         operator_code = secrets.token_urlsafe(18)
         # A new server run uses a different account so old device queues stay scoped.
         telegram_id = -(2**40 + secrets.randbits(40))
-        seed(counselor_password, preconfigured=False)
+        seed(counselor_password)
+        # This public fixture exists only in this process's fresh temporary database.
+        from app.student_credentials import password_record
+        salt, digest = password_record("ApexDemo-42!")
+        with closing(db.conn()) as c, c:
+            c.execute("INSERT INTO student_credentials(student_id,code,salt,digest) VALUES(?,?,?,?)",
+                      (STUDENT_ID, "APX-0000000000000042", salt, digest))
         os.environ.update(ADMIN_USERNAME=ADMIN_USERNAME, ADMIN_PASSWORD=secrets.token_urlsafe(18),
                           ADMIN_SECRET=secrets.token_urlsafe(32))
         print(f"Apex360 local admin: {ADMIN_USERNAME} / {os.environ['ADMIN_PASSWORD']}", flush=True)
         print(f"Apex360 demo setup: /demo — operator code: {operator_code}", flush=True)
+        print("Independent loopback student: APX-0000000000000042 / ApexDemo-42!", flush=True)
         print(f"Apex360 local student code: {code}", flush=True)
         print(f"Apex360 local counselor: {COUNSELOR_USERNAME} / {counselor_password}", flush=True)
         uvicorn.run(create_app(code, telegram_id=telegram_id, operator_code=operator_code), host="127.0.0.1",

@@ -74,10 +74,16 @@ void main() {
     await waitWidget(find.text('Synthetic student reply'));
     await tester.pumpWidget(const SizedBox.shrink());
     await const FlutterSecureStorage().write(key: personalWorkspaceKey(auth.studyToolScope(id)), value: jsonEncode({
-      'tasks': [{'date': '2099-12-05', 'title': 'Fixture personal task', 'done': false}],
+      'tasks': [{'date': DateTime.now().toIso8601String().substring(0, 10), 'plannedMinutes': 25, 'title': 'Fixture personal task', 'done': false}],
+      'reports': [{'date': DateTime.now().toIso8601String().substring(0, 10), 'minutes': 11}],
     }));
     await tester.pumpWidget(const MaterialApp(home: StudyPlanScreen()));
     await waitWidget(find.text('Fixture personal task'));
+    expect(find.textContaining('برنامهٔ شخصی: ۲۵'), findsOneWidget);
+    expect(find.textContaining('گزارش فضای شخصی: ۱۱'), findsOneWidget);
+    if (find.text('ریاضی').evaluate().isEmpty) {
+      await tester.scrollUntilVisible(find.text('ریاضی'), 160, scrollable: find.byType(Scrollable).first);
+    }
     await waitWidget(find.text('ریاضی'));
     expect(find.textContaining('شخصی ·'), findsOneWidget);
     expect(find.textContaining('مشاور · شنبه'), findsOneWidget);

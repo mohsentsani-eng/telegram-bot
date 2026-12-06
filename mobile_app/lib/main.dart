@@ -4,7 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import 'screens/login_screen.dart';
-import 'screens/apex_demo_screen.dart';
+import 'screens/conference_screen.dart';
 import 'screens/student_home_screen.dart';
 import 'services/mobile_auth_service.dart';
 import 'theme/app_theme.dart';
@@ -100,7 +100,7 @@ class _TaranomAppState extends State<TaranomApp> {
           ),
         ),
         home: const bool.fromEnvironment('APEX_DEMO_MODE', defaultValue: false)
-            ? ApexDemoScreen(onThemeChanged: _setDark)
+            ? const ConferenceScreen()
             : _AuthenticationGate(onThemeChanged: _setDark),
       ),
     );

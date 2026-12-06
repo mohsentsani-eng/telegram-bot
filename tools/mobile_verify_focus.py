@@ -1,0 +1,75 @@
+"""Verify the upgraded timer through its real Android UI on the disposable CI emulator."""
+import re
+import subprocess
+import time
+from xml.etree import ElementTree
+
+PACKAGE = "ir.taranomhamdeli.taranom_hamdeli"
+
+
+def adb(*args):
+    return subprocess.check_output(["adb", *args], text=True, timeout=30)
+
+
+def shell(*args):
+    return adb("shell", *args)
+
+
+def find_label(label, *, tap=True):
+    # The APK runs in Persian. UiAutomator reads the Flutter accessibility tree.
+    for attempt in range(10):
+        shell("uiautomator", "dump", "/data/local/tmp/apex-ui.xml")
+        tree = ElementTree.fromstring(adb("exec-out", "cat", "/data/local/tmp/apex-ui.xml"))
+        labels = []
+        for node in tree.iter("node"):
+            content = node.get("content-desc", "") + " " + node.get("text", "")
+            if content.strip():
+                labels.append(content.strip())
+            if label in content and node.get("package") == PACKAGE:
+                if tap:
+                    left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
+                    shell("input", "tap", str((left + right) // 2), str((top + bottom) // 2))
+                    time.sleep(.6)
+                return
+        if attempt in (3, 5, 7):
+            shell("input", "swipe", "420", "1750", "420", "650", "400")
+        time.sleep(.5)
+    raise RuntimeError(f"Missing {label!r} in {labels}")
+
+
+def main():
+    assert adb("get-serialno").strip().startswith("emulator-")
+    shell("wm", "size", "900x2300")
+    shell("wm", "density", "160")
+    try:
+        shell("pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS")
+        shell("appops", "set", PACKAGE, "SCHEDULE_EXACT_ALARM", "allow")
+        shell("am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
+        find_label("باز کردن داشبورد آفلاین")
+        find_label("زمان‌سنج تمرکز")
+        find_label("ادامهٔ تمرکز")
+        find_label("اعلان پایان مطالعه تنظیم شد", tap=False)
+        shell("input", "keyevent", "223")
+        assert re.search(r"mWakefulness=(Asleep|Dozing)", shell("dumpsys", "power"))
+        # Build 72's synthetic session had 145 seconds remaining at pause.
+        deadline = time.monotonic() + 180
+        while time.monotonic() < deadline:
+            notifications = shell("dumpsys", "notification", "--noredact")
+            if re.search(r"NotificationRecord\(.*pkg=" + re.escape(PACKAGE) + r".*tag=apex-focus", notifications):
+                break
+            time.sleep(3)
+        else:
+            raise AssertionError("Android did not deliver the end-of-study notification")
+        shell("input", "keyevent", "224")
+        shell("wm", "dismiss-keyguard")
+        find_label("انتقال ۵ دقیقه به گزارش")
+        find_label("ثبت گزارش روزانه", tap=False)
+        print("PASS: screen-off system notification and five elapsed minutes transferred to the report draft.")
+    finally:
+        shell("input", "keyevent", "224")
+        shell("wm", "size", "reset")
+        shell("wm", "density", "reset")
+
+
+if __name__ == "__main__":
+    main()

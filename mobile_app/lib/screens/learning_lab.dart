@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'adventure_screen.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -114,12 +115,34 @@ const reviewCards = <ReviewCard>[
     correct: 2,
     explanation: 'اختلاف ثابت ۳ است. از ۴ چهار بار ۳ اضافه کن.'
   ),
+  (id: '7-fa', grade: 7, track: null, question: 'نهاد جملهٔ «باران بارید» چیست؟', options: ['باران', 'بارید'], correct: 0, explanation: 'دربارهٔ باران خبری داده شده است.'),
+  (id: '8-fa', grade: 8, track: null, question: 'در «کتابِ من» کدام واژه ضمیر است؟', options: ['من', 'کتاب'], correct: 0, explanation: 'من ضمیر شخصی اول شخص است.'),
+  (id: '9-fa', grade: 9, track: null, question: 'در «نسیم خندید» کدام آرایه دیده می‌شود؟', options: ['تشخیص', 'تضاد'], correct: 0, explanation: 'خندیدن رفتار انسانی است که به نسیم نسبت داده شده است.'),
+  (id: '10-fa', grade: 10, track: null, question: 'در «چهره‌اش چون ماه بود» ادات تشبیه چیست؟', options: ['چون', 'ماه'], correct: 0, explanation: 'چون چهره را به ماه مانند می‌کند.'),
 ];
+
+const _topics = <String, (String, String, String)>{
+  '7-negatives': ('اعداد صحیح', 'جمع عددهای علامت‌دار', 'پایه'),
+  '7-fractions': ('عددهای گویا', 'جمع کسرها', 'کاربردی'),
+  '8-prime': ('عددهای اول', 'تشخیص عدد اول', 'پایه'),
+  '8-pythagoras': ('مثلث', 'قضیهٔ فیثاغورس', 'کاربردی'),
+  '9-power': ('توان و ریشه', 'ضرب توان‌ها', 'پایه'),
+  '9-radical': ('توان و ریشه', 'ریشهٔ دوم', 'کاربردی'),
+  '10-median': ('آمار', 'میانه', 'پایه'),
+  '10-average': ('آمار', 'میانگین', 'کاربردی'),
+  '10-set': ('مجموعه‌ها', 'اشتراک مجموعه‌ها', 'پایه'),
+  '10-pattern': ('الگو و دنباله', 'الگو', 'کاربردی'),
+  '7-fa': ('زبان و ادبیات', 'دستور', 'پایه'),
+  '8-fa': ('زبان و ادبیات', 'دستور', 'پایه'),
+  '9-fa': ('زبان و ادبیات', 'آرایه‌های ادبی', 'پایه'),
+  '10-fa': ('زبان و ادبیات', 'آرایه‌های ادبی', 'پایه'),
+};
 
 class LearningLab extends StatefulWidget {
   const LearningLab(
-      {super.key, this.scope, this.initialGrade = '', this.initialTrack = ''});
+      {super.key, this.scope, this.studentId, this.initialGrade = '', this.initialTrack = ''});
   final String? scope;
+  final int? studentId;
   final String initialGrade, initialTrack;
 
   @override
@@ -129,10 +152,24 @@ class LearningLab extends StatefulWidget {
 class _LearningLabState extends State<LearningLab> {
   static const _storage = FlutterSecureStorage();
   final _due = <String, DateTime>{};
+  String _subject = 'ریاضی';
+  String? _chapter, _topic, _level;
+  List<ReviewCard> get _eligible => reviewCards.where((c) => c.grade == _grade &&
+      (c.track == null || c.track == _track) &&
+      (_subject == 'فارسی') == c.id.endsWith('-fa')).toList();
+
+  void _resetFilters() {
+    _chapter = null;
+    _topic = null;
+    _level = null;
+    _reset();
+  }
+
   String _track = 'انسانی';
   int _grade = 7, _index = 0, _correct = 0;
   bool _loading = false;
   bool _storageFailed = false;
+  bool _chooseSampleGrade = false;
   bool _quiz = false, _revealed = false, _finished = false, _writing = false;
   List<ReviewCard> _deck = [];
   final _missed = <ReviewCard>[];
@@ -145,6 +182,8 @@ class _LearningLabState extends State<LearningLab> {
     final grade = latinDigits(widget.initialGrade)
         .replaceFirst(RegExp(r'^پایه\s*'), '')
         .trim();
+    _chooseSampleGrade = grade.isNotEmpty &&
+        !{'7','هفتم','8','هشتم','9','نهم','نهم متوسطه','10','دهم'}.contains(grade);
     _grade = switch (grade) {
       '8' || 'هشتم' => 8,
       '9' || 'نهم' || 'نهم متوسطه' => 9,
@@ -173,7 +212,7 @@ class _LearningLabState extends State<LearningLab> {
       _loading = false;
       _storageFailed = false;
       _applyProfile();
-      _reset();
+      _resetFilters();
       if (widget.scope != null) _load();
     } else if (oldWidget.initialGrade.isEmpty &&
         widget.initialGrade.isNotEmpty &&
@@ -182,7 +221,7 @@ class _LearningLabState extends State<LearningLab> {
         !_revealed &&
         !_writing) {
       _applyProfile();
-      _reset();
+      _resetFilters();
     }
   }
 
@@ -223,11 +262,11 @@ class _LearningLabState extends State<LearningLab> {
   }
 
   void _reset() {
-    _deck = reviewCards
-        .where((card) =>
-            card.grade == _grade &&
-            (card.track == null || card.track == _track))
-        .toList();
+    _deck = _eligible.where((c) {
+      final (chapter, topic, level) = _topics[c.id]!;
+      return (_chapter == null || chapter == _chapter) && (_topic == null || topic == _topic) &&
+          (_level == null || level == _level);
+    }).toList();
     _deck.sort((a, b) => (_due[a.id]?.millisecondsSinceEpoch ?? 0)
         .compareTo(_due[b.id]?.millisecondsSinceEpoch ?? 0));
     _startRound(retry: false);
@@ -284,6 +323,17 @@ class _LearningLabState extends State<LearningLab> {
     }
   }
 
+  Widget _filter(String label, Set<String> choices, String? selected, void Function(String?) update) =>
+      DropdownButtonFormField<String>(key: ValueKey((label, selected, choices.join('|'))),
+        initialValue: selected ?? '', decoration: InputDecoration(labelText: label),
+        items: [
+          if (label != 'درس') const DropdownMenuItem(value: '', child: Text('همه')),
+          for (final choice in choices) DropdownMenuItem(value: choice, child: Text(choice)),
+        ], onChanged: _writing ? null : (value) => setState(() {
+          update(value == '' ? null : value);
+          _reset();
+        }));
+
   @override
   Widget build(BuildContext context) {
     final card = _deck[_index];
@@ -296,7 +346,7 @@ class _LearningLabState extends State<LearningLab> {
             world: World.learning,
             interactiveLight: false,
             title: _quiz ? 'تالار آزمون' : 'کتابخانهٔ مرور',
-            detail: 'ریاضی · پایهٔ ${fa(_grade)}',
+            detail: '$_subject · پایهٔ ${fa(_grade)}',
             event: (_grade, _track, _quiz, _finished, _answer, _revealed),
             companion: AvaCompanion(
               celebrating: _finished || _answer == card.correct,
@@ -304,9 +354,10 @@ class _LearningLabState extends State<LearningLab> {
               mood: _answer != null && _answer != card.correct ? 2 : null,
             ),
           ),
+          if (_chooseSampleGrade) const Text('برای پایهٔ شما هنوز تمرینی آماده نشده است. می‌توانی یکی از پایه‌های نمونه را انتخاب کنی.'),
           ExpansionTile(
             title: const Text('پایه و رشته'),
-            subtitle: Text('ریاضی · پایهٔ ${fa(_grade)}'),
+            subtitle: Text('$_subject · پایهٔ ${fa(_grade)}'),
             shape: const Border(),
             collapsedShape: const Border(),
             tilePadding: const EdgeInsets.symmetric(horizontal: 6),
@@ -328,7 +379,8 @@ class _LearningLabState extends State<LearningLab> {
                           ? null
                           : (_) => setState(() {
                                 _grade = grade;
-                                _reset();
+                                _chooseSampleGrade = false;
+                                _resetFilters();
                               }),
                     ),
                 ],
@@ -345,13 +397,27 @@ class _LearningLabState extends State<LearningLab> {
                             ? null
                             : (_) => setState(() {
                                   _track = track;
-                                  _reset();
+                                  _resetFilters();
                                 }),
                       ),
                   ],
                 ),
             ],
           ),
+          ExpansionTile(title: const Text('انتخاب تمرین'), subtitle: Text('$_subject · ${_topic ?? 'همهٔ مباحث'}'),
+            children: [
+              _filter('درس', {'ریاضی', 'فارسی'}, _subject, (v) {
+                _subject = v!; _chapter = null; _topic = null; _level = null;
+              }),
+              _filter('فصل', {for (final c in _eligible) _topics[c.id]!.$1}, _chapter,
+                (v) { _chapter = v; _topic = null; _level = null; }),
+              _filter('مبحث', {for (final c in _eligible)
+                if (_chapter == null || _topics[c.id]!.$1 == _chapter) _topics[c.id]!.$2}, _topic,
+                (v) { _topic = v; _level = null; }),
+              _filter('سطح دشواری', {for (final c in _eligible)
+                if ((_chapter == null || _topics[c.id]!.$1 == _chapter) && (_topic == null || _topics[c.id]!.$2 == _topic))
+                  _topics[c.id]!.$3}, _level, (v) => _level = v),
+            ]),
           SegmentedButton<bool>(
             segments: const [
               ButtonSegment(value: false, label: Text('فلش‌کارت')),
@@ -522,6 +588,8 @@ class _LearningLabState extends State<LearningLab> {
                 ),
             ],
           ],
+          if (_subject == 'ریاضی')
+            AdventureEntry(scope: widget.scope ?? 'conference_equations', studentId: widget.studentId),
         ],
       ),
     );

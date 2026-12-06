@@ -9,7 +9,6 @@ import '../services/study_momentum.dart';
 import 'student_sections.dart';
 import 'study_companion_screen.dart';
 import 'advisor_screen.dart';
-import 'adventure_screen.dart';
 import 'equation_screen.dart';
 import 'learning_start.dart';
 
@@ -216,14 +215,14 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
       _homePage(),
       StudyPlanScreen(
         active: _selectedIndex == 1,
-        onPersonal: _openPersonal,
+        onPersonal: () => _openPersonal(plan: true),
         onNewPlan: (available) {
           if (mounted && _newPlan != available)
             setState(() => _newPlan = available);
         },
       ),
       _labOpened
-          ? TestsScreen(scope: _learningScope, grade: _grade, track: _track)
+          ? TestsScreen(scope: _learningScope, studentId: _studentId, grade: _grade, track: _track)
           : const SizedBox.shrink(),
       DailyReportScreen(
         active: _selectedIndex == 3,
@@ -309,7 +308,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                   textDirection: TextDirection.rtl,
                   child: StudyPlanScreen(
                     active: true,
-                    onPersonal: _openPersonal,
+                    onPersonal: () => _openPersonal(plan: true),
                   ),
                 ),
               ),
@@ -321,7 +320,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
     if (mounted) await _loadLearningContext();
   }
 
-  Future<void> _openPersonal() async {
+  Future<void> _openPersonal({bool plan = false}) async {
     final auth = MobileAuthService();
     final id = await auth.cachedStudentId();
     if (!mounted || id == null) return;
@@ -330,6 +329,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
         builder: (_) => ApexDemoScreen(
           onThemeChanged: widget.onThemeChanged,
           accountScope: auth.studyToolScope(id),
+          openPlan: plan,
           studentId: id,
         ),
       ),
@@ -487,8 +487,6 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                   autoStart: minutes == 5,
                 ),
               ),
-            if (_learningScope case final String scope)
-              AdventureEntry(scope: scope, studentId: _studentId),
             if (_learningScope == null)
               FilledButton.tonal(
                 onPressed: _openPersonal,

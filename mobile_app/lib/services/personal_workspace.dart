@@ -11,9 +11,11 @@ Future<String?> readPersonalWorkspace(String key, String? scope) async {
   return (await SharedPreferences.getInstance()).getString(key);
 }
 
-Future<List<Map<String, dynamic>>> readPersonalTasks(String scope) async {
+Future<({List<Map<String, dynamic>> tasks, List<Map<String, dynamic>> reports})> readPersonalPlanAndReports(String scope) async {
   final raw = await readPersonalWorkspace(personalWorkspaceKey(scope), scope);
-  if (raw == null) return [];
+  if (raw == null) return (tasks: <Map<String, dynamic>>[], reports: <Map<String, dynamic>>[]);
   final data = jsonDecode(raw) as Map<String, dynamic>;
-  return (data['tasks'] as List? ?? []).whereType<Map<String, dynamic>>().toList();
+  List<Map<String, dynamic>> rows(String key) =>
+      (data[key] as List? ?? []).whereType<Map<String, dynamic>>().toList();
+  return (tasks: rows('tasks'), reports: rows('reports'));
 }

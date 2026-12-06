@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/focus_session.dart';
@@ -40,6 +43,38 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
   bool _loadFailed = false;
   bool _roomLit = false;
 
+  static const _alarm = MethodChannel('apex360/focus');
+  String? _alarmStatus;
+  bool get _deviceAlarm => !widget.transient && !kIsWeb && Platform.isAndroid;
+
+  Future<void> _updateAlarm(FocusSession? session) async {
+    if (!_deviceAlarm) return;
+    try {
+      final status = await _alarm.invokeMethod<String>('update',
+        {'scope': widget.scope, 'at': session?.endsAt?.millisecondsSinceEpoch});
+      if (mounted) setState(() => _alarmStatus = status);
+    } on MissingPluginException {
+      if (mounted) setState(() => _alarmStatus = 'unavailable');
+    } on PlatformException {
+      if (mounted) setState(() => _alarmStatus = 'unavailable');
+    }
+  }
+
+  Future<void> _configureReminder() async {
+    try {
+      if (_alarmStatus == 'denied') {
+        final allowed = await _alarm.invokeMethod<bool>('permission');
+        if (allowed == true) {
+          if (mounted && (_session?.remaining(DateTime.now()) ?? 0) > 0) await _updateAlarm(_session);
+          return;
+        }
+      }
+      await _alarm.invokeMethod<void>('settings');
+    } on PlatformException {
+      if (mounted) setState(() => _alarmStatus = 'unavailable');
+    }
+  }
+
   String get _key => 'apex360_focus_v1_${widget.scope}';
 
   @override
@@ -68,6 +103,7 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
         _busy = false;
       });
       _refreshTicker();
+      if (session?.endsAt != null && session!.remaining(DateTime.now()) > 0) await _updateAlarm(session);
       if (session == null && widget.autoStart) {
         await _persist(FocusSession.start(_minutes, DateTime.now()));
       }
@@ -97,6 +133,9 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       setState(() {});
       _refreshTicker();
+      if (!_busy && _session?.endsAt != null && _session!.remaining(DateTime.now()) > 0) {
+        unawaited(_updateAlarm(_session));
+      }
     } else {
       _ticker?.cancel();
     }
@@ -123,6 +162,7 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
           ? await prefs.remove(_key)
           : await prefs.setString(_key, next.encode());
       if (!saved) throw StateError('Focus session could not be saved');
+      await _updateAlarm(next);
       if (!mounted) return false;
       setState(() => _session = next);
       _refreshTicker();
@@ -190,6 +230,15 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
           else if (_busy && session == null)
             const LinearProgressIndicator()
           else ...[
+            ExpansionTile(title: const Text('راهنمای زمان‌سنج'), children: const [
+              Padding(padding: EdgeInsets.all(12), child: Text(
+                'مدت را انتخاب کن و شروع را بزن. خاموش کردن صفحه زمان را متوقف نمی‌کند. برای استراحت مکث کن. با «انتقال به گزارش»، دقیقه‌های کاملِ سپری‌شده وارد فرم می‌شوند. پس از بررسی، گزارش را ثبت کن.')),
+            ]),
+            if (running && _alarmStatus == 'exact') const Text('اعلان پایان مطالعه تنظیم شد.'),
+            if (running && (_alarmStatus == 'denied' || _alarmStatus == 'approx'))
+              TextButton(onPressed: _configureReminder, child: Text(_alarmStatus == 'denied'
+                ? 'فعال کردن اعلان پایان مطالعه' : 'اعلان ممکن است دیر برسد · تنظیم زمان دقیق')),
+            if (running && _alarmStatus == 'unavailable') const Text('اعلان دستگاه در دسترس نیست. زمان‌سنج ادامه دارد.'),
             if (widget.intendedTask case final task?)
               Card(
                 child: ListTile(

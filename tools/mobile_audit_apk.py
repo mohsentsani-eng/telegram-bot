@@ -41,7 +41,7 @@ def check_elf(name, data, abi):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("apk")
-    parser.add_argument("abi", choices=ABIS)
+    parser.add_argument("abi", choices=[*ABIS, "universal"])
     args = parser.parse_args()
     with zipfile.ZipFile(args.apk) as apk:
         bad = apk.testzip()
@@ -49,15 +49,16 @@ def main():
             raise ValueError(f"CRC check failed for {bad}")
         native = [entry for entry in apk.infolist()
                   if entry.filename.startswith("lib/") and entry.filename.endswith(".so")]
-        expected = f"lib/{args.abi}/"
-        if {entry.filename.split("/")[1] for entry in native} != {args.abi}:
-            raise ValueError(f"expected exactly one ABI: {args.abi}")
-        if expected + "libflutter.so" not in {entry.filename for entry in native}:
-            raise ValueError("missing Flutter engine")
+        expected = set(ABIS) if args.abi == "universal" else {args.abi}
+        if {entry.filename.split("/")[1] for entry in native} != expected:
+            raise ValueError(f"expected packaged architectures: {expected}")
+        for abi in expected:
+            if f"lib/{abi}/libflutter.so" not in apk.namelist():
+                raise ValueError(f"missing Flutter engine for {abi}")
         for entry in native:
             if entry.compress_type != zipfile.ZIP_DEFLATED:
                 raise ValueError(f"{entry.filename}: expected an extractable compressed library")
-            check_elf(entry.filename, apk.read(entry), args.abi)
+            check_elf(entry.filename, apk.read(entry), entry.filename.split("/")[1])
 
 
 if __name__ == "__main__":

@@ -12,12 +12,46 @@ import '../theme/world_scene.dart';
 
 class ConferenceScreen extends StatefulWidget {
   const ConferenceScreen({super.key});
+  static const demoCode = 'DEMO-42';
+  static const demoPassword = 'ApexDemo-42!';
 
   @override
   State<ConferenceScreen> createState() => _ConferenceScreenState();
 }
 
 class _ConferenceScreenState extends State<ConferenceScreen> {
+  final _inbox = ValueNotifier<Map<String, dynamic>?>(null);
+  final _reports = <({String subject, int minutes})>[(subject: 'ریاضی', minutes: 15)];
+  bool _personalDone = false;
+
+  @override
+  void dispose() {
+    _inbox.dispose();
+    super.dispose();
+  }
+
+  Future<void> _record() async {
+    String subject = 'ریاضی';
+    String input = '';
+    final result = await showDialog<({String subject, int minutes})>(context: context,
+      builder: (context) => StatefulBuilder(builder: (context, update) {
+        final minutes = int.tryParse(latinDigits(input));
+        return AlertDialog(title: const Text('گزارش عملکرد نمونه'), content: Column(
+          mainAxisSize: MainAxisSize.min, children: [
+            DropdownButton<String>(value: subject, items: [
+              for (final name in ['ریاضی', 'زبان']) DropdownMenuItem(value: name, child: Text(name)),
+            ], onChanged: (value) => update(() => subject = value!)),
+            TextField(keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'دقیقهٔ مطالعه'),
+              onChanged: (value) => update(() => input = value)),
+          ]), actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('انصراف')),
+            FilledButton(onPressed: minutes == null || minutes < 1 || minutes > 600 ? null :
+              () => Navigator.pop(context, (subject: subject, minutes: minutes)), child: const Text('ثبت گزارش نمونه')),
+          ]);
+      }));
+    if (result != null && mounted) setState(() => _reports.add(result));
+  }
+
   bool _done = false;
   bool _read = false;
 
@@ -43,11 +77,6 @@ class _ConferenceScreenState extends State<ConferenceScreen> {
               companion: AvaCompanion(celebrating: _done),
               event: _done,
             ),
-            FilledButton.icon(
-              onPressed: () => _open(const LearningLab()),
-              icon: const Icon(Icons.auto_awesome_outlined),
-              label: const Text('شروع تمرین نمونه'),
-            ),
             OutlinedButton.icon(
               onPressed: () =>
                   Navigator.of(context).push(MaterialPageRoute<void>(
@@ -55,6 +84,7 @@ class _ConferenceScreenState extends State<ConferenceScreen> {
                   textDirection: TextDirection.rtl,
                   child: AdvisorScreen(
                     simulation: true,
+                    demoInbox: _inbox,
                     onPlan: () => Navigator.of(route).pop(),
                   ),
                 ),
@@ -64,7 +94,9 @@ class _ConferenceScreenState extends State<ConferenceScreen> {
             ),
             MotionPress(
               child: OutlinedButton.icon(
-                onPressed: () => _open(const _ConferenceTrail()),
+                onPressed: () => _open(_ConferenceTrail(onReport: (minutes) {
+                  setState(() => _reports.add((subject: 'ریاضی', minutes: minutes)));
+                })),
                 icon: const Icon(Icons.explore_outlined),
                 label: const Text('آزمودن حرکت نقشه و تایمر'),
               ),
@@ -75,7 +107,7 @@ class _ConferenceScreenState extends State<ConferenceScreen> {
               child: ListTile(
                 title: Text(
                     _read ? 'برنامهٔ مرور ریاضی' : 'برنامهٔ جدید · مرور ریاضی'),
-                subtitle: const Text('امروز · مرور دو فلش‌کارت'),
+                subtitle: const Text('امروز · ریاضی · ۲۰ دقیقه'),
                 trailing: _read
                     ? const Icon(Icons.done)
                     : TextButton(
@@ -92,6 +124,21 @@ class _ConferenceScreenState extends State<ConferenceScreen> {
               subtitle: Text(_done
                   ? 'انجام‌ شد · فقط در نمایش همایش'
                   : 'مهلت نمونه: امروز'),
+            ),
+            const ApexSection('برنامهٔ شخصی نمونه'),
+            CheckboxListTile(value: _personalDone, onChanged: (value) => setState(() => _personalDone = value ?? false),
+              title: const Text('مرور لغت‌های زبان'), subtitle: const Text('امروز · ۱۰ دقیقه')),
+            const ApexSection('برنامه و عملکرد امروز'),
+            for (final (source, subject, target) in [('مشاور', 'ریاضی', 20), ('شخصی', 'زبان', 10)])
+              ListTile(title: Text('$source · $subject'), subtitle: Text(
+                'برنامه ${fa(target)} دقیقه · عملکرد ${fa(_reports.where((r) => r.subject == subject).fold<int>(0, (n, r) => n + r.minutes))} دقیقه')),
+            OutlinedButton.icon(onPressed: _record, icon: const Icon(Icons.edit_note), label: const Text('افزودن گزارش عملکرد')),
+            for (final report in _reports.reversed)
+              ListTile(title: Text('گزارش · ${report.subject}'), trailing: Text('${fa(report.minutes)} دقیقه')),
+            FilledButton.icon(
+              onPressed: () => _open(const LearningLab()),
+              icon: const Icon(Icons.auto_awesome_outlined),
+              label: const Text('شروع تمرین نمونه'),
             ),
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -114,7 +161,8 @@ class _ConferenceScreenState extends State<ConferenceScreen> {
 }
 
 class _ConferenceTrail extends StatefulWidget {
-  const _ConferenceTrail();
+  const _ConferenceTrail({required this.onReport});
+  final ValueChanged<int> onReport;
 
   @override
   State<_ConferenceTrail> createState() => _ConferenceTrailState();
@@ -123,13 +171,19 @@ class _ConferenceTrail extends StatefulWidget {
 class _ConferenceTrailState extends State<_ConferenceTrail> {
   bool _completed = false;
 
-  void _focus() => Navigator.of(context).push(MaterialPageRoute<void>(
+  Future<void> _focus() async {
+    final minutes = await Navigator.of(context).push(MaterialPageRoute<int>(
         builder: (_) => const FocusScreen(
           scope: 'conference_motion',
           challenge: true,
           transient: true,
         ),
       ));
+    if (mounted && minutes != null) {
+      widget.onReport(minutes);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('زمان به عملکرد نمونه افزوده شد.')));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
