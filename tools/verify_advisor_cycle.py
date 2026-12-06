@@ -95,7 +95,7 @@ def run():
             proc = subprocess.Popen([
                 'flutter', 'test', '--no-pub', '--reporter', 'expanded',
                 '--dart-define=API_BASE_URL=' + origin, '--dart-define=FIXTURE_DIR=' + str(root),
-                'tool/advisor_cycle_test.dart',
+                'test/fixtures/advisor_cycle.dart',
             ], cwd=repo / 'mobile_app')
             def clean():
                 if proc.poll() is None: proc.kill()
