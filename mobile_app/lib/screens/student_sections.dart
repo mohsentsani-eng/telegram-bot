@@ -7,6 +7,7 @@ import 'dart:async';
 
 import '../services/mobile_auth_service.dart';
 import '../services/plan_task_queue.dart';
+import '../services/personal_workspace.dart';
 import 'learning_lab.dart';
 
 import 'package:flutter/material.dart';
@@ -20,7 +21,7 @@ import 'preferences_screen.dart';
 
 class StudyPlanScreen extends StatefulWidget {
   const StudyPlanScreen({super.key, this.active = true, this.onPersonal, this.onNewPlan});
-  final VoidCallback? onPersonal;
+  final FutureOr<void> Function()? onPersonal;
   final ValueChanged<bool>? onNewPlan;
 
   final bool active;
@@ -33,6 +34,8 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
     with WidgetsBindingObserver {
   final _auth = MobileAuthService();
   Map<String, dynamic>? _counselor;
+  List<Map<String, dynamic>> _personalTasks = [];
+  bool _personalReadFailed = false;
   bool _loading = false;
   bool _offline = false;
   bool _confirming = false;
@@ -154,6 +157,19 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
     try {
       final id = await _auth.cachedStudentId();
       if (id == null) throw StateError('حساب دانش‌آموز در دسترس نیست.');
+      try {
+        final tasks = await readPersonalTasks(_auth.studyToolScope(id));
+        if (!mounted) return;
+        setState(() {
+          _personalTasks = tasks;
+          _personalReadFailed = false;
+        });
+      } catch (_) {
+        if (mounted) setState(() {
+          _personalReadFailed = true;
+          _personalTasks = [];
+        });
+      }
       final cached = await _auth.cachedCounselor(id);
       final pending = await _auth.pendingPlanTasks(id);
       if (!mounted) return;
@@ -179,7 +195,11 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
       final id = await _auth.cachedStudentId();
       if (mounted)
         setState(() {
-          if (id == null) _counselor = null;
+          if (id == null) {
+            _counselor = null;
+            _personalTasks = [];
+            _pending = {};
+          }
           _offline = true;
         });
     } finally {
@@ -225,7 +245,7 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
     final prior = _pending.where((entry) => entry.assignment != assignmentId || entry.plan != planId).length;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('برنامه مشاور'),
+        title: const Text('تقویم من و مشاور'),
         actions: [
           IconButton(
             tooltip: 'دریافت دوباره برنامه',
@@ -285,7 +305,10 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
             ),
           if (widget.onPersonal != null)
             OutlinedButton.icon(
-              onPressed: widget.onPersonal,
+              onPressed: () async {
+                await widget.onPersonal!();
+                if (mounted) await _load();
+              },
               icon: const Icon(Icons.calendar_month_outlined),
               label: const Text('باز کردن برنامهٔ شخصی'),
             ),
@@ -308,7 +331,7 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
             const Text('هنوز مشاوری به حساب شما تخصیص داده نشده است.'),
           if (assignment != null && plan == null)
             const Text('مشاور هنوز برنامه‌ای منتشر نکرده است.'),
-          if (plan != null && (schedule.isNotEmpty || tasks.isNotEmpty)) ...[
+          if (_personalTasks.isNotEmpty || schedule.isNotEmpty || tasks.isNotEmpty) ...[
             Row(
               children: [
                 Expanded(child: ApexSection(_weekOffset == 0 ? 'این هفته' : 'تقویم هفتگی')),
@@ -316,14 +339,14 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
                   tooltip: 'هفتهٔ قبل', icon: const Icon(Icons.chevron_right),
                   onPressed: () => setState(() {
                     _weekOffset--;
-                    _dateFilter = null;
+                    _dateFilter = _calendarDate(today, 0);
                   }),
                 ),
                 IconButton(
                   tooltip: 'هفتهٔ بعد', icon: const Icon(Icons.chevron_left),
                   onPressed: () => setState(() {
                     _weekOffset++;
-                    _dateFilter = null;
+                    _dateFilter = _calendarDate(today, 0);
                   }),
                 ),
               ],
@@ -341,6 +364,13 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
               ],
             ),
           ],
+          if (_personalReadFailed) const Text('خواندن برنامهٔ شخصی از گوشی ممکن نشد.'),
+          for (final task in _personalTasks.where((task) => selectedDate == null || task['date'] == _dateKey(selectedDate)))
+            ListTile(
+              leading: Icon(task['done'] == true ? Icons.check_circle_outline : Icons.person_outline),
+              title: Text(task['title']?.toString() ?? ''),
+              subtitle: Text('شخصی · ${_taskDate(task['date']?.toString() ?? '')}'),
+            ),
           for (final block in schedule.cast<List<dynamic>>().where(
             (block) => selectedDate == null ||
                 block[0].toString().replaceAll('سه شنبه', 'سه‌شنبه') == _dayName(selectedDate),
@@ -350,7 +380,7 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
                 leading: SubjectMark(block[3].toString()),
                 title: Text(block[3].toString()),
                 subtitle: Text(
-                  '${block[0]} · ${fa(_time(block[1] as int))} تا ${fa(_time(block[2] as int))}',
+                  'مشاور · ${block[0]} · ${fa(_time(block[1] as int))} تا ${fa(_time(block[2] as int))}',
                 ),
               ),
             ),
@@ -366,7 +396,7 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
           for (final task in tasks.where((task) => selectedDate == null || task['due'] == _dateKey(selectedDate)))
             ListTile(
               title: Text(task['title'] as String),
-              subtitle: Text(queued(task) ? '${_taskDate(task['due'] as String)} · در صف ارسال' : _taskDate(task['due'] as String)),
+              subtitle: Text('مشاور · ${_taskDate(task['due'] as String)}${queued(task) ? ' · در صف ارسال' : ''}'),
               trailing: task['completed'] == true
                   ? const Icon(Icons.check_circle_outline, semanticLabel: 'انجام شد')
                   : TextButton(

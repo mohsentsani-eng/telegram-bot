@@ -1,5 +1,6 @@
 import '../theme/apex_motion.dart';
 import 'advisor_screen.dart';
+import '../services/personal_workspace.dart';
 import 'student_sections.dart';
 import 'learning_lab.dart';
 import 'learning_start.dart';
@@ -44,17 +45,14 @@ class ApexDemoScreen extends StatefulWidget {
 }
 
 class _ApexDemoScreenState extends State<ApexDemoScreen> {
-  String get storageKey => widget.accountScope == null
-      ? 'apex360_offline_v1'
-      : 'apex360_offline_v1_${widget.accountScope}';
+  String get storageKey => personalWorkspaceKey(widget.accountScope);
   String get _scope => widget.accountScope == null
       ? 'personal'
       : 'personal_${widget.accountScope}';
   static const _secureStorage = FlutterSecureStorage();
 
   Future<String?> _readWorkspace(String key) async {
-    if (widget.accountScope != null) return _secureStorage.read(key: key);
-    return (await SharedPreferences.getInstance()).getString(key);
+    return readPersonalWorkspace(key, widget.accountScope);
   }
 
   Future<bool> _writeWorkspace(String key, String value) async {
@@ -1011,6 +1009,14 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
             title: 'برنامه شخصی روزانه',
             detail: 'یک روز را انتخاب کن و قدم‌های همان روز را ببین.',
             event: (filterDay, tasks.length)),
+        if (widget.studentId != null)
+          OutlinedButton.icon(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => const Directionality(textDirection: TextDirection.rtl, child: StudyPlanScreen()),
+            )),
+            icon: const Icon(Icons.calendar_month_outlined),
+            label: const Text('تقویم مشترک من و مشاور'),
+          ),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(8),
@@ -2167,9 +2173,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
       );
   bool get isDark =>
       darkMode ??
-      (widget.onThemeChanged != null
-          ? Theme.of(context).brightness == Brightness.dark
-          : MediaQuery.platformBrightnessOf(context) == Brightness.dark);
+      (widget.onThemeChanged != null && Theme.of(context).brightness == Brightness.dark);
 
   ThemeData get offlineTheme =>
       AppTheme.build(isDark ? Brightness.dark : Brightness.light);

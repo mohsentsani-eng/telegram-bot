@@ -7,6 +7,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:record/record.dart';
+import 'package:shamsi_date/shamsi_date.dart';
 
 import '../services/advisor_inbox.dart';
 import '../services/mobile_auth_service.dart';
@@ -61,6 +62,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
   bool _refreshing = false;
   Future<void> _writes = Future.value();
   Map<String, dynamic>? _plan;
+  List<dynamic>? _meetings;
   bool _confirming = false;
   bool _recording = false;
   bool _audioBusy = false;
@@ -115,7 +117,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
           ? <String, dynamic>{
               'messages': <Map<String, dynamic>>[
                 {
-                  'author': 'advisor',
+                  'author': 'counselor',
                   'text': 'سلام! برای امروز یک هدف کوچک انتخاب کنیم؟'
                 },
                 {
@@ -132,6 +134,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
       setState(() {
         _data = stored;
         _assignment = cached?['assignment'] as Map<String, dynamic>?;
+        _meetings = cached?['meetings'] as List?;
         _plan = cached?['plan'] as Map<String, dynamic>?;
         _draft = draft;
         _ready = true;
@@ -188,6 +191,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
       if (!mounted) return;
       setState(() {
         _assignment = assignment;
+        _meetings = context['meetings'] as List?;
         _plan = context['plan'] as Map<String, dynamic>?;
       });
       final assignmentId = assignment?['id'];
@@ -280,7 +284,13 @@ class _AdvisorScreenState extends State<AdvisorScreen>
   }
 
   Future<void> _showFeedback() async {
-    late final feedback = _auth.fetchReportFeedback(widget.studentId!);
+    if (_local && !widget.simulation) {
+      await _details('بازخوردهای مشاور', [_requiresAccount]);
+      return;
+    }
+    late final feedback = widget.simulation
+        ? Future.value([<String, dynamic>{'subject': 'ریاضی · نمونه', 'message': 'مرور کوتاه معادله را فردا هم تکرار کن.'}])
+        : _auth.fetchReportFeedback(widget.studentId!);
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -308,7 +318,48 @@ class _AdvisorScreenState extends State<AdvisorScreen>
     );
   }
 
+  static const _requiresAccount = 'برای دریافت از مشاور، با کد دانش‌آموزی وارد شو. حساب باید مشاور تخصیص‌یافته و اتصال به سامانه داشته باشد.';
+
+  Future<void> _details(String title, List<String> lines) => showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (_) => Directionality(textDirection: TextDirection.rtl, child: SafeArea(
+      child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(18, 0, 18, 18), children: [
+        Text(title, style: Theme.of(context).textTheme.titleLarge),
+        for (final line in lines) ListTile(title: Text(line)),
+      ]),
+    )),
+  );
+
+  String _meetingTime(DateTime local) {
+    final day = Jalali.fromDateTime(local);
+    final minute = local.minute.toString().padLeft(2, '0');
+    return fa('${day.year}/${day.month}/${day.day} · ${local.hour}:$minute');
+  }
+
+  Future<void> _showMeetings() {
+    final now = DateTime.now();
+    final dates = widget.simulation ? [now.add(const Duration(days: 1))] : [
+      for (final value in _meetings ?? [])
+        if (DateTime.tryParse(value.toString()) case final DateTime parsed)
+          if (parsed.isAfter(now)) parsed.toLocal(),
+    ];
+    return _details('جلسات مشاوره', [
+      if (widget.simulation) 'زمان ساختگی برای تمرین',
+      if (!_local && _offline) 'آخرین اطلاعات ذخیره‌شده روی گوشی',
+      if (dates.isNotEmpty) 'به وقت دستگاه',
+      ...dates.map(_meetingTime),
+      if (dates.isEmpty)
+        _local ? _requiresAccount : _meetings == null && _assignment != null
+            ? 'زمان جلسات از سامانه دریافت نشده است.' : 'جلسهٔ آینده‌ای ثبت نشده است.',
+    ]);
+  }
+
   Future<void> _openPlan() async {
+    if (widget.simulation) {
+      await _details('برنامهٔ امروز و هفته', ['امروز · مشاور · تمرین معادله، ۲۰ دقیقه', 'امروز · شخصی · مرور لغت‌ها، ۱۰ دقیقه']);
+      return;
+    }
     await widget.onPlan();
     if (mounted && !_local) await _refresh();
   }
@@ -349,6 +400,24 @@ class _AdvisorScreenState extends State<AdvisorScreen>
     final assignmentId = _assignment?['id'] as int?;
     final text = _text.text.trim();
     if (_busy || _audioBusy || _recording) return;
+    if (widget.simulation) {
+      if (text.isEmpty && _draft == null) {
+        setState(() => _notice = 'متن نمونه بنویس یا صدا ضبط کن.');
+        return;
+      }
+      final audio = _draft;
+      setState(() {
+        _data = {..._data, 'draft_audio': null, 'messages': [
+          ..._rows('messages'),
+          {'author': 'student', 'text': text, if (audio != null) 'sample_audio': audio},
+          {'author': 'counselor', 'text': 'پاسخ نمونه: پیام تمرینی‌ات رسید.'},
+        ]};
+        _draft = null;
+        _text.clear();
+        _notice = 'این گفتگو فقط در همین نمایش تمرینی است.';
+      });
+      return;
+    }
     if (assignmentId == null) {
       setState(() => _notice = _local
           ? 'برای ارسال با حساب دانش‌آموز وارد شو و مشاور تخصیص‌یافته داشته باش.'
@@ -682,6 +751,10 @@ class _AdvisorScreenState extends State<AdvisorScreen>
   }
 
   Widget? _mediaAction(Map<String, dynamic> item) {
+    if (item['sample_audio'] case final Uint8List audio) {
+      return IconButton(tooltip: 'پخش پیام صوتی نمونه', icon: const Icon(Icons.play_arrow),
+        onPressed: _audioBusy || _recording ? null : () => _play(audio));
+    }
     final id = item['id'];
     if (id is! int) return null;
     final type = item['attachment_type'];
@@ -763,7 +836,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                   ? 'مشاور نمونه'
                   : _assignment?['name']?.toString() ?? 'استودیوی گزارش',
               subtitle: widget.simulation
-                  ? 'نمایش همایش · ارتباط شبیه‌سازی‌شده'
+                  ? 'حالت نمونه · داده‌های ساختگی روی همین صفحه'
                   : _local
                       ? 'حساب محلی · ضبط و پخش روی گوشی'
                       : _offline
@@ -779,10 +852,20 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                 icon: const Icon(Icons.calendar_month_outlined),
                 label: Text(_local && !widget.simulation ? 'برنامهٔ شخصی' : 'برنامهٔ امروز و هفته'),
               ),
-              if (!_local)
-                OutlinedButton.icon(onPressed: _recording || _audioBusy ? null : _showFeedback,
+              if (_local && !widget.simulation)
+                OutlinedButton.icon(onPressed: () => _details('برنامهٔ مشاور', [_requiresAccount]),
+                  icon: const Icon(Icons.assignment_outlined), label: const Text('برنامهٔ مشاور')),
+              OutlinedButton.icon(onPressed: _recording || _audioBusy ? null : _showMeetings,
+                icon: const Icon(Icons.event_outlined), label: const Text('جلسات مشاوره')),
+              OutlinedButton.icon(onPressed: _recording || _audioBusy ? null : _showFeedback,
                   icon: const Icon(Icons.rate_review_outlined), label: const Text('بازخوردهای مشاور')),
             ]),
+            if (_local && !widget.simulation)
+              TextButton.icon(icon: const Icon(Icons.chat_bubble_outline), label: const Text('آزمایش با دادهٔ ساختگی'),
+                onPressed: _recording || _audioBusy ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => Directionality(textDirection: TextDirection.rtl,
+                    child: AdvisorScreen(simulation: true, onPlan: widget.onPlan)),
+                ))),
             if (_busy && !_confirming) const LinearProgressIndicator(),
             if (_refreshing)
               const LinearProgressIndicator(
@@ -822,7 +905,9 @@ class _AdvisorScreenState extends State<AdvisorScreen>
               const Text(
                 'برای ارسال پیام، حساب باید مشاور تخصیص‌یافته داشته باشد.',
               ),
-            if (messages.isNotEmpty) const ApexSection('پیام‌ها و پاسخ‌ها'),
+            const ApexSection('پیام‌ها و پاسخ‌ها'),
+            if (messages.isEmpty && _ready)
+              Text(_local ? _requiresAccount : 'پیامی برای نمایش در این گفتگو وجود ندارد.'),
             for (final item in messages)
               _AdvisorBubble(
                 outgoing: item['author'] == 'student',
@@ -846,7 +931,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                   subtitle: Text(item['read_at'] != null ? 'خوانده شد' :
                       item['author'] == 'counselor' && item.containsKey('read_at') ? 'برای تأیید خواندن لمس کن' :
                       item['author'] == 'student'
-                      ? 'شما · ثبت در سامانه'
+                      ? (widget.simulation ? 'شما · نمونه' : 'شما · ثبت در سامانه')
                       : 'پاسخ مشاور'),
                   trailing: _mediaAction(item),
                 ),
@@ -859,7 +944,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (!_local) ...[
+                      if (!_local || widget.simulation) ...[
                         TextField(
                           controller: _text,
                           enabled: !_busy,
@@ -986,12 +1071,12 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                                         _attachmentName = null;
                                       }),
                             ),
-                          if (!_local)
+                          if (!_local || widget.simulation)
                             FilledButton(
                               onPressed: _busy || _audioBusy || _recording
                                   ? null
                                   : _enqueue,
-                              child: const Text('ارسال به مشاور'),
+                              child: Text(widget.simulation ? 'ارسال آزمایشی' : 'ارسال به مشاور'),
                             ),
                         ],
                       ),
@@ -999,7 +1084,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                   ),
                 ),
               ),
-              if (_local)
+              if (_local && !widget.simulation)
                 TextButton(
                   onPressed:
                       _busy || _audioBusy || _recording ? null : _enqueue,

@@ -1,0 +1,122 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:taranom_hamdeli/screens/student_sections.dart';
+import 'package:taranom_hamdeli/services/personal_workspace.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/material.dart';
+import 'package:taranom_hamdeli/screens/login_screen.dart';
+import 'package:taranom_hamdeli/screens/advisor_screen.dart';
+import 'package:taranom_hamdeli/services/mobile_auth_service.dart';
+import 'package:taranom_hamdeli/theme/apex_components.dart' show fa;
+
+void main() {
+  LiveTestWidgetsFlutterBinding().framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.onlyPumps;
+  testWidgets('student signs into the login screen and exchanges a counselor message', (tester) async {
+    const path = String.fromEnvironment('FIXTURE_DIR');
+    final fixture = jsonDecode(await File('$path/account.json').readAsString());
+    FlutterSecureStorage.setMockInitialValues({});
+    final tls = SecurityContext()..setTrustedCertificates('$path/cert.pem');
+    final auth = HttpOverrides.runZoned(
+      () => MobileAuthService(),
+      createHttpClient: (_) => _TrustedFixtureClient(tls).client(),
+    );
+    tester.view.physicalSize = const Size(1024, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    int? account;
+    await tester.pumpWidget(MaterialApp(home: StatefulBuilder(
+      builder: (context, update) => account == null
+        ? LoginScreen(onAuthenticated: () async {
+            final id = await auth.cachedStudentId();
+            update(() => account = id);
+          })
+        : AdvisorScreen(studentId: account, auth: auth, onPlan: () {}),
+    )));
+    Future<void> waitWidget(Finder target) async {
+      for (var i = 0; i < 80; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        if (target.evaluate().isNotEmpty) return;
+      }
+      fail('Missing widget: $target');
+    }
+    Future<void> click(String text) async {
+      final target = find.text(text);
+      await waitWidget(target);
+      await tester.ensureVisible(target);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(target);
+      await tester.pump();
+    }
+    await tester.enterText(find.byType(TextField).at(0), fixture['code']);
+    await tester.enterText(find.byType(TextField).at(1), fixture['temporary']);
+    await click('ورود با کد دانش‌آموزی');
+    await waitWidget(find.text('رمز تازه، حداقل ۱۲ نویسه'));
+    await tester.enterText(find.byType(TextField).at(2), fixture['password']);
+    await click('ورود با کد دانش‌آموزی');
+    await waitWidget(find.text('Synthetic weekly plan'));
+    await click('جلسات مشاوره');
+    await waitWidget(find.text('به وقت دستگاه'));
+    final meeting = DateTime.utc(2099, 12, 5, 13).toLocal();
+    expect(find.textContaining(fa('${meeting.hour}:${meeting.minute.toString().padLeft(2, '0')}')), findsWidgets);
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 400));
+    await waitWidget(find.text('Synthetic counselor message'));
+    await click('برای تأیید خواندن لمس کن');
+    await waitWidget(find.text('خوانده شد'));
+    final id = account!;
+    final context = await auth.fetchCounselor(id);
+    await auth.confirmPlan(id, context['plan']['id']);
+    await tester.enterText(find.byType(TextField), 'Synthetic student reply');
+    await click('ارسال به مشاور');
+    await click('تأیید ارسال');
+    await waitWidget(find.text('Synthetic student reply'));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await const FlutterSecureStorage().write(key: personalWorkspaceKey(auth.studyToolScope(id)), value: jsonEncode({
+      'tasks': [{'date': '2099-12-05', 'title': 'Fixture personal task', 'done': false}],
+    }));
+    await tester.pumpWidget(const MaterialApp(home: StudyPlanScreen()));
+    await waitWidget(find.text('Fixture personal task'));
+    await waitWidget(find.text('ریاضی'));
+    expect(find.textContaining('شخصی ·'), findsOneWidget);
+    expect(find.textContaining('مشاور · شنبه'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await File('$path/stop-request').create();
+    Future<void> waitFor(String name) async {
+      for (var i = 0; i < 300; i++) {
+        if (await File('$path/$name').exists()) return;
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      fail('Timed out waiting for $name');
+    }
+    await waitFor('offline');
+    expect(await auth.restoreSession(), true);
+    final store = auth.activityStore();
+    await store.add(studentId: id, subject: 'Synthetic outage report',
+        activityType: 'study', durationMinutes: 31, testCount: 6);
+    await expectLater(auth.syncStudyActivities(id, store), throwsException);
+    expect((await store.read(id)).single['sync_state'], 'pending');
+    await File('$path/start-request').create();
+    await waitFor('online');
+    expect(await auth.restoreSession(), true);
+    expect(await auth.syncStudyActivities(id, store), 1);
+    expect(await auth.syncStudyActivities(id, store), 0);
+    expect((await store.read(id)).single['sync_state'], 'synced');
+    await File('$path/report-synced').create();
+    await waitFor('feedback-issued');
+    await tester.pumpWidget(MaterialApp(home: AdvisorScreen(auth: auth, studentId: id, onPlan: () {})));
+    await waitWidget(find.text('Synthetic student reply'));
+    expect(find.text('خوانده شد'), findsNWidgets(2));
+    await click('بازخوردهای مشاور');
+    await waitWidget(find.text('Fixture teacher feedback'));
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, timeout: const Timeout(Duration(minutes: 2)));
+}
+
+
+class _TrustedFixtureClient extends HttpOverrides {
+  _TrustedFixtureClient(this.tls);
+  final SecurityContext tls;
+  HttpClient client() => super.createHttpClient(tls)..findProxy = (_) => 'DIRECT';
+}

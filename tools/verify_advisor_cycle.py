@@ -1,0 +1,137 @@
+"""Exercise the browser portals and Flutter student UI on a disposable loopback TLS server."""
+import os, secrets, shutil, time, subprocess, json, socket, sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from contextlib import ExitStack
+import multiprocessing
+import uvicorn
+
+repo = Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(repo))
+def run():
+    with TemporaryDirectory(prefix='apex360-qa-') as directory, ExitStack() as stack:
+        root = Path(directory)
+        os.environ.update(DATABASE_PATH=str(root / 'fixture.sqlite3'), ADMIN_PASSWORD=secrets.token_urlsafe(24),
+                          ADMIN_SECRET=secrets.token_urlsafe(32))
+        from app import admin
+        from tools.mobile_test_api import ADMIN_USERNAME, COUNSELOR_USERNAME, seed
+        os.environ["ADMIN_USERNAME"] = ADMIN_USERNAME
+        cert, key = root / 'cert.pem', root / 'key.pem'
+        subprocess.run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=localhost','-addext','subjectAltName=IP:127.0.0.1','-keyout',str(key),'-out',str(cert)],capture_output=True,check=True)
+        advisor_password = secrets.token_urlsafe(24)
+        counselor_id = seed(advisor_password,preconfigured=False)
+        with socket.socket() as sock:
+            sock.bind(('127.0.0.1',0))
+            port = sock.getsockname()[1]
+        origin=f'https://127.0.0.1:{port}'
+        def start():
+            server = uvicorn.Server(uvicorn.Config(admin.app, host='127.0.0.1',port=port,ssl_keyfile=str(key),ssl_certfile=str(cert),access_log=False,log_level='error'))
+            process = multiprocessing.get_context('fork').Process(target=server.run)
+            process.start()
+            def stop():
+                if process.is_alive():
+                    process.terminate()
+                    process.join(2)
+                    if process.is_alive():
+                        process.kill()
+                        process.join(2)
+                assert not process.is_alive()
+            stack.callback(stop)
+            for _ in range(100):
+                with socket.socket() as probe:
+                    if probe.connect_ex(('127.0.0.1',port)) == 0: break
+                time.sleep(.05)
+            assert process.is_alive()
+            return stop
+        stop = start()
+        from playwright.sync_api import sync_playwright
+        from cryptography import x509
+        from cryptography.hazmat.primitives import serialization
+        import base64, hashlib
+        pub=x509.load_pem_x509_certificate(cert.read_bytes()).public_key().public_bytes(
+            serialization.Encoding.DER,serialization.PublicFormat.SubjectPublicKeyInfo)
+        pin=base64.b64encode(hashlib.sha256(pub).digest()).decode()
+        pw=stack.enter_context(sync_playwright())
+        browser=pw.chromium.launch(executable_path=shutil.which('chromium'), args=['--ignore-certificate-errors-spki-list='+pin])
+        stack.callback(browser.close)
+        manager=browser.new_context().new_page()
+        advisor=browser.new_context().new_page()
+        for page,login,user,password in [
+            (manager,'/admin/login',ADMIN_USERNAME,os.environ['ADMIN_PASSWORD']),
+            (advisor,'/counselor/login',COUNSELOR_USERNAME,advisor_password)
+        ]:
+            page.goto(origin+login)
+            page.locator('input[name=username]').fill(user)
+            page.locator('input[name=password]').fill(password)
+            page.locator('form button').click()
+        manager.goto(origin+'/admin/student-accounts')
+        for field,val in [('first_name','Student'),('last_name','Fixture'),('grade','9')]:
+            manager.locator(f'input[name={field}]').fill(val)
+        manager.locator('form button').click()
+        manager.locator('bdi').first.wait_for()
+        code,temporary=manager.locator('bdi').all_text_contents()
+        manager.locator("a[href$='/reports']").click()
+        reports=manager.url
+        student_id=reports.split('/')[-2]
+        assign=manager.locator("form[action$='/assign-counselor']")
+        assign.locator('select').select_option(str(counselor_id))
+        assign.locator('button').click()
+        advisor.reload()
+        advisor.locator(f"a[href='/counselor/student/{student_id}']").first.click()
+        portal=advisor.url
+        plan=advisor.locator("form[action$='/plan']")
+        plan.locator('[name=title]').fill('Synthetic weekly plan')
+        plan.locator('[name=schedule]').fill('شنبه | 16:00 | 16:45 | ریاضی')
+        plan.locator('button').click()
+        meeting=advisor.locator("form[action$='/meetings']").last
+        meeting.locator('[name=starts]').fill('2099-12-05T16:30')
+        meeting.locator('button').click()
+        advisor.get_by_role('button',name='لغو جلسه').wait_for()
+        composer=advisor.locator("form[action$='/messages']").first
+        composer.locator('textarea').fill('Synthetic counselor message')
+        composer.locator('button').click()
+        (root/'account.json').write_text(json.dumps(dict(code=code,temporary=temporary,password=secrets.token_urlsafe(24))))
+        with ExitStack() as flutter:
+            proc = subprocess.Popen([
+                'flutter', 'test', '--no-pub', '--reporter', 'expanded',
+                '--dart-define=API_BASE_URL=' + origin, '--dart-define=FIXTURE_DIR=' + str(root),
+                'tool/advisor_cycle_test.dart',
+            ], cwd=repo / 'mobile_app')
+            def clean():
+                if proc.poll() is None: proc.kill()
+                proc.wait()
+            flutter.callback(clean)
+            def wait(name):
+                end=time.monotonic()+130
+                while not (root/name).exists():
+                    if proc.poll() is not None or time.monotonic()>end: raise RuntimeError(f'Harness failed waiting for {name}')
+                    time.sleep(.1)
+            wait('stop-request')
+            advisor.goto(portal)
+            advisor.get_by_text('Synthetic student reply', exact=True).wait_for()
+            advisor.get_by_text('خوانده شد', exact=True).wait_for()
+            advisor.get_by_role('button', name='خواندم',exact=True).click()
+            stop()
+            with socket.socket() as probe:
+                assert probe.connect_ex(('127.0.0.1',port))!=0
+            (root/'offline').touch()
+            wait('start-request')
+            stop_final = start()
+            (root/'online').touch()
+            wait('report-synced')
+            advisor.goto(portal)
+            form=advisor.locator("form[action$='/feedback']")
+            form.locator('textarea').fill('Fixture teacher feedback')
+            form.locator('button').click()
+            (root/'feedback-issued').touch()
+            assert proc.wait(timeout=45)==0
+            manager.goto(reports)
+            assert manager.get_by_text('Synthetic outage report',exact=True).count()==1
+        stop_final()
+        with socket.socket() as probe:
+            assert probe.connect_ex(('127.0.0.1', port)) != 0
+        print('PASS: independent Flutter client, two-way messages, published plan and receipt, stopped TLS server, restored session, queued report, reconnect and one admin report.')
+
+
+if __name__ == "__main__":
+    run()
