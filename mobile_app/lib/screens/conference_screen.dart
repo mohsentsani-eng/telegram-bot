@@ -101,6 +101,21 @@ class _ConferenceScreenState extends State<ConferenceScreen> {
                 label: const Text('آزمودن حرکت نقشه و تایمر'),
               ),
             ),
+            OutlinedButton.icon(
+              onPressed: () async {
+                final minutes = await Navigator.of(context).push(MaterialPageRoute<int>(
+                  builder: (_) => const FocusScreen(
+                    scope: 'conference_motion',
+                    challenge: true,
+                    transient: true,
+                  ),
+                ));
+                if (!mounted || minutes == null || minutes <= 0) return;
+                setState(() => _reports.add((subject: 'ریاضی', minutes: minutes)));
+              },
+              icon: const Icon(Icons.timer_outlined),
+              label: const Text('زمان‌سنج مطالعهٔ ریاضی نمونه'),
+            ),
             const ApexSection('تقویم نمونهٔ مشاور'),
             ColoredBox(
               color: colors.secondaryContainer,
@@ -151,7 +166,11 @@ class _ConferenceScreenState extends State<ConferenceScreen> {
               leading: const Icon(Icons.people_outline),
               title: const Text('پیش‌نمایش خلاصهٔ خانواده'),
               onTap: () => _open(
-                  const FamilySummaryScreen(minutes: 45, tests: 8, demo: true)),
+                  FamilySummaryScreen(
+                    minutes: _reports.fold<int>(0, (total, report) => total + report.minutes),
+                    tests: 8,
+                    demo: true,
+                  )),
             ),
           ],
         ),
