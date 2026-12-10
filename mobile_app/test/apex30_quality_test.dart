@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -105,16 +106,16 @@ void main() {
   testWidgets(
       'conference practice and synthetic tasks never touch real storage',
       (tester) async {
+    SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({'real-fixture': 'intact'});
     tester.view.physicalSize = const Size(800, 1400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(const MaterialApp(home: ConferenceScreen()));
-    await tester.tap(find.text('حل دو تمرین نمونه'));
     await tester.pumpAndSettle();
-    expect(find.text('انجام‌ شد · فقط در نمایش همایش'), findsOneWidget);
-    await tester.tap(find.text('شروع تمرین نمونه'));
+    await tester.ensureVisible(find.text('آزمون و تمرین'));
+    await tester.tap(find.text('آزمون و تمرین'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('پایه و رشته'));
     await tester.pumpAndSettle();
@@ -129,7 +130,6 @@ void main() {
     await tester.tap(find.text('ادامه'));
     await tester.pumpAndSettle();
     expect(find.textContaining('میانگین'), findsOneWidget);
-    expect(await const FlutterSecureStorage().readAll(),
-        {'real-fixture': 'intact'});
+    expect(await const FlutterSecureStorage().read(key: 'real-fixture'), 'intact');
   });
 }

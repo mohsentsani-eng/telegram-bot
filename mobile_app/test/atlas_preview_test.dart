@@ -67,7 +67,7 @@ void main() {
         await check('login');
         await open(const ApexDemoScreen());
         await check('home');
-        for (final (label, key) in [('برنامه شخصی','plan'), ('گزارش','report'), ('پیشرفت','progress')]) {
+        for (final (label, key) in [('برنامه من','plan'), ('گزارش','report'), ('پیشرفت','progress')]) {
           await tester.tap(find.descendant(of: find.byKey(const ValueKey('apex-offline-navigation')), matching: find.text(label)));
           await tester.pumpAndSettle();
           await check(key);

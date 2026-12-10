@@ -44,16 +44,18 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'apex360_offline_v1': fixture,
       key: FocusSession.start(
-              25, DateTime.now().subtract(const Duration(hours: 1)))
+              25, DateTime.now().subtract(const Duration(hours: 1)), subject: 'فیزیک')
           .encode(),
     });
     await tester.pumpWidget(const MaterialApp(home: ApexDemoScreen()));
     await tester.pumpAndSettle();
     await tester.tap(find.text('زمان‌سنج تمرکز'));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('انتقال ۲۵ دقیقه به گزارش'), 200, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.text('انتقال ۲۵ دقیقه به گزارش'));
     await tester.pumpAndSettle();
     expect(find.text('ثبت گزارش روزانه'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'فیزیک'), findsOneWidget);
     expect(find.widgetWithText(TextFormField, '25'), findsOneWidget);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString(key), isNull);

@@ -23,6 +23,21 @@ enum ApexGuide {
 
 typedef Appearance = ({ApexStyle style, ApexGuide guide});
 
+class ScopedAppearance extends ThemeExtension<ScopedAppearance> {
+  const ScopedAppearance(this.settings);
+  final ValueNotifier<Appearance> settings;
+
+  static ValueNotifier<Appearance> of(BuildContext context) =>
+      Theme.of(context).extension<ScopedAppearance>()?.settings ?? ApexAppearance.current;
+
+  @override
+  ScopedAppearance copyWith({ValueNotifier<Appearance>? settings}) =>
+      ScopedAppearance(settings ?? this.settings);
+
+  @override
+  ScopedAppearance lerp(ScopedAppearance? other, double t) => t < .5 ? this : other ?? this;
+}
+
 abstract final class ApexAppearance {
   static const _key = 'apex360_appearance_v1';
   static final current = ValueNotifier<Appearance>(

@@ -20,9 +20,10 @@ import '../theme/world_scene.dart';
 import 'preferences_screen.dart';
 
 class StudyPlanScreen extends StatefulWidget {
-  const StudyPlanScreen({super.key, this.active = true, this.onPersonal, this.onNewPlan});
+  const StudyPlanScreen({super.key, this.active = true, this.onPersonal, this.onNewPlan, this.onPlanChanged});
   final FutureOr<void> Function()? onPersonal;
   final ValueChanged<bool>? onNewPlan;
+  final ValueChanged<Map<String, dynamic>?>? onPlanChanged;
 
   final bool active;
 
@@ -56,6 +57,7 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
 
   void _updatePlanNotice(Map<String, dynamic>? counselor) {
     final plan = counselor?['plan'] as Map?;
+    widget.onPlanChanged?.call(plan?.cast<String, dynamic>());
     widget.onNewPlan?.call(plan != null && plan['received_at'] == null);
   }
 
@@ -383,6 +385,7 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
               ],
             ),
           ],
+          const ApexSection('برنامهٔ شخصی دانش‌آموز'),
           if (_personalReadFailed) const Text('خواندن برنامهٔ شخصی از گوشی ممکن نشد.'),
           for (final task in _personalTasks.where((task) => selectedDate == null || task['date'] == _dateKey(selectedDate)))
             ListTile(
@@ -390,6 +393,7 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
               title: Text(task['title']?.toString() ?? ''),
               subtitle: Text('شخصی · ${_taskDate(task['date']?.toString() ?? '')}'),
             ),
+          const ApexSection('برنامهٔ ارسالی مشاور'),
           for (final block in schedule.cast<List<dynamic>>().where(
             (block) => selectedDate == null ||
                 block[0].toString().replaceAll('سه شنبه', 'سه‌شنبه') == _dayName(selectedDate),
@@ -461,12 +465,13 @@ class DailyReportScreen extends StatefulWidget {
   const DailyReportScreen({
     super.key,
     this.active = true,
-    this.timerMinutes,
+    this.timerMinutes, this.timerSubject,
     this.timerRevision = 0,
     this.onActivitiesChanged,
   });
 
   final bool active;
+  final String? timerSubject;
   final int? timerMinutes;
   final int timerRevision;
   final ValueChanged<List<Map<String, dynamic>>>? onActivitiesChanged;
@@ -510,6 +515,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
     if (widget.timerRevision != oldWidget.timerRevision &&
         widget.timerMinutes != null) {
       _minutes.text = widget.timerMinutes.toString();
+      if (widget.timerSubject != null) _subject.text = widget.timerSubject!;
     }
   }
 

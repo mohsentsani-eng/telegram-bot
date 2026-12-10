@@ -204,19 +204,3 @@ class _LearningStartState extends State<LearningStart> {
         },
       );
 }
-
-class SavedEquationSkillMap extends StatelessWidget {
-  const SavedEquationSkillMap({super.key, required this.scope});
-
-  final String scope;
-
-  @override
-  Widget build(BuildContext context) => FutureBuilder<EquationProgress>(
-        future: EquationStore(scope).load(),
-        builder: (context, snapshot) {
-          final progress = snapshot.data;
-          if (progress == null) return const SizedBox.shrink();
-          return EquationSkillMap(progress: progress);
-        },
-      );
-}

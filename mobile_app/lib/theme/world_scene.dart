@@ -47,7 +47,7 @@ BoxDecoration apexSurface(
   final theme = Theme.of(context);
   final colors = theme.colorScheme;
   final dark = theme.brightness == Brightness.dark;
-  final style = ApexAppearance.current.value.style;
+  final style = ScopedAppearance.of(context).value.style;
   final tint = Color.lerp(
     colors.surface,
     world.tint,
@@ -250,7 +250,7 @@ class WorldBackdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final background = Theme.of(context).scaffoldBackgroundColor;
-    final strength = switch (ApexAppearance.current.value.style) {
+    final strength = switch (ScopedAppearance.of(context).value.style) {
       ApexStyle.energetic => .16,
       ApexStyle.calm => .07,
       ApexStyle.minimal => 0.0,

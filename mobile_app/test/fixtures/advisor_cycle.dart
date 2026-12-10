@@ -39,7 +39,8 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
         if (target.evaluate().isNotEmpty) return;
       }
-      fail('Missing widget: $target');
+      final labels = tester.widgetList<Text>(find.byType(Text)).map((w) => w.data).join(' | ');
+      fail('Missing widget: $target; visible labels: $labels');
     }
     Future<void> click(String text) async {
       final target = find.text(text);
@@ -67,6 +68,7 @@ void main() {
     await waitWidget(find.text('خوانده شد'));
     final id = account!;
     final context = await auth.fetchCounselor(id);
+    expect(context['plan']['family_advice'], 'Fixture family advice');
     await auth.confirmPlan(id, context['plan']['id']);
     await tester.enterText(find.byType(TextField), 'Synthetic student reply');
     await click('ارسال به مشاور');
@@ -78,9 +80,12 @@ void main() {
       'reports': [{'date': DateTime.now().toIso8601String().substring(0, 10), 'minutes': 11}],
     }));
     await tester.pumpWidget(const MaterialApp(home: StudyPlanScreen()));
-    await waitWidget(find.text('Fixture personal task'));
-    expect(find.textContaining('برنامهٔ شخصی: ۲۵'), findsOneWidget);
+    await waitWidget(find.textContaining('برنامهٔ شخصی: ۲۵'));
     expect(find.textContaining('گزارش فضای شخصی: ۱۱'), findsOneWidget);
+    if (find.text('Fixture personal task').evaluate().isEmpty) {
+      await tester.scrollUntilVisible(find.text('Fixture personal task'), 180, scrollable: find.byType(Scrollable).first);
+    }
+    await waitWidget(find.text('Fixture personal task'));
     if (find.text('ریاضی').evaluate().isEmpty) {
       await tester.scrollUntilVisible(find.text('ریاضی'), 160, scrollable: find.byType(Scrollable).first);
     }
@@ -99,8 +104,15 @@ void main() {
     await waitFor('offline');
     expect(await auth.restoreSession(), true);
     final store = auth.activityStore();
-    await store.add(studentId: id, subject: 'Synthetic outage report',
-        activityType: 'study', durationMinutes: 31, testCount: 6);
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: DailyReportScreen())));
+    await waitWidget(find.text('ذخیره روی گوشی'));
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), 'Synthetic outage report');
+    await tester.enterText(fields.at(1), '31');
+    await tester.enterText(fields.at(2), '6');
+    await click('ذخیره روی گوشی');
+    await waitWidget(find.text('Synthetic outage report').last);
+    await tester.pumpWidget(const SizedBox.shrink());
     await expectLater(auth.syncStudyActivities(id, store), throwsException);
     expect((await store.read(id)).single['sync_state'], 'pending');
     await File('$path/start-request').create();

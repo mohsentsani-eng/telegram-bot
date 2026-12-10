@@ -395,7 +395,7 @@ class EquationSkillMap extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const ApexSection('تسلط بر معادله‌ها'),
+        const ApexSection('شواهد تمرین معادله'),
         Text(
             'خطاها: ${fa(progress.mistakes)} · سرنخ‌ها: ${fa(progress.hints)}'),
         for (final skill in EquationSkill.values)

@@ -97,9 +97,9 @@ class _AdventureScreenState extends State<AdventureScreen> {
                   if (snapshot.hasData)
                     ListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text('مهارت‌های تثبیت‌شده'),
+                      title: const Text('مهارت‌های با دو حل مستقل'),
                       subtitle:
-                          const Text('هر مهارت با دو حل مستقل ثبت می‌شود.'),
+                          const Text('این شمارش فقط نتیجهٔ تمرین‌های همین مسیر است.'),
                       trailing: ProgressRing(
                         value: mastered / EquationSkill.values.length,
                         label:

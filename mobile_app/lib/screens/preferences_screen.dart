@@ -6,9 +6,11 @@ class PreferencesScreen extends StatefulWidget {
   const PreferencesScreen({
     super.key,
     required this.dark,
+    this.localAppearance,
     required this.onThemeChanged,
   });
 
+  final ValueNotifier<Appearance>? localAppearance;
   final bool dark;
   final ValueChanged<bool> onThemeChanged;
 
@@ -20,6 +22,10 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
   late bool _dark = widget.dark;
 
   Future<void> _select(Appearance appearance) async {
+    if (widget.localAppearance case final notifier?) {
+      notifier.value = appearance;
+      return;
+    }
     if (await ApexAppearance.select(appearance) || !mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('ذخیرهٔ ظاهر ممکن نشد. دوباره تلاش کن.')),
@@ -28,7 +34,7 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<Appearance>(
-        valueListenable: ApexAppearance.current,
+        valueListenable: widget.localAppearance ?? ApexAppearance.current,
         builder: (context, appearance, _) => Scaffold(
           appBar: AppBar(title: const Text('تنظیمات ظاهر')),
           body: ListView(

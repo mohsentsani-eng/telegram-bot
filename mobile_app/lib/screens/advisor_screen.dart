@@ -21,7 +21,7 @@ class AdvisorScreen extends StatefulWidget {
     this.studentId,
     this.onSignIn,
     this.simulation = false,
-    this.demoInbox,
+    this.demoScope,
     required this.onPlan,
     this.navigation,
     this.auth,
@@ -31,7 +31,7 @@ class AdvisorScreen extends StatefulWidget {
   final int? studentId;
   final VoidCallback? onSignIn;
   final bool simulation;
-  final ValueNotifier<Map<String, dynamic>?>? demoInbox;
+  final String? demoScope;
   final FutureOr<void> Function() onPlan;
   final MobileAuthService? auth;
 
@@ -43,9 +43,9 @@ class _AdvisorScreenState extends State<AdvisorScreen>
     with WidgetsBindingObserver {
   late final _auth = widget.auth ?? MobileAuthService();
   late final _inbox = AdvisorInbox(
-    widget.studentId == null
+    widget.demoScope ?? (widget.studentId == null
         ? 'personal_voice'
-        : _auth.studyToolScope(widget.studentId!),
+        : _auth.studyToolScope(widget.studentId!)),
   );
   bool get _local => widget.studentId == null;
   final _text = TextEditingController();
@@ -115,8 +115,9 @@ class _AdvisorScreenState extends State<AdvisorScreen>
   Future<void> _load() async {
     try {
       final id = widget.studentId;
-      final stored = widget.simulation
-          ? widget.demoInbox?.value ?? <String, dynamic>{
+      final saved = widget.simulation && widget.demoScope == null ? <String, dynamic>{} : await _inbox.load();
+      final stored = widget.simulation && saved.isEmpty
+          ? <String, dynamic>{
               'messages': <Map<String, dynamic>>[
                 {
                   'author': 'counselor',
@@ -128,7 +129,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                 },
               ],
             }
-          : await _inbox.load();
+          : saved;
       final cached = id == null ? null : await _auth.cachedCounselor(id);
       final rawDraft = stored['draft_audio'];
       final draft = rawDraft is String ? base64Decode(rawDraft) : null;
@@ -158,12 +159,11 @@ class _AdvisorScreenState extends State<AdvisorScreen>
   Future<void> _save(
       Map<String, dynamic> Function(Map<String, dynamic>) change) {
     final write = _writes.then((_) async {
-      if (!widget.simulation && !_storageAvailable) {
+      if ((!widget.simulation || widget.demoScope != null) && !_storageAvailable) {
         throw StateError('Draft storage unavailable');
       }
       final data = change(_data);
-      if (!widget.simulation) await _inbox.save(data);
-      if (widget.simulation) widget.demoInbox?.value = data;
+      if (!widget.simulation || widget.demoScope != null) await _inbox.save(data);
       if (mounted) {
         setState(() => _data = data);
       } else {
@@ -359,6 +359,10 @@ class _AdvisorScreenState extends State<AdvisorScreen>
   }
 
   Future<void> _openPlan() async {
+    if (widget.simulation && widget.demoScope != null) {
+      await widget.onPlan();
+      return;
+    }
     if (widget.simulation) {
       await _details('برنامهٔ امروز و هفته', ['امروز · مشاور · تمرین معادله، ۲۰ دقیقه', 'امروز · شخصی · مرور لغت‌ها، ۱۰ دقیقه']);
       return;
@@ -409,17 +413,24 @@ class _AdvisorScreenState extends State<AdvisorScreen>
         return;
       }
       final audio = _draft;
-      setState(() {
-        _data = {..._data, 'draft_audio': null, 'messages': [
-          ..._rows('messages'),
-          {'author': 'student', 'text': text, if (audio != null) 'sample_audio': audio},
+      setState(() => _busy = true);
+      try {
+        await _save((current) => {...current, 'draft_audio': null, 'messages': [
+          ...(current['messages'] as List? ?? []),
+          {'author': 'student', 'text': text, if (audio != null) 'sample_audio': base64Encode(audio)},
           {'author': 'counselor', 'text': 'پاسخ نمونه: پیام تمرینی‌ات رسید.'},
-        ]};
-        _draft = null;
-        _text.clear();
-        widget.demoInbox?.value = _data;
-        _notice = 'این گفتگو فقط در همین نمایش تمرینی است.';
-      });
+        ]});
+        if (!mounted) return;
+        setState(() {
+          _draft = null;
+          _text.clear();
+          _notice = 'پیام تمرینی در حساب نمونه ثبت شد.';
+        });
+      } catch (_) {
+        if (mounted) setState(() => _notice = 'ذخیرهٔ پیام نمونه ممکن نشد. دوباره تلاش کن.');
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
       return;
     }
     if (assignmentId == null) {
@@ -755,9 +766,9 @@ class _AdvisorScreenState extends State<AdvisorScreen>
   }
 
   Widget? _mediaAction(Map<String, dynamic> item) {
-    if (item['sample_audio'] case final Uint8List audio) {
+    if (item['sample_audio'] case final String audio) {
       return IconButton(tooltip: 'پخش پیام صوتی نمونه', icon: const Icon(Icons.play_arrow),
-        onPressed: _audioBusy || _recording ? null : () => _play(audio));
+        onPressed: _audioBusy || _recording ? null : () => _play(base64Decode(audio)));
     }
     final id = item['id'];
     if (id is! int) return null;
@@ -840,7 +851,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                   ? 'مشاور نمونه'
                   : _assignment?['name']?.toString() ?? 'استودیوی گزارش',
               subtitle: widget.simulation
-                  ? 'حالت نمونه · داده‌های ساختگی روی همین صفحه'
+                  ? 'حالت نمونه · گفت‌وگوی آفلاین با داده‌های ساختگی'
                   : _local
                       ? 'حساب محلی · ضبط و پخش روی گوشی'
                       : _offline

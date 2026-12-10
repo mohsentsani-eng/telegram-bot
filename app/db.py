@@ -814,7 +814,7 @@ def active_counselor(student_id):
                    WHERE a.student_id=? AND a.active=1 ORDER BY a.id DESC LIMIT 1""",(student_id,)).fetchone()
     c.close(); return r
 
-def publish_counselor_plan(student_id, counselor_id, title, schedule, tasks=()):
+def publish_counselor_plan(student_id, counselor_id, title, schedule, tasks=(), family_advice=""):
     """Publish against the current assignment while preserving all prior plans."""
     c = conn()
     try:
@@ -827,7 +827,7 @@ def publish_counselor_plan(student_id, counselor_id, title, schedule, tasks=()):
         if assignment is None or assignment["counselor_id"] != counselor_id:
             return False
         content = json.dumps({
-            "source": "counselor", "assignment_id": assignment["id"], "schedule": schedule, "tasks": tasks,
+            "source": "counselor", "assignment_id": assignment["id"], "schedule": schedule, "tasks": tasks, "family_advice": family_advice,
         }, ensure_ascii=False)
         change = c.execute(
             """INSERT INTO plans(student_id,title,content_json)
@@ -879,6 +879,7 @@ def mobile_counselor_plan(student_id):
             "id": row["id"], "title": row["title"], "created_at": row["created_at"],
             "schedule": json.loads(row["content_json"])["schedule"],
             "received_at": row["received_at"],
+            "family_advice": json.loads(row["content_json"]).get("family_advice") or None,
         }
         if plan is not None:
             completed = {task["task_index"] for task in c.execute(

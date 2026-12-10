@@ -21,7 +21,7 @@ class FocusScreen extends StatefulWidget {
       this.initialMinutes,
       this.transient = false,
       this.autoStart = false,
-      this.intendedTask});
+      this.intendedTask, this.onSubjectTransferred});
 
   final String scope;
   final bool challenge;
@@ -29,6 +29,7 @@ class FocusScreen extends StatefulWidget {
   final bool transient, autoStart;
 
   final String? intendedTask;
+  final ValueChanged<String>? onSubjectTransferred;
 
   @override
   State<FocusScreen> createState() => _FocusScreenState();
@@ -38,6 +39,7 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
   late final Future<SharedPreferences> _prefs;
   FocusSession? _session;
   Timer? _ticker;
+  late String? _subject = widget.intendedTask;
   late int _minutes = widget.challenge ? 5 : widget.initialMinutes ?? 25;
   bool _busy = true;
   bool _loadFailed = false;
@@ -84,7 +86,7 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
     if (widget.transient) {
       _busy = false;
       if (widget.autoStart) {
-        _session = FocusSession.start(_minutes, DateTime.now());
+        _session = FocusSession.start(_minutes, DateTime.now(), subject: _subject);
         _refreshTicker();
       }
     } else {
@@ -100,12 +102,13 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       setState(() {
         _session = session;
+        _subject = session?.subject ?? _subject;
         _busy = false;
       });
       _refreshTicker();
       if (session?.endsAt != null && session!.remaining(DateTime.now()) > 0) await _updateAlarm(session);
       if (session == null && widget.autoStart) {
-        await _persist(FocusSession.start(_minutes, DateTime.now()));
+        await _persist(FocusSession.start(_minutes, DateTime.now(), subject: _subject));
       }
     } catch (_) {
       if (mounted)
@@ -162,7 +165,7 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
           ? await prefs.remove(_key)
           : await prefs.setString(_key, next.encode());
       if (!saved) throw StateError('Focus session could not be saved');
-      await _updateAlarm(next);
+      if (next?.endsAt != _session?.endsAt || next == null) await _updateAlarm(next);
       if (!mounted) return false;
       setState(() => _session = next);
       _refreshTicker();
@@ -230,6 +233,16 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
           else if (_busy && session == null)
             const LinearProgressIndicator()
           else ...[
+            const Text('درس را انتخاب کن. با صفحهٔ خاموش هم زمان ثبت می‌شود و انتقال به گزارش اختیاری است.'),
+            DropdownButtonFormField<String>(key: ValueKey(_subject), initialValue: _subject,
+              decoration: const InputDecoration(labelText: 'درس این نوبت'),
+              items: [for (final name in {if (_subject != null) _subject!, 'ریاضی','علوم تجربی','فارسی','عربی','انگلیسی','فیزیک','شیمی','زیست‌شناسی','انسانی','سایر دروس'})
+                DropdownMenuItem(value: name, child: Text(name))],
+              onChanged: _busy ? null : (value) async {
+                if (value == null) return;
+                if (session != null && !await _persist(session.withSubject(value))) return;
+                if (mounted) setState(() => _subject = value);
+              }),
             ExpansionTile(title: const Text('راهنمای زمان‌سنج'), children: const [
               Padding(padding: EdgeInsets.all(12), child: Text(
                 'مدت را انتخاب کن و شروع را بزن. خاموش کردن صفحه زمان را متوقف نمی‌کند. برای استراحت مکث کن. با «انتقال به گزارش»، دقیقه‌های کاملِ سپری‌شده وارد فرم می‌شوند. پس از بررسی، گزارش را ثبت کن.')),
@@ -288,7 +301,7 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
                     onPressed: _busy
                         ? null
                         : () => _persist(
-                              FocusSession.start(_minutes, DateTime.now()),
+                              FocusSession.start(_minutes, DateTime.now(), subject: _subject),
                             ),
                     icon: const Icon(Icons.play_arrow_rounded),
                     label: const Text('شروع تمرکز'),
@@ -302,6 +315,7 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
                       ? null
                       : () async {
                           if (!await _persist(null) || !context.mounted) return;
+                          if (_subject != null) widget.onSubjectTransferred?.call(_subject!);
                           Navigator.of(context).pop(elapsed);
                         },
                 ),

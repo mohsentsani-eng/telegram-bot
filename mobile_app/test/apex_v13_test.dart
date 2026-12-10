@@ -113,7 +113,7 @@ void main() {
   testWidgets('invalid task minutes cannot save the previous duration',
       (tester) async {
     await openApp(tester);
-    await tester.tap(find.text('برنامه شخصی'));
+    await tester.tap(find.text('برنامه من'));
     await tester.pumpAndSettle();
     await tapInList(tester, find.text('تکلیف تازه'));
     await tapInList(tester, find.textContaining('زمان دقیق، مبحث'));
@@ -138,7 +138,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await openApp(tester);
 
-    final label = find.text('برنامه شخصی');
+    final label = find.text('برنامه من');
     final bar = find.byKey(const ValueKey('apex-offline-navigation'));
     final labelBounds = tester.getRect(label);
     final barBounds = tester.getRect(bar);
@@ -161,7 +161,7 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await openApp(tester);
 
-    for (final label in ['برنامه شخصی', 'گزارش', 'پیشرفت', 'حساب', 'خانه']) {
+    for (final label in ['برنامه من', 'گزارش', 'پیشرفت', 'حساب', 'خانه']) {
       await tester.tap(find.text(label));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull, reason: label);
@@ -286,7 +286,7 @@ void main() {
     'planner opens a linked study report and saves it with its task',
     (tester) async {
       await openApp(tester);
-      await tester.tap(find.text('برنامه شخصی'));
+      await tester.tap(find.text('برنامه من'));
       await tester.pumpAndSettle();
 
       final reportAction = find.text('ثبت مطالعه');

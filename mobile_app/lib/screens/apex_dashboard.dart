@@ -619,7 +619,7 @@ class _AvaCompanionState extends State<AvaCompanion> {
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<Appearance>(
-        valueListenable: ApexAppearance.current,
+        valueListenable: ScopedAppearance.of(context),
         builder: (context, appearance, _) {
           final guide = appearance.guide;
           if (guide == ApexGuide.hidden) return const SizedBox.shrink();
@@ -973,7 +973,7 @@ class StudyLaunch extends StatelessWidget {
   final int? mood;
 
   void _openChoices(BuildContext context) {
-    final guide = ApexAppearance.current.value.guide;
+    final guide = ScopedAppearance.of(context).value.guide;
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,

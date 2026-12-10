@@ -86,7 +86,7 @@ void main() {
     SharedPreferences.setMockInitialValues({'apex360_offline_v1': profile});
     await tester.pumpWidget(const MaterialApp(home: ApexDemoScreen()));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('برنامه شخصی'));
+    await tester.tap(find.text('برنامه من'));
     await tester.pumpAndSettle();
     final calendar = find.widgetWithText(WorldScene, 'برنامه شخصی روزانه');
     final initial = tester.widget<WorldScene>(calendar).event;

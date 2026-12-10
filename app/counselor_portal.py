@@ -321,6 +321,7 @@ def student_page(req: Request, student_id: int, before: int | None = Query(None,
 <p class="muted">بازه‌ها به ترتیب هفته مرتب می‌شوند. بازه‌های یک روز نباید هم‌پوشانی داشته باشند.</p>
 <label>تکلیف‌ها (اختیاری)، هر خط: تاریخ میلادی | شرح
 <textarea name="tasks" maxlength="4000" placeholder="2026-12-09 | حل تمرین‌های معادله"></textarea></label>
+<label>پیشنهاد قابل اشتراک با خانواده (اختیاری)<textarea name="family_advice" maxlength="500"></textarea></label>
 <button>انتشار برنامه</button></form></div>
 <h3 id="apex-reports">گزارش‌های Apex360</h3><table><tr><th>زمان (UTC)</th><th>درس</th><th>فعالیت</th><th>دقیقه</th><th>تست</th><th>بازخورد دانش‌آموز</th></tr>{mrows or '<tr><td colspan="6">هنوز گزارشی دریافت نشده است.</td></tr>'}</table>
 <h3>یادداشت‌های اخیر</h3><ul>{nrows or '<li>یادداشتی ثبت نشده است.</li>'}</ul>
@@ -449,7 +450,7 @@ def change_meeting(req: Request, student_id: int, starts: str = Form(..., max_le
 @router.post("/counselor/student/{student_id}/plan")
 def publish_plan(req: Request, student_id: int, title: str = Form(..., max_length=100),
                  schedule: str = Form(..., max_length=4000), csrf: str = Form(...),
-                 tasks: str = Form("", max_length=4000)):
+                 tasks: str = Form("", max_length=4000), family_advice: str = Form("", max_length=500)):
     counselor = _guard(req)
     if not counselor:
         return RedirectResponse("/counselor/login", status_code=303)
@@ -497,7 +498,7 @@ def publish_plan(req: Request, student_id: int, title: str = Form(..., max_lengt
     if len(dated) > 30:
         raise HTTPException(422, "too_many_tasks")
     dated.sort(key=lambda task: task["due"])
-    if not db.publish_counselor_plan(student_id, counselor["id"], title.strip(), blocks, dated):
+    if not db.publish_counselor_plan(student_id, counselor["id"], title.strip(), blocks, dated, family_advice.strip()):
         raise HTTPException(403, "student_not_assigned")
     return RedirectResponse(f"/counselor/student/{student_id}", status_code=303)
 

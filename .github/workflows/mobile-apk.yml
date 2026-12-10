@@ -138,7 +138,7 @@ jobs:
           python3 ../tools/mobile_audit_apk.py "$apk" universal
           "$tools/zipalign" -c -P 16 4 "$apk"
           metadata="$("$tools/aapt" dump badging "$apk")"
-          grep -F "package: name='ir.taranomhamdeli.taranom_hamdeli' versionCode='73' versionName='0.42.0'" <<< "$metadata"
+          grep -F "package: name='ir.taranomhamdeli.taranom_hamdeli' versionCode='74' versionName='0.43.0'" <<< "$metadata"
           grep -Fx "targetSdkVersion:'36'" <<< "$metadata"
           grep -F "uses-permission: name='android.permission.RECORD_AUDIO'" <<< "$metadata"
           manifest="$("$tools/aapt" dump xmltree "$apk" AndroidManifest.xml)"
@@ -163,7 +163,7 @@ jobs:
       - name: Upload universal handset and emulator APK
         uses: actions/upload-artifact@v4
         with:
-          name: candidate-apex360-0.42.0-73-universal
+          name: candidate-apex360-0.43.0-74-universal
           path: mobile_app/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 14
@@ -175,85 +175,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: candidate-apex360-0.30.0-60-x86_64
-          path: release30
-          run-id: 46653208338
-          github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: candidate-apex360-0.31.0-61-x86_64
-          path: release31
-          run-id: 46847309051
-          github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: candidate-apex360-0.32.0-62-x86_64
-          path: release32
-          run-id: 46854423197
-          github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: candidate-apex360-0.33.0-63-x86_64
-          path: release33
-          run-id: 46877358593
-          github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: candidate-apex360-0.34.0-64-x86_64
-          path: release34
-          run-id: 46970597144
-          github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: candidate-apex360-0.35.0-65-x86_64
-          path: release35
-          run-id: 47094415445
-          github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: candidate-apex360-0.36.0-66-x86_64
-          path: release36
-          run-id: 47110367239
-          github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: candidate-apex360-0.37.0-67-x86_64
-          path: release37
-          run-id: 47187142275
-          github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: candidate-apex360-0.38.0-68-x86_64
-          path: release38
-          run-id: 47379297748
-          github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: candidate-apex360-0.39.0-69-x86_64
-          path: release39
-          run-id: 47492182099
-          github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: candidate-apex360-0.39.0-70-x86_64
-          path: release40
-          run-id: 47492796477
-          github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: candidate-apex360-0.40.0-71-x86_64
-          path: release41
-          run-id: 47554226211
-          github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: candidate-apex360-0.41.0-72-x86_64
-          path: release42
-          run-id: 47611352173
-          github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v4
-        with:
           name: candidate-apex360-0.42.0-73-universal
+          path: release42
+          run-id: 47636530522
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-apex360-0.43.0-74-universal
           path: current
       - name: Enable Android emulator acceleration
         run: |
@@ -275,12 +203,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: candidate-apex360-0.42.0-73-*
+          pattern: candidate-apex360-0.43.0-74-*
           path: verified
           merge-multiple: true
       - uses: actions/upload-artifact@v4
         with:
-          name: apex360-0.42.0-73-staging
+          name: apex360-0.43.0-74-staging
           path: verified/*.apk
           if-no-files-found: error
           retention-days: 14

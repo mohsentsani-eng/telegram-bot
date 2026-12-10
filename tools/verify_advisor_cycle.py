@@ -81,6 +81,7 @@ def run():
         portal=advisor.url
         plan=advisor.locator("form[action$='/plan']")
         plan.locator('[name=title]').fill('Synthetic weekly plan')
+        plan.locator('[name=family_advice]').fill('Fixture family advice')
         plan.locator('[name=schedule]').fill('شنبه | 16:00 | 16:45 | ریاضی')
         plan.locator('button').click()
         meeting=advisor.locator("form[action$='/meetings']").last
@@ -120,6 +121,7 @@ def run():
             (root/'online').touch()
             wait('report-synced')
             advisor.goto(portal)
+            assert advisor.get_by_text('Synthetic outage report', exact=True).count()==1
             form=advisor.locator("form[action$='/feedback']")
             form.locator('textarea').fill('Fixture teacher feedback')
             form.locator('button').click()

@@ -108,6 +108,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byTooltip('خاموش کردن نور صحنه'), findsOneWidget);
 
+    await tester.tap(find.byType(DropdownButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('شیمی').last);
+    await tester.pumpAndSettle();
+    expect(FocusSession.decode(prefs.getString(key)!).subject, 'شیمی');
+
     await tester.tap(find.byTooltip('ادامهٔ تمرکز'));
     await tester.pump();
     expect(FocusSession.decode(prefs.getString(key)!).endsAt, isNotNull);

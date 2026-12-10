@@ -14,6 +14,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/encrypted_backup.dart';
+import 'growth_space.dart';
+import '../theme/appearance.dart';
 import '../theme/app_theme.dart';
 import '../theme/apex_components.dart';
 import '../services/study_momentum.dart';
@@ -36,9 +38,10 @@ class ApexDemoScreen extends StatefulWidget {
     this.accountScope,
     this.studentId,
     this.openPlan = false,
+    this.simulation = false,
   });
   final int? studentId;
-  final bool openPlan;
+  final bool openPlan, simulation;
   final String? accountScope;
   final ValueChanged<bool>? onThemeChanged;
   @override
@@ -46,6 +49,10 @@ class ApexDemoScreen extends StatefulWidget {
 }
 
 class _ApexDemoScreenState extends State<ApexDemoScreen> {
+  final _demoAppearance = ValueNotifier<Appearance>((style: ApexStyle.energetic, guide: ApexGuide.ava));
+  bool _demoReceipt = false, _demoTaskDone = false;
+  String? _demoDay;
+  String get _samplePlanDay => _demoDay ?? today;
   String get storageKey => personalWorkspaceKey(widget.accountScope);
   String get _scope => widget.accountScope == null
       ? 'personal'
@@ -69,7 +76,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
     }
   }
 
-  static const themeKey = 'apex360_dark_mode';
+  String get themeKey => widget.simulation ? 'conference_student_v1_dark' : 'apex360_dark_mode';
   bool? darkMode;
 
   Future<void> toggleTheme(bool dark) async {
@@ -131,10 +138,13 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
   @override
   void initState() {
     super.initState();
+    _demoAppearance.addListener(_appearanceChanged);
     if (widget.openPlan) tab = 1;
     _loadPrivateMood();
     load();
   }
+
+  void _appearanceChanged() { if (mounted) setState(() {}); }
 
   Future<void> load() async {
     try {
@@ -142,8 +152,23 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
       final preference = prefs.get(themeKey);
       if (preference is bool) darkMode ??= preference;
       final raw = await _readWorkspace(storageKey);
+      if (raw == null && widget.simulation) {
+        studentName = 'رها · حساب نمونه';
+        studentGrade = 'نهم';
+        tasks = [{'title': 'زبان', 'topic': 'مرور واژگان', 'date': today, 'plannedMinutes': 10, 'priority': 2, 'done': false}];
+        reports = [{'subject': 'ریاضی', 'date': today, 'minutes': 15, 'tests': 2, 'satisfaction': 7, 'mood': 3, 'stress': 2, 'note': ''}];
+        _demoDay = today;
+        nameController.text = studentName;
+        gradeController.text = studentGrade;
+        if (!await save()) throw StateError('sample workspace unavailable');
+      }
       if (raw != null) {
         final data = jsonDecode(raw) as Map<String, dynamic>;
+        if (widget.simulation) {
+          _demoDay = data['demoDay'] as String? ?? today;
+          _demoReceipt = data['demoReceipt'] == true;
+          _demoTaskDone = data['demoTaskDone'] == true;
+        }
         studentName = data['studentName']?.toString() ?? '';
         studentGrade = data['studentGrade']?.toString() ?? '';
         studentTrack = data['studentTrack']?.toString() ?? '';
@@ -175,6 +200,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
     final success = await _writeWorkspace(
       storageKey,
       jsonEncode({
+        if (widget.simulation) ...{'demoDay': _samplePlanDay, 'demoReceipt': _demoReceipt, 'demoTaskDone': _demoTaskDone},
         'tasks': tasks,
         'reports': reports,
         'studentName': studentName,
@@ -329,6 +355,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
 
   @override
   void dispose() {
+    _demoAppearance.dispose();
     planScroll.dispose();
     reportScroll.dispose();
     taskController.dispose();
@@ -361,6 +388,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
         filterDay = today;
         completedTaskFilter = null;
         tab = 1;
+        _planPart = 1;
       });
 
   void reportTask(int index) => setState(() {
@@ -393,6 +421,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
       setState(() => tab = 3);
       return;
     }
+    String? transferredSubject;
     final int? duration;
     _openingFocus = true;
     try {
@@ -407,6 +436,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                 challenge: initialMinutes == 5,
                 initialMinutes: initialMinutes,
                 autoStart: autoStart,
+                onSubjectTransferred: (subject) => transferredSubject = subject,
                 intendedTask: task?['title']?.toString(),
               ),
             ),
@@ -420,6 +450,10 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
     if (!mounted || elapsed == null) return;
     setState(() {
       minutes = elapsed;
+      if (transferredSubject != null && transferredSubject != task?['title']) {
+        subjectController.text = transferredSubject!;
+        linkedTaskIndex = null;
+      }
       if (task != null &&
           linkedTaskIndex == null &&
           subjectController.text.trim().isEmpty) {
@@ -465,6 +499,8 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
             textDirection: TextDirection.rtl,
             child: AdvisorScreen(
               studentId: widget.studentId,
+              simulation: widget.simulation,
+              demoScope: widget.simulation ? widget.accountScope : null,
               navigation: StudentNavigation(selected: 4, destinations: _destinations, onSelect: (index) {
                 if (index == 4) return;
                 Navigator.of(route).pop();
@@ -479,20 +515,21 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                   return;
                 }
                 Navigator.of(route).pop();
-                openTodayPlan();
+                setState(() { tab = 1; _planPart = 0; });
               },
             ),
           ),
         ),
       );
 
-  void _openOfflinePractice() => Navigator.of(context).push(
+  void _openOfflinePractice({bool openMap = false}) => Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => Theme(
             data: offlineTheme,
             child: Directionality(
               textDirection: TextDirection.rtl,
               child: LearningLab(
+                openMap: openMap,
                 scope: _scope,
                 studentId: widget.studentId,
                 initialGrade: studentGrade,
@@ -981,6 +1018,63 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
           ),
         ),
       );
+
+  int _planPart = 1;
+
+  void _viewAdvisorPlan() {
+    if (widget.studentId != null) {
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const StudyPlanScreen()));
+      return;
+    }
+    setState(() { tab = 1; _planPart = 0; });
+  }
+
+  Widget _planPage() {
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Wrap(spacing: 6, children: [
+        for (final (index, label) in ['برنامهٔ مشاور','برنامهٔ شخصی','مقایسه با عملکرد'].indexed)
+          ChoiceChip(label: Text(label), selected: _planPart == index,
+            onSelected: (_) => setState(() => _planPart = index)),
+      ]),
+      if (_planPart == 1) plan(),
+      if (_planPart == 0 && widget.simulation) ...[
+        ListTile(title: const Text('مرور ریاضی و تمرین معادله'), subtitle: Text('${persianDate(_samplePlanDay)} · ۲۰ دقیقه')),
+        if (!_demoReceipt) TextButton(onPressed: () async {
+          setState(() => _demoReceipt = true); await save();
+        }, child: const Text('دریافت کردم')) else const Text('دریافت برنامه تأیید شد'),
+        CheckboxListTile(value: _demoTaskDone, title: const Text('حل دو تمرین معادله'), onChanged: (v) async {
+          setState(() => _demoTaskDone = v ?? false); await save();
+        }),
+      ] else if (_planPart == 0 && widget.studentId == null)
+        const ListTile(title: Text('دریافت برنامه با ورود دانش‌آموزی و تخصیص مشاور فعال می‌شود.'))
+      else if (_planPart == 0)
+        TextButton(onPressed: _viewAdvisorPlan, child: const Text('مشاهدهٔ برنامهٔ دریافتی')),
+      if (_planPart == 2) ...[
+        ListTile(title: Text('عملکرد امروز · ${persianDate(today)}'),
+          subtitle: Text('برنامهٔ شخصی: ${fa(tasks.where((t) => t['date'] == today).fold<int>(0, (n,t) => n + ((t['plannedMinutes'] as num?)?.toInt() ?? 0)))} دقیقه'
+            '\nمطالعهٔ ثبت‌شده: ${fa(reports.where((r) => r['date'] == today).fold<int>(0, (n,r) => n + (r['minutes'] as int)))} دقیقه')),
+        if (widget.simulation) ListTile(title: const Text('برنامهٔ مشاور · ریاضی'),
+          subtitle: Text('برنامه ${fa(_samplePlanDay == today ? 20 : 0)} دقیقه · عملکرد ${fa(reports.where((r) => r['date'] == today && r['subject'] == 'ریاضی').fold<int>(0,(n,r) => n + (r['minutes'] as int)))} دقیقه')),
+        if (widget.studentId != null) TextButton(onPressed: _viewAdvisorPlan, child: const Text('مقایسه در تقویم مشترک')),
+        TextButton(onPressed: () => setState(() => tab = 3), child: const Text('ثبت عملکرد امروز')),
+      ],
+    ]);
+  }
+
+  void _openFamily() {
+    final first = DateUtils.dateOnly(DateTime.now()).subtract(const Duration(days: 6));
+    final recent = studyEntries.where((r) => !r.day.isBefore(first) && !r.day.isAfter(DateTime.now()));
+    final weekTasks = tasks.where((t) {
+      final day = DateTime.tryParse(t['date'].toString());
+      return day != null && !day.isBefore(first) && !day.isAfter(DateTime.now());
+    });
+    Navigator.push(context, MaterialPageRoute<void>(builder: (_) => FamilySummaryScreen(
+      minutes: recent.fold(0, (n,r) => n + r.minutes), tests: recent.fold(0,(n,r) => n + r.tests),
+      completed: weekTasks.where((t) => t['done'] == true).length, planned: weekTasks.length,
+      planLabel: 'تکلیف‌های شخصی هفته', demo: widget.simulation,
+      advice: widget.simulation ? 'پیشنهاد نمونهٔ مشاور: پایان هفته دربارهٔ زمان مناسب مرور گفت‌وگو کنید.' : null,
+    )));
+  }
 
   Widget plan() {
     final dayTasks = tasks
@@ -1574,7 +1668,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
           onReport: () => setState(() => tab = 3),
         ),
         StudyReportCharts(entries: studyEntries, now: now),
-        SavedEquationSkillMap(scope: _scope),
+        ListTile(title: const Text('نقشه یادگیری من'), leading: const Icon(Icons.map_outlined), onTap: () => _openOfflinePractice(openMap: true)),
         StudyAchievements(momentum: momentum),
         Card(
           child: ListTile(
@@ -2118,7 +2212,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
               trailing: const Icon(Icons.chevron_left),
               onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
                 builder: (_) => PreferencesScreen(
-                    dark: isDark, onThemeChanged: toggleTheme),
+                    dark: isDark, onThemeChanged: toggleTheme, localAppearance: widget.simulation ? _demoAppearance : null),
               )),
             ),
           ),
@@ -2180,8 +2274,11 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
       darkMode ??
       (widget.onThemeChanged != null && Theme.of(context).brightness == Brightness.dark);
 
-  ThemeData get offlineTheme =>
-      AppTheme.build(isDark ? Brightness.dark : Brightness.light);
+  ThemeData get offlineTheme {
+    final theme = AppTheme.build(isDark ? Brightness.dark : Brightness.light,
+        style: widget.simulation ? _demoAppearance.value.style : null);
+    return widget.simulation ? theme.copyWith(extensions: [ScopedAppearance(_demoAppearance)]) : theme;
+  }
 
   Future<T?> showOfflineDialog<T>({required WidgetBuilder builder}) {
     final theme = offlineTheme;
@@ -2199,7 +2296,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
 
   static const _destinations = [
           (FieldIcon.home, 'خانه'),
-          (FieldIcon.plan, 'برنامه شخصی'),
+          (FieldIcon.plan, 'برنامه من'),
           (FieldIcon.map, 'پیشرفت'),
           (FieldIcon.report, 'گزارش'),
           (FieldIcon.chat, 'مشاور من'),
@@ -2293,8 +2390,16 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                                 heading('ابتدا پروفایل خود را تکمیل کنید'),
                                 account(),
                               ],
-                              if (profileComplete && tab == 0) home(),
-                              if (profileComplete && tab == 1) plan(),
+                              if (profileComplete && tab == 0) ...[
+                                if (widget.simulation) const Text('حساب نمونه · آفلاین'),
+                                ListTile(leading: const Icon(Icons.event_note), title: const Text('برنامهٔ ارسالی مشاور'),
+                                  subtitle: widget.simulation ? const Text('مرور ریاضی و تمرین معادله · ۲۰ دقیقه') : null, onTap: _viewAdvisorPlan),
+                                home(),
+                                ListTile(title: const Text('خلاصه برای خانواده'), onTap: _openFamily),
+                                ListTile(title: const Text('بازتاب خصوصی مطالعه'), onTap: () => Navigator.push(context,
+                                  MaterialPageRoute<void>(builder: (_) => ReflectionScreen(scope: _scope)))),
+                              ],
+                              if (profileComplete && tab == 1) _planPage(),
                               if (profileComplete && tab == 2) progress(),
                               if (profileComplete && tab == 3) report(),
                               if (profileComplete && tab == 4) account(),

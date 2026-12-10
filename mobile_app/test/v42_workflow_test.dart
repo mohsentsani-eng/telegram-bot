@@ -31,19 +31,17 @@ void main() {
     expect(find.text('رمز حساب نمونه درست نیست.'), findsOneWidget);
     await tester.enterText(find.byType(TextField).at(1), ConferenceScreen.demoPassword);
     await tap('ورود با کد دانش‌آموزی');
-    expect(find.text('برنامه و عملکرد امروز'), findsOneWidget);
-    expect(find.text('آزمایشگاه یادگیری'), findsNothing);
+    expect(find.text('حساب نمونه · آفلاین'), findsOneWidget);
+    await tap('برنامهٔ ارسالی مشاور');
     await tap('دریافت کردم');
-    await tap('مرور لغت‌های زبان');
-    await tap('افزودن گزارش عملکرد');
-    await tester.enterText(find.byType(TextField), '۵');
-    await tester.pumpAndSettle();
-    await tap('ثبت گزارش نمونه');
-    expect(find.text('برنامه ۲۰ دقیقه · عملکرد ۲۰ دقیقه'), findsOneWidget);
-    await tap('مشاور نمونه · تمرین ضبط');
-    await tap('برنامهٔ امروز و هفته');
-    expect(find.textContaining('امروز · مشاور'), findsOneWidget);
-    await back();
+    await tap('حل دو تمرین معادله');
+    await tap('برنامهٔ شخصی');
+    expect(find.text('برنامه شخصی روزانه'), findsOneWidget);
+    await tap('مقایسه با عملکرد');
+    expect(find.text('برنامه ۲۰ دقیقه · عملکرد ۱۵ دقیقه'), findsOneWidget);
+    await tap('ثبت عملکرد امروز');
+    expect(find.text('ثبت گزارش روزانه'), findsOneWidget);
+    await tap('مشاور من');
     await tap('جلسات مشاوره');
     expect(find.text('زمان ساختگی برای تمرین'), findsOneWidget);
     await back();
@@ -52,27 +50,28 @@ void main() {
     await back();
     await tester.enterText(find.byType(TextField), 'جلسه بعد');
     await tap('ارسال آزمایشی');
-    await back();
-    await tap('مشاور نمونه · تمرین ضبط');
+    await tap('خانه');
+    await tap('مشاور من');
     expect(find.text('جلسه بعد'), findsOneWidget);
+    await tap('خانه');
+    await tap('خلاصه برای خانواده');
+    expect(find.byType(SelectableText), findsNothing);
+    await tap('پیشنهاد قابل اشتراک مشاور');
+    expect(tester.widget<SelectableText>(find.byType(SelectableText)).data, contains('زمان مناسب مرور'));
     await back();
-    await tap('بازتاب خصوصی مطالعه');
-    await back();
-    await tap('پیش‌نمایش خلاصهٔ خانواده');
-    await back();
-    await tap('آزمودن حرکت نقشه و تایمر');
-    await tap('ثبت تمرین نمونه');
-    await tap('زمان‌سنج نمونه');
-    await tap('راهنمای زمان‌سنج');
-    await tap('شروع تمرکز');
-    expect(find.byTooltip('مکث'), findsOneWidget);
-    await back();
-    await back();
+    await tap('پیشرفت');
+    await tap('حساب');
+    await tap('خانه');
     await back();
     await tap('نمایش همایش · دادهٔ ساختگی');
-    expect(find.text('برنامه ۲۰ دقیقه · عملکرد ۱۵ دقیقه'), findsOneWidget);
+    await tap('برنامهٔ ارسالی مشاور');
+    expect(find.text('دریافت برنامه تأیید شد'), findsOneWidget);
+    await tap('مشاور من');
+    expect(find.text('جلسه بعد'), findsOneWidget);
     expect((await SharedPreferences.getInstance()).getString('apex360_offline_v1'), 'original');
-    expect(await const FlutterSecureStorage().readAll(), {'protected': 'original'});
+    final records = await const FlutterSecureStorage().readAll();
+    expect(records['protected'], 'original');
+    expect(records.keys.where((k) => k != 'protected'), everyElement(contains('conference_student_v1')));
   });
 
   testWidgets('lab selectors constrain the available exercise and explain a wrong answer', (tester) async {
@@ -88,7 +87,8 @@ void main() {
       await tester.tap(target);
       await tester.pumpAndSettle();
     }
-    await tap(find.text('شروع تمرین نمونه'));
+    await tester.pumpAndSettle();
+    await tap(find.text('آزمون و تمرین'));
     await tap(find.text('نقشهٔ تمرین معادله'));
     await tap(find.text('رصدخانهٔ پرانتز'));
     expect(find.text('2(x − 4) = 12'), findsOneWidget);
@@ -96,6 +96,8 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
     }
+    await tap(find.text('پایه و رشته'));
+    await tap(find.text('هفتم'));
     await tap(find.text('انتخاب تمرین'));
     for (final (index, option) in [(0,'فارسی'), (1,'زبان و ادبیات'), (2,'دستور'), (3,'پایه')]) {
       await tap(find.byType(DropdownButton<String>).at(index));
@@ -110,5 +112,10 @@ void main() {
     await tap(find.text('باران'));
     await tap(find.text('ادامه'));
     expect(find.text('۱ پاسخ درست از ۱'), findsOneWidget);
+    await tap(find.text('نقشه یادگیری من'));
+    await tap(find.widgetWithText(ListTile, 'علوم تجربی'));
+    expect(find.text('سؤال تألیفی ترنم همدلی · مجموعهٔ ۲'), findsOneWidget);
+    await tap(find.text('فلش‌کارت'));
+    expect(find.textContaining('علوم تجربی'), findsWidgets);
   });
 }

@@ -163,7 +163,10 @@ class FamilySummaryScreen extends StatefulWidget {
       {super.key,
       required this.minutes,
       required this.tests,
-      this.demo = false});
+      this.demo = false, this.planned = 0, this.completed = 0, this.planLabel = 'اجرای برنامه', this.advice});
+  final int planned, completed;
+  final String planLabel;
+  final String? advice;
   final int minutes, tests;
   final bool demo;
 
@@ -172,12 +175,14 @@ class FamilySummaryScreen extends StatefulWidget {
 }
 
 class _FamilySummaryScreenState extends State<FamilySummaryScreen> {
-  bool _minutes = false, _tests = false;
+  bool _minutes = false, _tests = false, _plan = false, _advice = false;
 
   @override
   Widget build(BuildContext context) {
     final summary = [
       if (widget.demo) 'نمونهٔ ساختگی همایش',
+      if (_plan) '${widget.planLabel}: ${fa(widget.completed)} از ${fa(widget.planned)} انجام شد',
+      if (_advice && widget.advice != null) widget.advice!,
       if (_minutes) '${fa(widget.minutes)} دقیقه مطالعه در هفت روز اخیر',
       if (_tests) '${fa(widget.tests)} تمرین در هفت روز اخیر',
     ].join('\n');
@@ -201,7 +206,13 @@ class _FamilySummaryScreenState extends State<FamilySummaryScreen> {
             onChanged: (value) => setState(() => _tests = value ?? false),
             title: const Text('تعداد تمرین‌های هفتگی'),
           ),
-          if (_minutes || _tests) ...[
+          CheckboxListTile(value: _plan, title: Text(widget.planLabel),
+            onChanged: (v) => setState(() => _plan = v ?? false)),
+          if (widget.advice?.isNotEmpty == true)
+            CheckboxListTile(value: _advice, title: const Text('پیشنهاد قابل اشتراک مشاور'),
+              onChanged: (v) => setState(() => _advice = v ?? false))
+          else const Text('مشاور پیشنهادی برای اشتراک با خانواده ثبت نکرده است.'),
+          if (_minutes || _tests || _plan || _advice) ...[
             const ApexSection('پیش‌نمایش'),
             SelectableText(summary),
             if (!widget.demo)

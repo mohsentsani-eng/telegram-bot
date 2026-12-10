@@ -11,6 +11,7 @@ import 'study_companion_screen.dart';
 import 'advisor_screen.dart';
 import 'equation_screen.dart';
 import 'learning_start.dart';
+import 'learning_lab.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -72,11 +73,13 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
   }
 
   int? _timerMinutes;
+  String? _timerSubject;
   int _timerRevision = 0;
   bool _openingTool = false;
   int? _studentId;
   String? _learningScope;
   String _grade = '', _track = '';
+  Map<String, dynamic>? _advisorPlan;
   List<String> _plannedSubjects = [];
   bool _lowEnergy = false;
   bool _newPlan = false;
@@ -124,6 +127,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
         _learningScope = scope;
         _grade = profile?['grade']?.toString() ?? '';
         _track = profile?['track']?.toString() ?? '';
+        _advisorPlan = plan;
         _plannedSubjects = subjects;
         _lowEnergy = mood != null && mood < 2;
       });
@@ -173,6 +177,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
         return;
       }
       final scope = '${MobileAuthService.isLocalTest ? "demo" : "student"}_$id';
+      String? subject;
       final duration = await Navigator.of(context).push(
         MaterialPageRoute<int>(
           builder: (_) => Directionality(
@@ -183,6 +188,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                     scope: challenge
                         ? "challenge_${MobileAuthService().studyToolScope(id)}"
                         : scope,
+                    onSubjectTransferred: (value) => subject = value,
                     challenge: challenge,
                     initialMinutes: initialMinutes,
                     autoStart: autoStart,
@@ -194,6 +200,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
       if (duration != null && mounted)
         setState(() {
           _timerMinutes = duration;
+          _timerSubject = subject;
           _timerRevision++;
           _selectedIndex = 3;
         });
@@ -216,6 +223,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
       StudyPlanScreen(
         active: _selectedIndex == 1,
         onPersonal: () => _openPersonal(plan: true),
+        onPlanChanged: (plan) { if (mounted) setState(() => _advisorPlan = plan); },
         onNewPlan: (available) {
           if (mounted && _newPlan != available)
             setState(() => _newPlan = available);
@@ -227,6 +235,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
       DailyReportScreen(
         active: _selectedIndex == 3,
         timerMinutes: _timerMinutes,
+        timerSubject: _timerSubject,
         timerRevision: _timerRevision,
         onActivitiesChanged: (activities) =>
             setState(() => _activities = activities),
@@ -271,7 +280,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
 
   static const _destinations = [
             (FieldIcon.home, 'خانه'),
-            (FieldIcon.plan, 'برنامه'),
+            (FieldIcon.plan, 'برنامه من'),
             (FieldIcon.book, 'آزمون‌ها'),
             (FieldIcon.report, 'گزارش'),
             (FieldIcon.chat, 'مشاور من'),
@@ -417,7 +426,9 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                     ),
                     StudyReportCharts(entries: entries, now: now),
                     if (_learningScope case final String scope)
-                      SavedEquationSkillMap(scope: scope),
+                      ListTile(title: const Text('نقشه یادگیری من'), leading: const Icon(Icons.map_outlined),
+                        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) =>
+                          LearningLab(scope: scope, studentId: _studentId, initialGrade: _grade, initialTrack: _track, openMap: true)))),
                     StudyAchievements(momentum: momentum),
                   ],
                 ),
@@ -465,11 +476,14 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
             ),
             const SizedBox(height: 12),
             StudyShortcuts(actions: [
-              if (_newPlan) (World.calendar, 'برنامهٔ جدید', () => _goToTab(1)),
+              (World.calendar, _newPlan ? 'برنامهٔ جدید' : 'برنامهٔ ارسالی مشاور', () => _goToTab(1)),
               (World.sanctuary, 'حال امروز', () => _openTool(wellbeing: true)),
               (World.progress, 'رشد من', openProgress),
             ]),
             const SizedBox(height: 6),
+            if (_advisorPlan != null) ListTile(title: Text(_advisorPlan!['title'].toString()),
+              subtitle: Text(_plannedSubjects.isEmpty ? 'برنامهٔ مشاور' : 'امروز · ${_plannedSubjects.join('، ')}'),
+              onTap: () => _goToTab(1)),
             if (_learningScope case final String scope)
               LearningStart(
                 key: ValueKey(_learningRevision),
@@ -526,6 +540,10 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                   builder: (_) => Directionality(
                     textDirection: TextDirection.rtl,
                     child: FamilySummaryScreen(
+                      advice: _advisorPlan?['family_advice'] as String?,
+                      planned: (_advisorPlan?['tasks'] as List? ?? []).length,
+                      completed: (_advisorPlan?['tasks'] as List? ?? []).where((t) => t['completed'] == true).length,
+                      planLabel: 'تکلیف‌های برنامهٔ فعال مشاور',
                       minutes:
                           recent.fold(0, (sum, entry) => sum + entry.minutes),
                       tests: recent.fold(0, (sum, entry) => sum + entry.tests),
