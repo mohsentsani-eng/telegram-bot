@@ -1,6 +1,7 @@
 import '../theme/apex_motion.dart';
 import 'advisor_screen.dart';
 import '../services/personal_workspace.dart';
+import '../services/mobile_auth_service.dart';
 import 'student_sections.dart';
 import 'learning_lab.dart';
 import 'learning_start.dart';
@@ -35,11 +36,12 @@ class ApexDemoScreen extends StatefulWidget {
   const ApexDemoScreen({
     super.key,
     this.onThemeChanged,
-    this.accountScope,
+    this.accountScope, this.onServices,
     this.studentId,
     this.openPlan = false,
     this.simulation = false,
   });
+  final VoidCallback? onServices;
   final int? studentId;
   final bool openPlan, simulation;
   final String? accountScope;
@@ -161,6 +163,13 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
         nameController.text = studentName;
         gradeController.text = studentGrade;
         if (!await save()) throw StateError('sample workspace unavailable');
+      }
+      if (raw == null && widget.studentId != null) {
+        final profile = await MobileAuthService().cachedLearningProfile(widget.studentId!);
+        studentGrade = profile?['grade']?.toString() ?? '';
+        studentTrack = profile?['track']?.toString() ?? '';
+        gradeController.text = studentGrade;
+        trackController.text = studentTrack;
       }
       if (raw != null) {
         final data = jsonDecode(raw) as Map<String, dynamic>;
@@ -377,7 +386,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
             (
               day: date,
               minutes: (row['minutes'] as num).toInt(),
-              tests: (row['tests'] as num).toInt(),
+              tests: (row['tests'] as num?)?.toInt() ?? 0,
             ),
       ];
 
@@ -448,6 +457,10 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
     }
     final elapsed = duration;
     if (!mounted || elapsed == null) return;
+    if (widget.studentId != null) {
+      await _openCentralReport(minutes: elapsed, subject: transferredSubject);
+      return;
+    }
     setState(() {
       minutes = elapsed;
       if (transferredSubject != null && transferredSubject != task?['title']) {
@@ -547,7 +560,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
     final pending =
         todayTasks.where((task) => task['done'] != true).firstOrNull;
     return ApexDashboard(
-      studentName: studentName,
+      studentName: studentName.isEmpty ? 'دانش‌آموز' : studentName,
       recentMood: _privateMood == null ? null : _privateMood! + 1,
       dateLabel: persianDate(today),
       tasks: todayTasks,
@@ -1019,6 +1032,10 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
         ),
       );
 
+  Future<void> _openCentralReport({int? minutes, String? subject}) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => Directionality(
+        textDirection: TextDirection.rtl, child: DailyReportScreen(timerMinutes: minutes, timerSubject: subject))));
+
   int _planPart = 1;
 
   void _viewAdvisorPlan() {
@@ -1061,9 +1078,23 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
     ]);
   }
 
-  void _openFamily() {
+  Future<void> _openFamily() async {
+    final id = widget.studentId;
+    String? familyAdvice;
+    var sharedReports = <StudyEntry>[];
+    if (id != null) {
+      final auth = MobileAuthService();
+      try {
+        final counselor = await auth.cachedCounselor(id);
+        familyAdvice = counselor?['plan']?['family_advice'] as String?;
+        sharedReports = studyEntriesFromActivities(await auth.activityStore().read(id));
+      } catch (_) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('خواندن گزارش‌های حساب ممکن نشد. خلاصهٔ شخصی در دسترس است.')));
+      }
+      if (!mounted) return;
+    }
     final first = DateUtils.dateOnly(DateTime.now()).subtract(const Duration(days: 6));
-    final recent = studyEntries.where((r) => !r.day.isBefore(first) && !r.day.isAfter(DateTime.now()));
+    final recent = [...studyEntries, ...sharedReports].where((r) => !r.day.isBefore(first) && !r.day.isAfter(DateTime.now()));
     final weekTasks = tasks.where((t) {
       final day = DateTime.tryParse(t['date'].toString());
       return day != null && !day.isBefore(first) && !day.isAfter(DateTime.now());
@@ -1072,7 +1103,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
       minutes: recent.fold(0, (n,r) => n + r.minutes), tests: recent.fold(0,(n,r) => n + r.tests),
       completed: weekTasks.where((t) => t['done'] == true).length, planned: weekTasks.length,
       planLabel: 'تکلیف‌های شخصی هفته', demo: widget.simulation,
-      advice: widget.simulation ? 'پیشنهاد نمونهٔ مشاور: پایان هفته دربارهٔ زمان مناسب مرور گفت‌وگو کنید.' : null,
+      advice: widget.simulation ? 'پیشنهاد نمونهٔ مشاور: پایان هفته دربارهٔ زمان مناسب مرور گفت‌وگو کنید.' : familyAdvice,
     )));
   }
 
@@ -1591,7 +1622,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                           subjectController.text = r['subject'].toString();
                           noteController.text = (r['note'] ?? '').toString();
                           minutes = (r['minutes'] as num).toInt();
-                          tests = (r['tests'] as num).toInt();
+                          tests = (r['tests'] as num?)?.toInt() ?? 0;
                           satisfaction = (r['satisfaction'] as num).toInt();
                           mood = (r['mood'] as num).toInt();
                           stress = (r['stress'] as num).toInt();
@@ -1634,7 +1665,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
     final bySubject = <String, int>{};
     final testsBySubject = <String, int>{};
     for (final r in reports.where((r) => recentDates.contains(r['date']))) {
-      final testCount = (r['tests'] as num).toInt();
+      final testCount = (r['tests'] as num?)?.toInt() ?? 0;
       final name = canonicalSubject(r['subject'].toString());
       bySubject.update(
         name,
@@ -2103,7 +2134,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
     return n != null && n >= 1 && n <= 12 ? grades[n - 1] : v;
   }
 
-  bool get profileComplete =>
+  bool get profileComplete => widget.studentId != null ||
       studentName.trim().isNotEmpty &&
       grades.contains(normalizedGrade(studentGrade)) &&
       (!grades.skip(9).contains(normalizedGrade(studentGrade)) ||
@@ -2394,6 +2425,8 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                                 if (widget.simulation) const Text('حساب نمونه · آفلاین'),
                                 ListTile(leading: const Icon(Icons.event_note), title: const Text('برنامهٔ ارسالی مشاور'),
                                   subtitle: widget.simulation ? const Text('مرور ریاضی و تمرین معادله · ۲۰ دقیقه') : null, onTap: _viewAdvisorPlan),
+                                if (widget.onServices != null) ListTile(title: const Text('خدمات حساب دانش‌آموزی'),
+                                  subtitle: const Text('پرونده، گزارش‌های سامانه و مدیریت ورود'), onTap: widget.onServices),
                                 home(),
                                 ListTile(title: const Text('خلاصه برای خانواده'), onTap: _openFamily),
                                 ListTile(title: const Text('بازتاب خصوصی مطالعه'), onTap: () => Navigator.push(context,
@@ -2401,7 +2434,11 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                               ],
                               if (profileComplete && tab == 1) _planPage(),
                               if (profileComplete && tab == 2) progress(),
-                              if (profileComplete && tab == 3) report(),
+                              if (profileComplete && tab == 3) ...[
+                                if (widget.studentId != null) ListTile(title: const Text('گزارش عملکرد برای مشاور'),
+                                  subtitle: const Text('ذخیره روی گوشی و ارسال پس از اتصال'), onTap: _openCentralReport),
+                                report(),
+                              ],
                               if (profileComplete && tab == 4) account(),
                             ],
                           ),

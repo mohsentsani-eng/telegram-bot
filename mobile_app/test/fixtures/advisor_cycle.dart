@@ -1,5 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:taranom_hamdeli/screens/student_home_screen.dart';
+import 'package:taranom_hamdeli/services/focus_session.dart';
 import 'package:taranom_hamdeli/screens/student_sections.dart';
 import 'package:taranom_hamdeli/services/personal_workspace.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -16,6 +19,7 @@ void main() {
     const path = String.fromEnvironment('FIXTURE_DIR');
     final fixture = jsonDecode(await File('$path/account.json').readAsString());
     FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
     final tls = SecurityContext()..setTrustedCertificates('$path/cert.pem');
     final auth = HttpOverrides.runZoned(
       () => MobileAuthService(),
@@ -32,7 +36,7 @@ void main() {
             final id = await auth.cachedStudentId();
             update(() => account = id);
           })
-        : AdvisorScreen(studentId: account, auth: auth, onPlan: () {}),
+        : SignedInDashboard(onLoggedOut: () {}),
     )));
     Future<void> waitWidget(Finder target) async {
       for (var i = 0; i < 80; i++) {
@@ -56,6 +60,11 @@ void main() {
     await waitWidget(find.text('رمز تازه، حداقل ۱۲ نویسه'));
     await tester.enterText(find.byType(TextField).at(2), fixture['password']);
     await click('ورود با کد دانش‌آموزی');
+    await waitWidget(find.text('برنامه من'));
+    for (final label in ['خانه', 'پیشرفت', 'گزارش', 'مشاور من', 'حساب']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    await click('مشاور من');
     await waitWidget(find.text('Synthetic weekly plan'));
     await click('جلسات مشاوره');
     await waitWidget(find.text('به وقت دستگاه'));
@@ -104,11 +113,18 @@ void main() {
     await waitFor('offline');
     expect(await auth.restoreSession(), true);
     final store = auth.activityStore();
-    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: DailyReportScreen())));
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('apex360_focus_v1_personal_${auth.studyToolScope(id)}',
+      const FocusSession(total: 2400, paused: 540, subject: 'Synthetic outage report').encode());
+    await tester.pumpWidget(MaterialApp(home: SignedInDashboard(onLoggedOut: () {})));
+    await click('زمان‌سنج تمرکز');
+    await waitWidget(find.text('۰۹:۰۰'));
+    await tester.scrollUntilVisible(find.text('انتقال ۳۱ دقیقه به گزارش'), 220, scrollable: find.byType(Scrollable).first);
+    await click('انتقال ۳۱ دقیقه به گزارش');
     await waitWidget(find.text('ذخیره روی گوشی'));
     final fields = find.byType(TextField);
-    await tester.enterText(fields.at(0), 'Synthetic outage report');
-    await tester.enterText(fields.at(1), '31');
+    expect(tester.widget<TextField>(fields.at(0)).controller!.text, 'Synthetic outage report');
+    expect(tester.widget<TextField>(fields.at(1)).controller!.text, '31');
     await tester.enterText(fields.at(2), '6');
     await click('ذخیره روی گوشی');
     await waitWidget(find.text('Synthetic outage report').last);

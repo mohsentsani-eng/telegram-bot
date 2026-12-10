@@ -153,7 +153,7 @@ class _AuthenticationGateState extends State<_AuthenticationGate> {
         onThemeChanged: widget.onThemeChanged,
       );
     }
-    return StudentHomeScreen(
+    return SignedInDashboard(
       onLoggedOut: _onLoggedOut,
       onThemeChanged: widget.onThemeChanged,
     );

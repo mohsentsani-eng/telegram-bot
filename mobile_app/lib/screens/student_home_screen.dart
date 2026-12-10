@@ -24,6 +24,48 @@ import '../theme/world_scene.dart';
 import '../theme/field_art.dart';
 import '../theme/student_navigation.dart';
 
+/// Authenticated students use the same local tools as an offline student, with
+/// an encrypted workspace per origin and student and access to central services.
+class SignedInDashboard extends StatefulWidget {
+  const SignedInDashboard({super.key, required this.onLoggedOut, this.onThemeChanged});
+  final VoidCallback onLoggedOut;
+  final ValueChanged<bool>? onThemeChanged;
+
+  @override
+  State<SignedInDashboard> createState() => _SignedInDashboardState();
+}
+
+class _SignedInDashboardState extends State<SignedInDashboard> {
+  late final _identity = _resolveStudent();
+
+  Future<int?> _resolveStudent() async {
+    final auth = MobileAuthService();
+    return await auth.cachedStudentId() ?? (await auth.fetchStudentProfile())['student_id'] as int?;
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<int?>(
+    future: _identity,
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) {
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      }
+      final id = snapshot.data;
+      if (id == null) return StudentHomeScreen(onLoggedOut: widget.onLoggedOut, onThemeChanged: widget.onThemeChanged);
+      return ApexDemoScreen(
+        key: ValueKey(id), studentId: id, accountScope: MobileAuthService().studyToolScope(id),
+        onThemeChanged: widget.onThemeChanged,
+        onServices: () => Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (route) => StudentHomeScreen(onThemeChanged: widget.onThemeChanged, onLoggedOut: () {
+            Navigator.of(route).popUntil((page) => page.isFirst);
+            widget.onLoggedOut();
+          }),
+        )),
+      );
+    },
+  );
+}
+
 class StudentHomeScreen extends StatefulWidget {
   const StudentHomeScreen({
     super.key,

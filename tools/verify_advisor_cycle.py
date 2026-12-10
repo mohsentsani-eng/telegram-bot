@@ -121,7 +121,9 @@ def run():
             (root/'online').touch()
             wait('report-synced')
             advisor.goto(portal)
-            assert advisor.get_by_text('Synthetic outage report', exact=True).count()==1
+            result = advisor.locator('tr').filter(has=advisor.get_by_text('Synthetic outage report', exact=True))
+            assert result.count() == 1
+            assert result.locator('td').nth(3).inner_text() == '31'
             form=advisor.locator("form[action$='/feedback']")
             form.locator('textarea').fill('Fixture teacher feedback')
             form.locator('button').click()

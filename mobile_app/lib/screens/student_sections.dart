@@ -504,6 +504,8 @@ class _DailyReportScreenState extends State<DailyReportScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (widget.timerMinutes != null) _minutes.text = widget.timerMinutes.toString();
+    if (widget.timerSubject != null) _subject.text = widget.timerSubject!;
     unawaited(_retry());
     _startRetryTimer();
   }
