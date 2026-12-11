@@ -14,12 +14,15 @@ from mobile_verify_focus import PACKAGE, adb, shell, find_label
 
 
 def picker(filename):
+    selected = False
     for attempt in range(18):
         shell("uiautomator", "dump", "/data/local/tmp/apex-picker.xml")
         tree = ElementTree.fromstring(adb("exec-out", "cat", "/data/local/tmp/apex-picker.xml"))
         entries = [(n.get("text", ""), n.get("content-desc", ""), n.get("bounds", ""))
                    for n in tree.iter("node") if "documentsui" in n.get("package", "")]
         if not entries:
+            if selected and any(n.get("package") == PACKAGE for n in tree.iter("node")):
+                return
             time.sleep(.4)
             continue
         def select(matches):
@@ -29,9 +32,13 @@ def picker(filename):
                     shell("input", "tap", str((l+r)//2), str((t+b)//2))
                     return True
             return False
-        if select(lambda label, desc: Path(filename).stem in label or Path(filename).stem in desc):
-            return
-        if not select(lambda label, desc: label == "Downloads"):
+        # DocumentsUI gives its preview icon a description containing the filename.
+        # Tap the displayed filename, then wait for the picker to hand control back.
+        if selected and select(lambda label, desc: label.upper() in ("OPEN", "SELECT")):
+            pass
+        elif select(lambda label, desc: label in (filename, Path(filename).stem) or desc == filename):
+            selected = True
+        elif not selected and not select(lambda label, desc: label == "Downloads"):
             select(lambda label, desc: desc in ("Show roots", "Open navigation drawer"))
         time.sleep(.5)
     raise RuntimeError("The Android document picker did not expose the public session certificate")

@@ -31,7 +31,7 @@ permissions:
 
 jobs:
   test:
-    if: github.ref == 'refs/heads/build/apex360-v22'
+    if: github.ref == 'refs/heads/build/apex360-v22' && !startsWith(github.event.head_commit.message, 'Retest conference APK ')
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -183,12 +183,14 @@ jobs:
         with:
           name: candidate-apex360-0.44.0-75-universal
           path: current
-      - name: Enable Android emulator acceleration
+      - &enable-kvm
+        name: Enable Android emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Prepare disposable conference server
+      - &prepare-conference
+        name: Prepare disposable conference server
         run: |
           python3 -m venv "$RUNNER_TEMP/conference"
           "$RUNNER_TEMP/conference/bin/pip" install -q -r requirements.txt
@@ -199,6 +201,41 @@ jobs:
           arch: x86_64
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 6144
           script: bash tools/mobile_verify_upgrade.sh
+  recheck-conference:
+    if: github.ref == 'refs/heads/build/apex360-v22' && startsWith(github.event.head_commit.message, 'Retest conference APK ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Retrieve the unchanged signed candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          subject=$(git log -1 --format=%s)
+          [[ "$subject" =~ ^Retest\ conference\ APK\ ([0-9]+)$ ]]
+          run="${BASH_REMATCH[1]}"
+          expected=$(git log -1 --format='%(trailers:key=APK-SHA256,valueonly)' | xargs)
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq 'select(.head_branch=="build/apex360-v22" and .path==".github/workflows/mobile-apk.yml") | .head_sha')
+          git merge-base --is-ancestor "$sha" HEAD
+          git diff --exit-code "$sha" HEAD -- mobile_app app requirements.txt tools/mobile_conference.py tools/mobile_test_api.py
+          version=$(awk '$1=="version:" {print $2}' mobile_app/pubspec.yaml)
+          gh run download "$run" -n "candidate-apex360-${version/+/-}-universal" -D current
+          echo "$expected  current/app-debug.apk" | sha256sum --check
+      - *enable-kvm
+      - *prepare-conference
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis_ps16k
+          arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 6144
+          script: |
+            adb install current/app-debug.apk
+            "$RUNNER_TEMP/conference/bin/python" tools/mobile_verify_conference.py
   verified-apk:
     needs: verify-upgrade
     # Set this repository variable to the exact candidate SHA after physical-device acceptance.
