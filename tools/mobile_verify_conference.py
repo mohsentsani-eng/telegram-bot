@@ -15,9 +15,19 @@ from mobile_verify_focus import PACKAGE, adb, shell, find_label
 
 def picker(filename):
     selected = False
-    for attempt in range(18):
-        shell("uiautomator", "dump", "/data/local/tmp/apex-picker.xml")
-        tree = ElementTree.fromstring(adb("exec-out", "cat", "/data/local/tmp/apex-picker.xml"))
+    labels = []
+    for attempt in range(24):
+        dump = shell("uiautomator", "dump", "/data/local/tmp/apex-picker.xml")
+        if "dumped" not in dump.lower():
+            time.sleep(.5)
+            continue
+        try:
+            tree = ElementTree.fromstring(adb("exec-out", "cat", "/data/local/tmp/apex-picker.xml"))
+        except ElementTree.ParseError:
+            time.sleep(.5)
+            continue
+        labels = [n.get("text") or n.get("content-desc") for n in tree.iter("node")
+                  if "documentsui" in n.get("package", "") and (n.get("text") or n.get("content-desc"))]
         entries = [(n.get("text", ""), n.get("content-desc", ""), n.get("bounds", ""))
                    for n in tree.iter("node") if "documentsui" in n.get("package", "")]
         if not entries:
@@ -41,7 +51,7 @@ def picker(filename):
         elif not selected and not select(lambda label, desc: label == "Downloads"):
             select(lambda label, desc: desc in ("Show roots", "Open navigation drawer"))
         time.sleep(.5)
-    raise RuntimeError("The Android document picker did not expose the public session certificate")
+    raise RuntimeError(f"Picker did not complete the certificate handoff (selected={selected}, entries={labels})")
 
 
 def run():
