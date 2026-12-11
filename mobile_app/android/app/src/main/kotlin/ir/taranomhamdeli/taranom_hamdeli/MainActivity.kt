@@ -23,6 +23,20 @@ class MainActivity : FlutterActivity() {
             val alarms = getSystemService(Context.ALARM_SERVICE) as AlarmManager
             val notifications = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             when (call.method) {
+                "studyStatus", "studyUpdate" -> {
+                    val scope = call.argument<String>("scope")
+                    if (scope.isNullOrEmpty()) {
+                        result.error("scope", "Missing account scope", null)
+                    } else if (call.method == "studyStatus") {
+                        result.success(StudyReminder.next(this, scope))
+                    } else {
+                        try {
+                            result.success(StudyReminder.update(this, scope, call.argument<Number>("at")?.toLong(), call.argument<Boolean>("voice") == true))
+                        } catch (e: RuntimeException) {
+                            result.error("schedule", "Unable to update reminder", null)
+                        }
+                    }
+                }
                 "permission" -> {
                     FocusReminder.channel(this)
                     if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {

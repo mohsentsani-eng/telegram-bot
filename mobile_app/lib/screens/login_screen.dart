@@ -1,3 +1,5 @@
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'advisor_screen.dart';
 import 'conference_screen.dart';
 import '../theme/learning_landmark.dart';
@@ -23,7 +25,8 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final _auth = MobileAuthService();
+  MobileAuthService get _auth => MobileAuthService();
+  String? _connection;
   final _code = TextEditingController();
   final _password = TextEditingController();
   final _newPassword = TextEditingController();
@@ -33,6 +36,30 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _busy = false;
   String? _status;
   String? _error;
+
+  Future<void> _pairConference() async {
+    if (_busy) return;
+    setState(() { _busy = true; _connection = null; });
+    try {
+      final selected = await FilePicker.platform.pickFiles(type: FileType.any);
+      if (selected == null) return;
+      final file = selected.files.single;
+      if (file.path == null || file.size > 8192) throw const FormatException();
+      await MobileAuthService.connectConference(await File(file.path!).readAsBytes());
+      _clearForm();
+      if (mounted) setState(() => _connection = 'اتصال امن به سامانه تأیید شد.');
+    } catch (error) {
+      if (mounted) setState(() => _connection = error is StateError ? error.message :
+        'ارتباط امن برقرار نشد. نشانی، کابل و گواهی جلسه را بررسی کن.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _clearForm() {
+    _code.clear(); _password.clear(); _newPassword.clear();
+    _changingPassword = false; _error = null;
+  }
 
   Future<void> _login({bool telegram = false}) async {
     if (_busy) return;
@@ -247,6 +274,15 @@ class _LoginScreenState extends State<LoginScreen> {
                           : (_local ? 'ورود آزمایشی' : 'ورود با کد دانش‌آموزی'),
                     ),
                   ),
+                  if (_auth.conferenceId != null) const Text('سامانهٔ همایش · فقط کد و رمز ساختگی این جلسه را وارد کن.'),
+                  if (!_local) ExpansionTile(title: const Text('اتصال به سامانه'), children: [
+                    const Text('برای نمایش با کابل USB، گواهی جلسه را از رایانهٔ برگزارکننده انتخاب کن.'),
+                    TextButton(onPressed: _busy ? null : _pairConference, child: const Text('انتخاب گواهی همایش')),
+                    if (_auth.conferenceId != null) TextButton(onPressed: _busy ? null : () => setState(() {
+                      MobileAuthService.leaveConference(); _clearForm(); _connection = null;
+                    }), child: const Text('بازگشت به سامانهٔ مرکز')),
+                    if (_connection != null) Text(_connection!),
+                  ]),
                   const SelectableText('حساب نمونهٔ آفلاین: DEMO-42  ·  رمز: ApexDemo-42!'),
                   Card(
                     child: ListTile(
@@ -298,7 +334,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           : () => setState(() => _changingPassword = !_changingPassword),
                       child: Text(_changingPassword ? 'بازگشت به ورود' : 'تغییر رمز عبور'),
                     ),
-                    TextButton(
+                    if (_auth.conferenceId == null) TextButton(
                       onPressed: _busy ? null : () => _login(telegram: true),
                       child: const Text('ورود با تلگرام'),
                     ),

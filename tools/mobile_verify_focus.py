@@ -51,7 +51,7 @@ def main():
         find_label("اعلان پایان مطالعه تنظیم شد", tap=False)
         shell("input", "keyevent", "223")
         assert re.search(r"mWakefulness=(Asleep|Dozing)", shell("dumpsys", "power"))
-        # Build 72's synthetic session had 145 seconds remaining at pause.
+        # The previous build's synthetic session had 145 seconds remaining at pause.
         deadline = time.monotonic() + 180
         while time.monotonic() < deadline:
             notifications = shell("dumpsys", "notification", "--noredact")
@@ -65,6 +65,22 @@ def main():
         find_label("انتقال ۵ دقیقه به گزارش")
         find_label("ثبت گزارش روزانه", tap=False)
         print("PASS: screen-off system notification and five elapsed minutes transferred to the report draft.")
+        find_label("خانه")
+        find_label("یادآور مطالعه")
+        find_label("۱ دقیقه دیگر")
+        find_label("گفتار فارسی")
+        find_label("تنظیم یادآور")
+        find_label("یادآور روی دستگاه تنظیم شد", tap=False)
+        timeout = time.monotonic() + 150
+        while time.monotonic() < timeout:
+            notes = shell("dumpsys", "notification", "--noredact")
+            if re.search(r"NotificationRecord\(.*pkg=" + re.escape(PACKAGE) + r".*tag=apex-study.*channel=apex_study_voice", notes):
+                assert "android.resource://" + PACKAGE + "/raw/apex_study_voice" in notes
+                break
+            time.sleep(3)
+        else:
+            raise AssertionError("Spoken study reminder not delivered on its selected channel")
+        print("PASS: scheduled study notification delivered with the bundled Persian voice sound.")
     finally:
         shell("input", "keyevent", "224")
         shell("wm", "size", "reset")

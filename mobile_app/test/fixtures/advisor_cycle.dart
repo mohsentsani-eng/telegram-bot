@@ -20,11 +20,14 @@ void main() {
     final fixture = jsonDecode(await File('$path/account.json').readAsString());
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({});
-    final tls = SecurityContext()..setTrustedCertificates('$path/cert.pem');
-    final auth = HttpOverrides.runZoned(
-      () => MobileAuthService(),
-      createHttpClient: (_) => _TrustedFixtureClient(tls).client(),
-    );
+    final network = _DeviceNetwork();
+    await HttpOverrides.runZoned(() async {
+      await expectLater(MobileAuthService.connectConference(await File('$path/other/apex-conference.pem').readAsBytes()), throwsA(isA<HandshakeException>()));
+      await MobileAuthService.connectConference(await File('$path/cert.pem').readAsBytes());
+    }, createHttpClient: network.createHttpClient);
+    final auth = MobileAuthService();
+    expect(auth.conferenceId, isNotNull);
+    addTearDown(MobileAuthService.leaveConference);
     tester.view.physicalSize = const Size(1024, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -58,7 +61,7 @@ void main() {
     await tester.enterText(find.byType(TextField).at(1), fixture['temporary']);
     await click('ورود با کد دانش‌آموزی');
     await waitWidget(find.text('رمز تازه، حداقل ۱۲ نویسه'));
-    await tester.enterText(find.byType(TextField).at(2), fixture['password']);
+    await tester.enterText(find.widgetWithText(TextField, 'رمز تازه، حداقل ۱۲ نویسه'), fixture['password']);
     await click('ورود با کد دانش‌آموزی');
     await waitWidget(find.text('برنامه من'));
     for (final label in ['خانه', 'پیشرفت', 'گزارش', 'مشاور من', 'حساب']) {
@@ -148,9 +151,5 @@ void main() {
   }, timeout: const Timeout(Duration(minutes: 2)));
 }
 
-
-class _TrustedFixtureClient extends HttpOverrides {
-  _TrustedFixtureClient(this.tls);
-  final SecurityContext tls;
-  HttpClient client() => super.createHttpClient(tls)..findProxy = (_) => 'DIRECT';
-}
+// The live Flutter harness normally replaces all sockets with HTTP 400 responses.
+class _DeviceNetwork extends HttpOverrides {}

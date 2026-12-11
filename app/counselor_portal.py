@@ -96,15 +96,17 @@ def logout(req: Request):
     return RedirectResponse("/counselor/login", status_code=303)
 
 @router.get("/counselor", response_class=HTMLResponse)
-def dashboard(req: Request):
+def dashboard(req: Request, missing_reports: bool = False):
     co = _guard(req)
     if not co: return RedirectResponse("/counselor/login", status_code=303)
     c = db.conn()
-    students = c.execute("""SELECT s.id,s.first_name,s.last_name,s.grade,s.track,
+    students = c.execute(f"""WITH week AS ({db.MOBILE_WEEK_SQL})
+        SELECT COALESCE(week.reports,0) week_reports, COALESCE(week.minutes,0) week_minutes,s.id,s.first_name,s.last_name,s.grade,s.track,
         (SELECT MAX(report_date) FROM daily_reports dr WHERE dr.student_id=s.id) last_report,
         (SELECT COUNT(*) FROM followups f WHERE f.student_id=s.id AND f.status='open') open_followups
         FROM students s JOIN student_counselor_assignments a ON a.student_id=s.id AND a.active=1
-        WHERE a.counselor_id=? ORDER BY s.first_name,s.last_name""", (co["id"],)).fetchall()
+        LEFT JOIN week ON week.student_id=s.id
+        WHERE a.counselor_id=? AND (?=0 OR week.student_id IS NULL) ORDER BY s.first_name,s.last_name""", (co["id"],missing_reports)).fetchall()
     flags = c.execute("""SELECT f.id,f.severity,f.reason,f.created_at,s.id student_id,s.first_name,s.last_name
         FROM ai_flags f JOIN students s ON s.id=f.student_id
         JOIN student_counselor_assignments a ON a.student_id=s.id AND a.active=1 AND a.counselor_id=?
@@ -142,15 +144,15 @@ def dashboard(req: Request):
         f"<td>{_esc(m['text'][:100]) or ('پیام صوتی' if m['has_audio'] else 'پیوست')}</td>"
         f"<td>{_esc(m['created_at'])}</td></tr>" for m in unanswered
     )
-    trs = "".join(f"<tr><td><a href='/counselor/student/{r['id']}'>{_esc(r['first_name'])} {_esc(r['last_name'])}</a></td><td>{_esc(r['grade'])}</td><td>{_esc(r['track'])}</td><td>{_esc(r['last_report'] or 'هنوز ندارد')}</td><td>{r['open_followups']}</td></tr>" for r in students)
+    trs = "".join(f"<tr><td><a href='/counselor/student/{r['id']}'>{_esc(r['first_name'])} {_esc(r['last_name'])}</a></td><td>{_esc(r['grade'])}</td><td>{_esc(r['track'])}</td><td>{_esc(r['last_report'] or 'هنوز ندارد')}</td><td>{r['week_reports']} گزارش · {r['week_minutes']} دقیقه</td><td>{r['open_followups']}</td></tr>" for r in students)
     frows = "".join(f"<tr><td><a href='/counselor/student/{r['student_id']}'>{_esc(r['first_name'])} {_esc(r['last_name'])}</a></td><td>{_esc(r['severity'])}</td><td>{_esc(r['reason'])}</td><td>{_esc(r['created_at'])}</td></tr>" for r in flags)
-    body = f"""<h2>داشبورد من</h2><div class="grid"><div class="card">دانش‌آموزان تخصیص‌یافته<h2>{len(students)}</h2></div><div class="card">موارد نیازمند بررسی<h2>{len(flags)}</h2></div></div>
+    body = f"""<h2>داشبورد من</h2><p><a href="/counselor">همه دانش‌آموزان</a> · <a href="/counselor?missing_reports=true">بدون گزارش اپ در هفت روز اخیر</a></p><div class="grid"><div class="card">دانش‌آموزان تخصیص‌یافته<h2>{len(students)}</h2></div><div class="card">موارد نیازمند بررسی<h2>{len(flags)}</h2></div></div>
 <p class="muted">فقط پرونده‌هایی نمایش داده می‌شوند که در حال حاضر به شما تخصیص فعال دارند.</p>
 <h2>پیام‌های در انتظار پاسخ</h2>
 <table><tr><th>دانش‌آموز</th><th>پیام</th><th>زمان (UTC)</th></tr>{inbox or '<tr><td colspan="3">پیام بی‌پاسخی وجود ندارد.</td></tr>'}</table>
 <h2>درخواست‌های بی‌پاسخ Apex360</h2>
 <table><tr><th>دانش‌آموز</th><th>درس</th><th>درخواست</th><th>زمان (UTC)</th></tr>{queue or '<tr><td colspan="4">درخواست بی‌پاسخی وجود ندارد.</td></tr>'}</table>
-<h2>پرونده دانش‌آموزان</h2><table><tr><th>نام</th><th>پایه</th><th>رشته</th><th>آخرین گزارش</th><th>پیگیری باز</th></tr>{trs or '<tr><td colspan="5">هنوز دانش‌آموزی به شما تخصیص داده نشده است.</td></tr>'}</table>
+<h2>پرونده دانش‌آموزان</h2><table><tr><th>نام</th><th>پایه</th><th>رشته</th><th>آخرین گزارش</th><th>هفت روز اخیر اپ (UTC)</th><th>پیگیری باز</th></tr>{trs or '<tr><td colspan="6">هنوز دانش‌آموزی به شما تخصیص داده نشده است.</td></tr>'}</table>
 <h2>موارد نیازمند بررسی</h2><table><tr><th>دانش‌آموز</th><th>اولویت</th><th>خلاصه</th><th>تاریخ</th></tr>{frows or '<tr><td colspan="4">مورد بازی ثبت نشده است.</td></tr>'}</table>
 <div class="warn">جزئیات حساس دانش‌آموز در پیام تلگرام ارسال نمی‌شود؛ اطلاعات پرونده فقط در پنل امن دیده می‌شود.</div>"""
     return _page("داشبورد مشاور", body, co)

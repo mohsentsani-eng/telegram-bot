@@ -16,13 +16,15 @@ def run():
         from app import admin
         from tools.mobile_test_api import ADMIN_USERNAME, COUNSELOR_USERNAME, seed
         os.environ["ADMIN_USERNAME"] = ADMIN_USERNAME
-        cert, key = root / 'cert.pem', root / 'key.pem'
-        subprocess.run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=localhost','-addext','subjectAltName=IP:127.0.0.1','-keyout',str(key),'-out',str(cert)],capture_output=True,check=True)
+        from tools.mobile_conference import PORT, certificate
+        cert, key = certificate(root)
+        shutil.copy(cert, root / 'cert.pem')
+        # A certificate from another session must never authorize this server.
+        (root / 'other').mkdir()
+        certificate(root / 'other')
         advisor_password = secrets.token_urlsafe(24)
         counselor_id = seed(advisor_password,preconfigured=False)
-        with socket.socket() as sock:
-            sock.bind(('127.0.0.1',0))
-            port = sock.getsockname()[1]
+        port = PORT
         origin=f'https://127.0.0.1:{port}'
         def start():
             server = uvicorn.Server(uvicorn.Config(admin.app, host='127.0.0.1',port=port,ssl_keyfile=str(key),ssl_certfile=str(cert),access_log=False,log_level='error'))
@@ -76,7 +78,9 @@ def run():
         assign=manager.locator("form[action$='/assign-counselor']")
         assign.locator('select').select_option(str(counselor_id))
         assign.locator('button').click()
-        advisor.reload()
+        manager.goto(origin+'/admin/students?missing_reports=true')
+        assert manager.get_by_text('Student Fixture', exact=True).count()==1
+        advisor.goto(origin+'/counselor?missing_reports=true')
         advisor.locator(f"a[href='/counselor/student/{student_id}']").first.click()
         portal=advisor.url
         plan=advisor.locator("form[action$='/plan']")
@@ -131,6 +135,11 @@ def run():
             assert proc.wait(timeout=45)==0
             manager.goto(reports)
             assert manager.get_by_text('Synthetic outage report',exact=True).count()==1
+            for page, listing in [(advisor,'/counselor'),(manager,'/admin/students')]:
+                page.goto(origin+listing)
+                assert page.get_by_text('1 گزارش · 31 دقیقه',exact=True).count()==1
+                page.goto(origin+listing+'?missing_reports=true')
+                assert page.locator(f"a[href='/counselor/student/{student_id}'], a[href='/admin/student/{student_id}']").count()==0
         stop_final()
         with socket.socket() as probe:
             assert probe.connect_ex(('127.0.0.1', port)) != 0

@@ -23,6 +23,7 @@ import '../services/study_momentum.dart';
 import '../services/study_medals.dart';
 import 'apex_dashboard.dart';
 import 'focus_screen.dart';
+import 'study_reminder_screen.dart';
 import 'wellbeing_screen.dart';
 import '../theme/journey_art.dart';
 import '../theme/education_profile.dart';
@@ -1076,6 +1077,34 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
         TextButton(onPressed: () => setState(() => tab = 3), child: const Text('ثبت عملکرد امروز')),
       ],
     ]);
+  }
+
+  Future<void> _openReminder() async {
+    final now = DateTime.now();
+    final dates = <DateTime>[];
+    var unfinished = tasks.where((t) => t['done'] != true && t['date'].toString().compareTo(today) <= 0).length;
+    var reported = reports.any((r) => r['date'] == today);
+    if (widget.simulation && !_demoTaskDone) unfinished++;
+    if (widget.studentId case final id?) {
+      final auth = MobileAuthService();
+      try {
+        final data = await auth.cachedCounselor(id);
+        for (final raw in data?['meetings'] as List? ?? []) {
+          final date = DateTime.tryParse(raw.toString());
+          if (date != null) dates.add(date.toLocal());
+        }
+        final centralTasks = data?['plan']?['tasks'] as List? ?? [];
+        unfinished += centralTasks.where((t) => t['completed'] != true && t['due'] != null &&
+            t['due'].toString().compareTo(today) <= 0).length;
+        final activity = await auth.activityStore().read(id);
+        reported |= studyEntriesFromActivities(activity).any((r) => DateUtils.isSameDay(now, r.day));
+      } catch (_) {
+        // Suggestions can still use this student's offline workspace.
+      }
+    }
+    if (!mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => StudyReminderScreen(scope: _scope,
+        suggestion: suggestReminder(now, meetings: dates, unfinished: unfinished, reported: reported))));
   }
 
   Future<void> _openFamily() async {
@@ -2427,6 +2456,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                                   subtitle: widget.simulation ? const Text('مرور ریاضی و تمرین معادله · ۲۰ دقیقه') : null, onTap: _viewAdvisorPlan),
                                 if (widget.onServices != null) ListTile(title: const Text('خدمات حساب دانش‌آموزی'),
                                   subtitle: const Text('پرونده، گزارش‌های سامانه و مدیریت ورود'), onTap: widget.onServices),
+                                ListTile(leading: const Icon(Icons.notifications_active_outlined), title: const Text('یادآور مطالعه'), onTap: _openReminder),
                                 home(),
                                 ListTile(title: const Text('خلاصه برای خانواده'), onTap: _openFamily),
                                 ListTile(title: const Text('بازتاب خصوصی مطالعه'), onTap: () => Navigator.push(context,

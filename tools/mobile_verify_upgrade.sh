@@ -29,8 +29,8 @@ test "$(adb shell getconf PAGE_SIZE | tr -d '\r')" = 16384
 adb shell cmd connectivity airplane-mode enable
 adb shell svc wifi disable
 adb shell svc data disable
-code=73
-apk="release42/app-debug.apk"
+code=74
+apk="release43/app-debug.apk"
 adb install "$apk"
 adb shell dumpsys package "$pkg" | grep -E "^[[:space:]]*versionCode=$code([[:space:]]|$)"
 adb shell am start -W -n "$pkg/.MainActivity"
@@ -69,14 +69,14 @@ PYDATA
 before=$(adb exec-out run-as "$pkg" cat "$prefs" | sha256sum)
 adb install -r current/app-debug.apk
 package_info=$(adb shell dumpsys package "$pkg")
-grep -E '^[[:space:]]*versionCode=74([[:space:]]|$)' <<< "$package_info"
-grep -E '^[[:space:]]*versionName=0\.43\.0[[:space:]]*$' <<< "$package_info"
+grep -E '^[[:space:]]*versionCode=75([[:space:]]|$)' <<< "$package_info"
+grep -E '^[[:space:]]*versionName=0\.44\.0[[:space:]]*$' <<< "$package_info"
 check_app_started
 after=$(adb exec-out run-as "$pkg" cat "$prefs" | sha256sum)
 test "$before" = "$after"
 echo "Upgrade from code $code preserved the synthetic offline record."
 if downgrade=$(adb install -r "$apk" 2>&1); then
-    echo "Android unexpectedly installed build $code over build 74." >&2
+    echo "Android unexpectedly installed build $code over build 75." >&2
     exit 1
 fi
 printf "%s\n" "$downgrade"
@@ -86,3 +86,5 @@ adb uninstall "$pkg"
 adb install current/app-debug.apk
 check_app_started
 echo "Clean installation and offline launch succeeded."
+
+"$RUNNER_TEMP/conference/bin/python" tools/mobile_verify_conference.py

@@ -7,6 +7,7 @@
         android:label="taranom_hamdeli"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
+        <receiver android:name=".StudyReminder" android:exported="false"/>
         <receiver android:name=".FocusReminder" android:exported="false"/>
         <activity
             android:name=".MainActivity"

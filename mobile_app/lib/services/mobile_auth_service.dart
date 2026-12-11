@@ -1,3 +1,6 @@
+import 'dart:io';
+import 'package:http/io_client.dart';
+import 'package:cryptography/cryptography.dart';
 import 'study_activity_store.dart';
 import 'plan_task_queue.dart';
 
@@ -11,9 +14,39 @@ import 'package:url_launcher/url_launcher.dart';
 
 class MobileAuthService {
   factory MobileAuthService({http.Client? client}) =>
-      client == null ? _shared : MobileAuthService._(client);
+      client == null ? (_conference ?? _shared) : MobileAuthService._(client);
 
-  MobileAuthService._(this._client);
+  MobileAuthService._(this._client, {this.conferenceId});
+  final String? conferenceId;
+  static MobileAuthService? _conference;
+  static const conferenceUrl = 'https://127.0.0.1:8765';
+
+  static Future<void> connectConference(List<int> pem) async {
+    if (pem.isEmpty || pem.length > 8192) throw const FormatException('certificate size');
+    final content = ascii.decode(pem).trim();
+    final block = RegExp(r'^-----BEGIN CERTIFICATE-----\s+([A-Za-z0-9+/=\s]+)-----END CERTIFICATE-----$').firstMatch(content);
+    if (block == null) throw const FormatException('certificate required');
+    final der = base64Decode(block.group(1)!.replaceAll(RegExp(r'\s'), ''));
+    final digest = await Sha256().hash(der);
+    final id = digest.bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    final tls = SecurityContext(withTrustedRoots: false)..setTrustedCertificatesBytes(pem);
+    final client = IOClient(HttpClient(context: tls)..findProxy = (_) => 'DIRECT');
+    final account = MobileAuthService._(client, conferenceId: id);
+    try {
+      await account.checkCentralWorkflow(requireAdvisor: true);
+    } catch (_) {
+      client.close();
+      rethrow;
+    }
+    leaveConference();
+    _conference = account;
+  }
+
+  static void leaveConference() {
+    _conference?._client.close();
+    _conference = null;
+  }
+
   static final _shared = MobileAuthService._(http.Client());
   static const String _baseUrl = String.fromEnvironment('API_BASE_URL');
   static const _storage = FlutterSecureStorage();
@@ -27,12 +60,12 @@ class MobileAuthService {
   int _sessionGeneration = 0;
 
   String get _endpoint =>
-      isLocalTest ? _localUrl : _baseUrl.replaceFirst(RegExp(r'/$'), '');
-  String get _origin => Uri.parse(_endpoint).origin;
+      conferenceId != null ? conferenceUrl : isLocalTest ? _localUrl : _baseUrl.replaceFirst(RegExp(r'/$'), '');
+  String get _origin => conferenceId == null ? Uri.parse(_endpoint).origin : 'usb_$conferenceId';
   StudyActivityStore activityStore() =>
       StudyActivityStore(origin: !isLocalTest && isConfigured ? _origin : null);
 
-  String _key(String key) => isLocalTest ? 'apex_local_$key' : key;
+  String _key(String key) => conferenceId != null ? 'apex_usb_${conferenceId}_$key' : isLocalTest ? 'apex_local_$key' : key;
   String _planKey(int id) => _key('study_plan_v1_$id');
   String _counselorKey(int id) => _key(
     isLocalTest
@@ -41,6 +74,10 @@ class MobileAuthService {
   );
   String studyToolScope(int id) =>
       isLocalTest ? 'demo_$id' : 'student_${Uri.encodeComponent(_origin)}_$id';
+
+  // Keep the historical preference keys for public and local-test accounts.
+  String wellbeingScope(int id) => conferenceId == null
+      ? '${isLocalTest ? "demo" : "student"}_$id' : studyToolScope(id);
 
   bool get isConfigured {
     final uri = Uri.tryParse(_endpoint);
@@ -701,8 +738,7 @@ class MobileAuthService {
         data['student_workflow_version'] is! int ||
         (data['student_workflow_version'] as int) < 17 ||
         data['authentication'] != 'telegram-deep-link-approval' ||
-        (data['telegram_bot_username'] ?? _officialBotUsername) !=
-            _botUsername ||
+        (conferenceId == null && (data['telegram_bot_username'] ?? _officialBotUsername) != _botUsername) ||
         data['counselor_assignment'] != true ||
         data['plan_receipts'] != true ||
         data['report_feedback'] != true) {

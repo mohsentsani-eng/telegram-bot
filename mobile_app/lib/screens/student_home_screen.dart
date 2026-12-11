@@ -161,7 +161,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
           .map((block) => block[3].toString())
           .toList();
       final mood = await WellbeingScreen.savedMood(
-        '${MobileAuthService.isLocalTest ? "demo" : "student"}_$id',
+        MobileAuthService().wellbeingScope(id),
       );
       if (!mounted || await auth.cachedStudentId() != id || !mounted) return;
       setState(() {
@@ -218,7 +218,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
         );
         return;
       }
-      final scope = '${MobileAuthService.isLocalTest ? "demo" : "student"}_$id';
+      final scope = MobileAuthService().wellbeingScope(id);
       String? subject;
       final duration = await Navigator.of(context).push(
         MaterialPageRoute<int>(

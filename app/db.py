@@ -418,6 +418,17 @@ def update_student(tg, **kwargs):
               [v for _,v in pairs]+[tg])
     c.commit(); c.close()
 
+# Calendar days in UTC, including today. Only synchronized app reports count.
+MOBILE_WEEK_SQL = """
+    SELECT student_id, COUNT(*) AS reports, SUM(duration_minutes) AS minutes,
+           MAX(client_created_at) AS latest
+    FROM mobile_study_activities
+    WHERE julianday(client_created_at) >= julianday('now','start of day','-6 days')
+      AND julianday(client_created_at) <= julianday('now')
+    GROUP BY student_id
+"""
+
+
 def list_students(limit=500):
     c=conn(); rows=c.execute("SELECT * FROM students ORDER BY id DESC LIMIT ?",(limit,)).fetchall(); c.close(); return rows
 

@@ -292,21 +292,23 @@ def marketing(req: Request):
 
 
 @app.get("/admin/students", response_class=HTMLResponse)
-def students(req: Request, unassigned: bool = False):
+def students(req: Request, unassigned: bool = False, missing_reports: bool = False):
     if (g := guard(req)):
         return g
 
     with closing(db.conn()) as c:
         rows = c.execute(
-            """SELECT s.*, (SELECT co.name FROM student_counselor_assignments a
+            f"""WITH week AS ({db.MOBILE_WEEK_SQL})
+               SELECT s.*, COALESCE(week.minutes,0) week_minutes, COALESCE(week.reports,0) week_reports, (SELECT co.name FROM student_counselor_assignments a
                             JOIN counselors co ON co.id=a.counselor_id AND co.active=1
                             WHERE a.student_id=s.id AND a.active=1
                             ORDER BY a.id DESC LIMIT 1) counselor_name
-               FROM students s WHERE ?=0 OR (s.registered=1 AND NOT EXISTS (
+               FROM students s LEFT JOIN week ON week.student_id=s.id
+               WHERE (?=0 OR (s.registered=1 AND week.student_id IS NULL)) AND (?=0 OR (s.registered=1 AND NOT EXISTS (
                    SELECT 1 FROM student_counselor_assignments a
                    JOIN counselors co ON co.id=a.counselor_id AND co.active=1
                    WHERE a.student_id=s.id AND a.active=1
-               )) ORDER BY s.id DESC LIMIT 500""", (unassigned,),
+               ))) ORDER BY s.id DESC LIMIT 500""", (missing_reports,unassigned),
         ).fetchall()
     trs = "".join(
         f"<tr><td>{r['id']}</td>"
@@ -314,6 +316,7 @@ def students(req: Request, unassigned: bool = False):
         f"<td>{esc(r['grade'])}</td><td>{esc(r['track'])}</td>"
         f"<td>{esc(r['city'])}</td><td>{esc(r['phone'])}</td>"
         f"<td>{esc(r['referral_source'])}</td>"
+        f"<td>{r['week_reports']} گزارش · {r['week_minutes']} دقیقه</td>"
         f"<td>{esc(r['counselor_name'] or 'بدون تخصیص')}</td>"
         f"<td><div class='actions' style='margin:0'>"
         f"<a class='btn' href='/admin/student/{r['id']}'>مشاهده پرونده</a>"
@@ -327,10 +330,10 @@ def students(req: Request, unassigned: bool = False):
         "<p><a class='btn primary' href='/admin/student-accounts'>ثبت دانش‌آموز با کد مستقل</a></p>"
         "<p class='muted'>برای تخصیص دانش‌آموز به مشاور، از گزینه «گزارش‌ها و تخصیص مشاور» در ردیف همان دانش‌آموز استفاده کنید.</p>"
         "<p><a href='/admin/students'>همهٔ پرونده‌ها</a> · "
-        "<a href='/admin/students?unassigned=true'>پرونده‌های بدون مشاور</a></p>"
+        "<a href='/admin/students?unassigned=true'>پرونده‌های بدون مشاور</a> · <a href='/admin/students?missing_reports=true'>بدون گزارش اپ در هفت روز اخیر</a></p>"
         "<table><tr><th>ID</th><th>نام</th><th>پایه</th><th>رشته</th>"
-        "<th>شهر</th><th>تلفن</th><th>منبع جذب</th><th>مشاور فعال</th><th>عملیات</th></tr>"
-        + (trs or "<tr><td colspan='9'>پرونده‌ای در این نما وجود ندارد.</td></tr>")
+        "<th>شهر</th><th>تلفن</th><th>منبع جذب</th><th>هفت روز اخیر اپ (UTC)</th><th>مشاور فعال</th><th>عملیات</th></tr>"
+        + (trs or "<tr><td colspan='10'>پرونده‌ای در این نما وجود ندارد.</td></tr>")
         + "</table>"
     )
     return page("دانش‌آموزان", body)
