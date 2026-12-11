@@ -8,24 +8,15 @@ import subprocess
 import sys
 import tempfile
 import time
-from xml.etree import ElementTree
 
-from mobile_verify_focus import PACKAGE, adb, shell, find_label
+from mobile_verify_focus import PACKAGE, adb, shell, find_label, ui_tree
 
 
 def picker(filename):
     selected = False
     labels = []
     for attempt in range(24):
-        dump = shell("uiautomator", "dump", "/data/local/tmp/apex-picker.xml")
-        if "dumped" not in dump.lower():
-            time.sleep(.5)
-            continue
-        try:
-            tree = ElementTree.fromstring(adb("exec-out", "cat", "/data/local/tmp/apex-picker.xml"))
-        except ElementTree.ParseError:
-            time.sleep(.5)
-            continue
+        tree = ui_tree()
         labels = [n.get("text") or n.get("content-desc") for n in tree.iter("node")
                   if "documentsui" in n.get("package", "") and (n.get("text") or n.get("content-desc"))]
         entries = [(n.get("text", ""), n.get("content-desc", ""), n.get("bounds", ""))

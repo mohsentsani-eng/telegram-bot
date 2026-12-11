@@ -15,11 +15,22 @@ def shell(*args):
     return adb("shell", *args)
 
 
+def ui_tree():
+    path = "/data/local/tmp/apex-ui.xml"
+    for _ in range(8):
+        if "dumped" in shell("uiautomator", "dump", path).lower():
+            try:
+                return ElementTree.fromstring(adb("exec-out", "cat", path))
+            except ElementTree.ParseError:
+                pass
+        time.sleep(.5)
+    raise RuntimeError("Android did not produce a readable UI hierarchy")
+
+
 def find_label(label, *, tap=True):
     # The APK runs in Persian. UiAutomator reads the Flutter accessibility tree.
     for attempt in range(10):
-        shell("uiautomator", "dump", "/data/local/tmp/apex-ui.xml")
-        tree = ElementTree.fromstring(adb("exec-out", "cat", "/data/local/tmp/apex-ui.xml"))
+        tree = ui_tree()
         labels = []
         for node in tree.iter("node"):
             content = node.get("content-desc", "") + " " + node.get("text", "")
