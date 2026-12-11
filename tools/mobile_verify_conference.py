@@ -39,7 +39,11 @@ def picker(filename):
             pass
         elif select(lambda label, desc: label in (filename, Path(filename).stem) or desc == filename):
             selected = True
-        elif not selected and not select(lambda label, desc: label == "Downloads"):
+        elif select(lambda label, desc: label == "Download"):
+            # The storage root lists the actual singular directory name. It can
+            # reopen even after a file tap, so use the current screen to navigate.
+            pass
+        elif not select(lambda label, desc: label == "Downloads"):
             select(lambda label, desc: desc in ("Show roots", "Open navigation drawer"))
         time.sleep(.5)
     raise RuntimeError(f"Picker did not complete the certificate handoff (selected={selected}, entries={labels})")
