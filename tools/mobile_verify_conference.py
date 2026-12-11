@@ -81,7 +81,9 @@ def run():
         find_label("اتصال به سامانه")
         find_label("انتخاب گواهی همایش")
         picker(filename)
-        find_label("اتصال امن به سامانه تأیید شد", tap=False)
+        # Pairing inserts a banner above the expansion tile; its details can collapse.
+        # This banner appears only after the pinned client's capabilities request succeeds.
+        find_label("سامانهٔ همایش · فقط کد و رمز ساختگی این جلسه را وارد کن.", tap=False)
         print("PASS: installed APK verified independent central capabilities over USB TLS using the session certificate.")
 
 
