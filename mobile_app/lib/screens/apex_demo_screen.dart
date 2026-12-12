@@ -112,6 +112,11 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
   final noteController = TextEditingController();
   List<StudySlot> _advisorSlots = [];
   int _centralMinutes = 0;
+  List<Map<String,dynamic>> _advisorHomework = [];
+  void _updateAdvisorPlan(Map? plan) {
+    _advisorSlots = counselorSlots(plan);
+    _advisorHomework = (plan?['tasks'] as List? ?? const []).whereType<Map<String,dynamic>>().toList();
+  }
   String _firstName = '';
   int? _startMinute;
   int plannedMinutes = 60, priority = 2;
@@ -254,7 +259,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
       if (!mounted) return;
       setState(() {
         _centralMinutes = StudyMomentum(studyEntriesFromActivities(entries), DateTime.now()).todayMinutes;
-        _advisorSlots = counselorSlots(cached?['plan'] as Map?);
+        _updateAdvisorPlan(cached?['plan'] as Map?);
       });
       if (cached != null && await auth.cachedStudentId() == id && mounted) {
         await PlanReminders.replace(_scope, 'advisor', _advisorSlots,
@@ -262,7 +267,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
       }
       if (!mounted) return;
       final data = await auth.fetchCounselor(id);
-      if (mounted) setState(() => _advisorSlots = counselorSlots(data['plan'] as Map?));
+      if (mounted) setState(() => _updateAdvisorPlan(data['plan'] as Map?));
     } catch (_) { /* The cached plan and its on-device reminders remain available. */ } finally { _refreshingDashboard = false; }
   }
 
@@ -645,7 +650,9 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
     final next = slots.where((s) => s.minute+s.duration > now.hour*60+now.minute).firstOrNull;
     final pending = next == null
         ? todayTasks.where((t) => t['done'] != true && t['startMinute'] == null).firstOrNull
-        : todayTasks.where((t) => 'p-${t['id']}' == next.id).firstOrNull;
+        : todayTasks.where((t) => 'p-${t['id']}' == next.id ||
+              (t['id']==null && next.weekday==null && clockMinute(t['startMinute'])==next.minute &&
+                t['title']==next.subject && t['done']!=true)).firstOrNull;
     final nextSubject = next?.subject ?? pending?['title']?.toString();
     final duration = next?.duration ?? (pending?['plannedMinutes'] as num?)?.toInt() ?? 25;
     final nextMinutes = duration > 0 ? duration.clamp(1, 1440) : 25;
@@ -659,6 +666,13 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
       dateLabel: persianDate(today),
       tasks: todayTasks,
       momentum: momentum,
+      homework:[
+        ..._advisorHomework.where((t)=>t['due']==today),
+        if(widget.simulation && _samplePlanDay==today)
+          {'title':'مرور ریاضی و تمرین معادله','completed':_demoTaskDone},
+      ],
+      onAdvisor:_viewAdvisorPlan,
+      onGentleStart:()=>openFocus(initialMinutes:5,autoStart:true,task:pending,slot:next),
       onQuickStart: () => openFocus(initialMinutes: nextMinutes, autoStart: true, task: pending, slot: next),
       onPractice: _openOfflinePractice,
       learningStart: Column(children: [

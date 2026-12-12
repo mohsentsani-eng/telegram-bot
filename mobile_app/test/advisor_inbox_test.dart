@@ -92,7 +92,7 @@ void main() {
       await tester.pumpWidget(home);
       await tester.pumpAndSettle();
       Future<void> tap(String label) async {
-        final target = find.text(label);
+        final target = ['ضبط صدا، تا ۳ دقیقه','پایان ضبط','ارسال به مشاور'].contains(label) ? find.byTooltip(label) : find.text(label);
         await tester.ensureVisible(target);
         await tester.tap(target);
         await tester.pumpAndSettle();
@@ -104,7 +104,7 @@ void main() {
           () => Future<void>.delayed(const Duration(milliseconds: 15)),
         );
         await tester.pumpAndSettle();
-        expect(find.text('پایان ضبط'), findsOneWidget);
+        expect(find.byTooltip('پایان ضبط'), findsOneWidget);
         recorder.samples.add(aac);
         await tester.pump();
         await tap('پایان ضبط');
@@ -125,7 +125,7 @@ void main() {
       final voice = ((await store.load())['queue'] as List).single as Map;
       expect(find.text('گزارش صوتی'), findsOneWidget);
       await tester.enterText(find.byType(TextField), 'پیام ساختگی');
-      await tester.tap(find.text('ارسال به مشاور'));
+      await tester.tap(find.byTooltip('ارسال به مشاور'));
       await tester.pumpAndSettle();
       expect((await store.load())['queue'], hasLength(1));
       await tester.tap(find.text('تأیید ارسال'));

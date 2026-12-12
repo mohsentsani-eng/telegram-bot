@@ -15,7 +15,7 @@ void main() {
     SharedPreferences.setMockInitialValues({'apex360_offline_v1': 'original'});
     await tester.pumpWidget(MaterialApp(home: LoginScreen(onAuthenticated: () => fail('Unexpected central session'))));
     Future<void> tap(String label) async {
-      final target = find.text(label).last;
+      final target = label == 'ارسال آزمایشی' ? find.byTooltip(label) : find.text(label).last;
       await tester.ensureVisible(target);
       await tester.tap(target);
       await tester.pumpAndSettle();

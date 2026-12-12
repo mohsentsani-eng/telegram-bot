@@ -18,7 +18,7 @@ void main() {
     await tester.tap(find.text('آزمایش با دادهٔ ساختگی'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'پیام تمرینی');
-    await tester.tap(find.text('ارسال آزمایشی'));
+    await tester.tap(find.byTooltip('ارسال آزمایشی'));
     await tester.pumpAndSettle();
     expect(find.text('پیام تمرینی'), findsOneWidget);
     expect(find.text('پاسخ نمونه: پیام تمرینی‌ات رسید.'), findsOneWidget);

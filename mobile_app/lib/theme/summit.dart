@@ -37,7 +37,12 @@ class Summit extends StatelessWidget {
                   Positioned(
                       left: box.maxWidth * .125,
                       top: box.maxHeight * (.205 - .15 * t),
-                      child: balloon!),
+                      child:MotionBeat(event:altitude,milliseconds:1550,
+                        builder:(_,phase,child){
+                          final sway=math.sin(phase*math.pi*2)*math.sin(phase*math.pi);
+                          return Transform.translate(offset:Offset(10*sway,5*(1-phase)),
+                            child:Transform.rotate(angle:-.1*sway,alignment:Alignment.topCenter,child:child));
+                        },child:balloon!)),
                 ]),
                 child: RepaintBoundary(
                     child: CustomPaint(
@@ -513,4 +518,27 @@ class _Balloon extends CustomPainter {
 
   @override
   bool shouldRepaint(_Balloon old) => false;
+}
+
+class RewardFlare extends CustomPainter {
+  const RewardFlare(this.phase);
+  final double phase;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (phase<=0 || phase>=1) return;
+    final center=size.center(Offset.zero);
+    final radius=size.shortestSide*(.4 + .42*Curves.easeOut.transform(phase));
+    const ink=[Color(0xffffb947),Color(0xff42d7bb),Color(0xff79beff)];
+    for(int i=0;i<12;i++){
+      final angle=i*math.pi/6+phase*.3;
+      final tip=Offset.fromDirection(angle,radius);
+      final paint=Paint()..color=ink[i%3].withValues(alpha:math.sin(math.pi*phase))
+          ..strokeCap=StrokeCap.round..strokeWidth=3;
+      canvas.drawLine(center+tip*.84,center+tip,paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(RewardFlare old)=>phase!=old.phase;
 }

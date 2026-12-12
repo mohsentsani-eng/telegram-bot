@@ -42,9 +42,10 @@ class _AdvisorScreenState extends State<AdvisorScreen>
     with WidgetsBindingObserver {
   late final _auth = widget.auth ?? MobileAuthService();
   late final _inbox = AdvisorInbox(
-    widget.demoScope ?? (widget.studentId == null
-        ? 'personal_voice'
-        : _auth.studyToolScope(widget.studentId!)),
+    widget.demoScope ??
+        (widget.studentId == null
+            ? 'personal_voice'
+            : _auth.studyToolScope(widget.studentId!)),
   );
   bool get _local => widget.studentId == null;
   final _text = TextEditingController();
@@ -115,7 +116,9 @@ class _AdvisorScreenState extends State<AdvisorScreen>
   Future<void> _load() async {
     try {
       final id = widget.studentId;
-      final saved = widget.simulation && widget.demoScope == null ? <String, dynamic>{} : await _inbox.load();
+      final saved = widget.simulation && widget.demoScope == null
+          ? <String, dynamic>{}
+          : await _inbox.load();
       final stored = widget.simulation && saved.isEmpty
           ? <String, dynamic>{
               'messages': <Map<String, dynamic>>[
@@ -159,11 +162,13 @@ class _AdvisorScreenState extends State<AdvisorScreen>
   Future<void> _save(
       Map<String, dynamic> Function(Map<String, dynamic>) change) {
     final write = _writes.then((_) async {
-      if ((!widget.simulation || widget.demoScope != null) && !_storageAvailable) {
+      if ((!widget.simulation || widget.demoScope != null) &&
+          !_storageAvailable) {
         throw StateError('Draft storage unavailable');
       }
       final data = change(_data);
-      if (!widget.simulation || widget.demoScope != null) await _inbox.save(data);
+      if (!widget.simulation || widget.demoScope != null)
+        await _inbox.save(data);
       if (mounted) {
         setState(() => _data = data);
       } else {
@@ -246,9 +251,9 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                   'event_id': message['event_id'],
                   if (messageId != null) 'id': messageId,
                 },
-                ..._rows('messages')
-                    .where((row) => row['author'] != 'student' ||
-                        row['event_id'] != message['event_id']),
+                ..._rows('messages').where((row) =>
+                    row['author'] != 'student' ||
+                    row['event_id'] != message['event_id']),
               ],
             });
       }
@@ -282,7 +287,8 @@ class _AdvisorScreenState extends State<AdvisorScreen>
       await _auth.markAdvisorMessageRead(widget.studentId!, messageId);
       await _refresh();
     } catch (_) {
-      if (mounted) setState(() => _notice = 'تأیید خواندن ثبت نشد. دوباره تلاش کن.');
+      if (mounted)
+        setState(() => _notice = 'تأیید خواندن ثبت نشد. دوباره تلاش کن.');
     }
   }
 
@@ -292,26 +298,39 @@ class _AdvisorScreenState extends State<AdvisorScreen>
       return;
     }
     late final feedback = widget.simulation
-        ? Future.value([<String, dynamic>{'subject': 'ریاضی · نمونه', 'message': 'مرور کوتاه معادله را فردا هم تکرار کن.'}])
+        ? Future.value([
+            <String, dynamic>{
+              'subject': 'ریاضی · نمونه',
+              'message': 'مرور کوتاه معادله را فردا هم تکرار کن.'
+            }
+          ])
         : _auth.fetchReportFeedback(widget.studentId!);
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      builder: (context) => Directionality(textDirection: TextDirection.rtl,
-        child: SafeArea(child: ListView(padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+      builder: (context) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+            child: ListView(
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
           children: [
-            Text('بازخوردهای مشاور', style: Theme.of(context).textTheme.titleLarge),
+            Text('بازخوردهای مشاور',
+                style: Theme.of(context).textTheme.titleLarge),
             FutureBuilder<List<Map<String, dynamic>>>(
               future: feedback,
               builder: (context, snapshot) {
-                if (snapshot.hasError) return const Text('دریافت بازخورد ممکن نشد. اتصال را بررسی کن.');
+                if (snapshot.hasError)
+                  return const Text(
+                      'دریافت بازخورد ممکن نشد. اتصال را بررسی کن.');
                 if (!snapshot.hasData) return const LinearProgressIndicator();
-                if (snapshot.data!.isEmpty) return const Text('هنوز بازخوردی ثبت نشده است.');
+                if (snapshot.data!.isEmpty)
+                  return const Text('هنوز بازخوردی ثبت نشده است.');
                 return Column(children: [
-                  for (final item in snapshot.data!) ListTile(
-                    title: Text(item['subject'] as String),
-                    subtitle: Text(item['message'] as String),
-                  ),
+                  for (final item in snapshot.data!)
+                    ListTile(
+                      title: Text(item['subject'] as String),
+                      subtitle: Text(item['message'] as String),
+                    ),
                 ]);
               },
             ),
@@ -321,18 +340,25 @@ class _AdvisorScreenState extends State<AdvisorScreen>
     );
   }
 
-  static const _requiresAccount = 'برای گفتگو با مشاورت، با کد دانش‌آموزی وارد شو.';
+  static const _requiresAccount =
+      'برای گفتگو با مشاورت، با کد دانش‌آموزی وارد شو.';
 
-  Future<void> _details(String title, List<String> lines) => showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    builder: (_) => Directionality(textDirection: TextDirection.rtl, child: SafeArea(
-      child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(18, 0, 18, 18), children: [
-        Text(title, style: Theme.of(context).textTheme.titleLarge),
-        for (final line in lines) ListTile(title: Text(line)),
-      ]),
-    )),
-  );
+  Future<void> _details(String title, List<String> lines) =>
+      showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        builder: (_) => Directionality(
+            textDirection: TextDirection.rtl,
+            child: SafeArea(
+              child: ListView(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+                  children: [
+                    Text(title, style: Theme.of(context).textTheme.titleLarge),
+                    for (final line in lines) ListTile(title: Text(line)),
+                  ]),
+            )),
+      );
 
   String _meetingTime(DateTime local) {
     final day = Jalali.fromDateTime(local);
@@ -342,19 +368,25 @@ class _AdvisorScreenState extends State<AdvisorScreen>
 
   Future<void> _showMeetings() {
     final now = DateTime.now();
-    final dates = widget.simulation ? [DateTime(now.year, now.month, now.day + 1, 16)] : [
-      for (final value in _meetings ?? [])
-        if (DateTime.tryParse(value.toString()) case final DateTime parsed)
-          if (parsed.isAfter(now)) parsed.toLocal(),
-    ];
+    final dates = widget.simulation
+        ? [DateTime(now.year, now.month, now.day + 1, 16)]
+        : [
+            for (final value in _meetings ?? [])
+              if (DateTime.tryParse(value.toString())
+                  case final DateTime parsed)
+                if (parsed.isAfter(now)) parsed.toLocal(),
+          ];
     return _details('جلسات مشاوره', [
       if (widget.simulation) 'زمان ساختگی برای تمرین',
       if (!_local && _offline) 'آخرین اطلاعات ذخیره‌شده روی گوشی',
       if (dates.isNotEmpty) 'به وقت دستگاه',
       ...dates.map(_meetingTime),
       if (dates.isEmpty)
-        _local ? _requiresAccount : _meetings == null && _assignment != null
-            ? 'زمان جلسات از سامانه دریافت نشده است.' : 'جلسهٔ آینده‌ای ثبت نشده است.',
+        _local
+            ? _requiresAccount
+            : _meetings == null && _assignment != null
+                ? 'زمان جلسات از سامانه دریافت نشده است.'
+                : 'جلسهٔ آینده‌ای ثبت نشده است.',
     ]);
   }
 
@@ -364,7 +396,10 @@ class _AdvisorScreenState extends State<AdvisorScreen>
       return;
     }
     if (widget.simulation) {
-      await _details('برنامهٔ امروز و هفته', ['امروز · مشاور · تمرین معادله، ۲۰ دقیقه', 'امروز · شخصی · مرور لغت‌ها، ۱۰ دقیقه']);
+      await _details('برنامهٔ امروز و هفته', [
+        'امروز · مشاور · تمرین معادله، ۲۰ دقیقه',
+        'امروز · شخصی · مرور لغت‌ها، ۱۰ دقیقه'
+      ]);
       return;
     }
     await widget.onPlan();
@@ -415,11 +450,22 @@ class _AdvisorScreenState extends State<AdvisorScreen>
       final audio = _draft;
       setState(() => _busy = true);
       try {
-        await _save((current) => {...current, 'draft_audio': null, 'messages': [
-          ...(current['messages'] as List? ?? []),
-          {'author': 'student', 'text': text, if (audio != null) 'sample_audio': base64Encode(audio)},
-          {'author': 'counselor', 'text': 'پاسخ نمونه: پیام تمرینی‌ات رسید.'},
-        ]});
+        await _save((current) => {
+              ...current,
+              'draft_audio': null,
+              'messages': [
+                ...(current['messages'] as List? ?? []),
+                {
+                  'author': 'student',
+                  'text': text,
+                  if (audio != null) 'sample_audio': base64Encode(audio)
+                },
+                {
+                  'author': 'counselor',
+                  'text': 'پاسخ نمونه: پیام تمرینی‌ات رسید.'
+                },
+              ]
+            });
         if (!mounted) return;
         setState(() {
           _draft = null;
@@ -427,7 +473,9 @@ class _AdvisorScreenState extends State<AdvisorScreen>
           _notice = 'پیام تمرینی در حساب نمونه ثبت شد.';
         });
       } catch (_) {
-        if (mounted) setState(() => _notice = 'ذخیرهٔ پیام نمونه ممکن نشد. دوباره تلاش کن.');
+        if (mounted)
+          setState(
+              () => _notice = 'ذخیرهٔ پیام نمونه ممکن نشد. دوباره تلاش کن.');
       } finally {
         if (mounted) setState(() => _busy = false);
       }
@@ -767,8 +815,12 @@ class _AdvisorScreenState extends State<AdvisorScreen>
 
   Widget? _mediaAction(Map<String, dynamic> item) {
     if (item['sample_audio'] case final String audio) {
-      return IconButton(tooltip: 'پخش پیام صوتی نمونه', icon: const Icon(Icons.play_arrow),
-        onPressed: _audioBusy || _recording ? null : () => _play(base64Decode(audio)));
+      return IconButton(
+          tooltip: 'پخش پیام صوتی نمونه',
+          icon: const Icon(Icons.play_arrow),
+          onPressed: _audioBusy || _recording
+              ? null
+              : () => _play(base64Decode(audio)));
     }
     final id = item['id'];
     if (id is! int) return null;
@@ -820,22 +872,80 @@ class _AdvisorScreenState extends State<AdvisorScreen>
         text,
       _ => null,
     };
+    final theme = Theme.of(context);
+    final c = theme.colorScheme;
+    final chat = !_local || widget.simulation;
+    final title = widget.simulation
+        ? 'مشاور نمونه'
+        : _assignment?['name']?.toString() ?? 'مشاور من';
+    final state = widget.simulation
+        ? 'گفت‌وگوی آزمایشی'
+        : _local
+            ? 'یادداشت صوتی روی گوشی'
+            : _offline
+                ? 'آفلاین'
+                : _assignment == null
+                    ? 'مشاور من'
+                    : 'مشاور من · متصل به مرکز';
+    final shown = widget.simulation
+        ? messages
+            .skip((messages.length - _shownMessages).clamp(0, messages.length))
+        : messages.take(_shownMessages).toList().reversed;
+    final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
     return Scaffold(
-      bottomNavigationBar: widget.navigation,
+      bottomNavigationBar: typing ? null : widget.navigation,
       appBar: AppBar(
-        title: const Text('مشاور من'),
+        titleSpacing: 8,
+        toolbarHeight:
+            MediaQuery.textScalerOf(context).scale(14) > 18 ? 82 : 62,
+        title: Row(children: [
+          CircleAvatar(
+              radius: 20,
+              backgroundColor: c.secondaryContainer,
+              foregroundColor: c.onSecondaryContainer,
+              child:
+                  Icon(_recording ? Icons.mic : Icons.support_agent_rounded)),
+          const SizedBox(width: 9),
+          Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                Text(title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium),
+                if (state != title)
+                  Text(state,
+                      style: theme.textTheme.bodySmall
+                          ?.copyWith(color: c.secondary),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis)
+              ])),
+        ]),
         actions: [
           if (_local && !widget.simulation)
             PopupMenuButton<String>(
               tooltip: 'تنظیمات مشاور',
               enabled: !_recording && !_audioBusy,
               itemBuilder: (_) => const [
-                PopupMenuItem(value: 'demo', child: Text('آزمایش با دادهٔ ساختگی')),
+                PopupMenuItem(
+                    value: 'demo', child: Text('آزمایش با دادهٔ ساختگی')),
               ],
-              onSelected: (_) => Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => Directionality(textDirection: TextDirection.rtl,
-                  child: AdvisorScreen(simulation: true, onPlan: widget.onPlan)),
+              onSelected: (_) =>
+                  Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => Directionality(
+                    textDirection: TextDirection.rtl,
+                    child:
+                        AdvisorScreen(simulation: true, onPlan: widget.onPlan)),
               )),
+            ),
+          if (!_local && _ready && _draft == null && !_recording)
+            IconButton(
+              onPressed: _busy || _audioBusy || _attachment != null
+                  ? null
+                  : _importLocalDraft,
+              tooltip: 'آوردن پیش‌نویس محلی',
+              icon: const Icon(Icons.drafts_outlined),
             ),
           if (!_local)
             IconButton(
@@ -849,362 +959,539 @@ class _AdvisorScreenState extends State<AdvisorScreen>
             ),
         ],
       ),
-      body: WorldBackdrop(
-        world: World.advisor,
-        event: (messages.length, _recording),
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(16,16,16,28+(widget.navigation == null ? MediaQuery.paddingOf(context).bottom : 0)),
-          children: [
-            ApexPanel(
-              world: World.advisor,
-              title: widget.simulation ? 'مشاور نمونه'
-                  : _assignment?['name']?.toString() ?? (_local ? 'یادداشت صوتی' : 'گفت‌وگو با مشاور'),
-              subtitle: widget.simulation ? 'گفت‌وگوی تمرینی روی گوشی'
-                  : _local ? 'صدایت را روی گوشی ضبط کن.'
-                  : _offline ? 'آفلاین · پیام‌های ذخیره‌شده' : _assignment == null ? null : 'پیام‌ها، برنامه و بازخورد',
-              art: CircleAvatar(radius: 26, backgroundColor: Theme.of(context).colorScheme.surface,
-                child: Icon(_recording ? Icons.mic : Icons.forum_rounded, color: Theme.of(context).colorScheme.secondary)),
-            ),
-            Wrap(spacing: 8, runSpacing: 4, children: [
-              if (_plan == null)
-                FilledButton.tonalIcon(
-                onPressed: _recording || _audioBusy ? null : _openPlan,
-                icon: const Icon(Icons.calendar_month_outlined),
-                label: Text(_local && !widget.simulation ? 'برنامهٔ شخصی' : 'برنامهٔ امروز و هفته'),
-              ),
-              if (_local && !widget.simulation)
-                OutlinedButton.icon(onPressed: () => _details('برنامهٔ مشاور', [_requiresAccount]),
-                  icon: const Icon(Icons.assignment_outlined), label: const Text('برنامهٔ مشاور')),
-              OutlinedButton.icon(onPressed: _recording || _audioBusy ? null : _showMeetings,
-                icon: const Icon(Icons.event_outlined), label: const Text('جلسات مشاوره')),
-              OutlinedButton.icon(onPressed: _recording || _audioBusy ? null : _showFeedback,
-                  icon: const Icon(Icons.rate_review_outlined), label: const Text('بازخوردهای مشاور')),
-            ]),
-            if (_busy && !_confirming) const LinearProgressIndicator(),
-            if (_refreshing)
-              const LinearProgressIndicator(
-                  semanticsLabel: 'دریافت پیام و برنامه'),
-            if (_plan case final Map<String, dynamic> plan)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(plan['title']?.toString() ?? 'برنامهٔ مشاور'),
-                subtitle: Text(plan['received_at'] == null
-                    ? 'در انتظار تأیید دریافت'
-                    : 'دریافت برنامه تأیید شد'),
-                leading: const WorldMark(World.calendar, size: 33),
-                trailing: const Icon(Icons.chevron_left_rounded),
-                onTap: _recording || _audioBusy ? null : _openPlan,
-              ),
-            if (!_local && _offline)
-              TextButton(
-                onPressed: _refreshing || _recording || _audioBusy
-                    ? null
-                    : _checkConnection,
-                child: const Text('بررسی اتصال سامانه'),
-              ),
-            if (_notice != null)
-              Semantics(liveRegion: true, child: Text(_notice!)),
-            if (_local && widget.onSignIn != null)
-              TextButton(
-                  onPressed: widget.onSignIn,
-                  child: const Text('رفتن به ورود دانش‌آموز')),
-            if (!_local && _ready && _draft == null && !_recording)
-              TextButton(
-                onPressed: _busy || _audioBusy || _attachment != null
-                    ? null
-                    : _importLocalDraft,
-                child: const Text('آوردن پیش‌نویس محلی'),
-              ),
-            if (_ready && assignmentId == null && !_local)
-              const Text(
-                'برای ارسال پیام، حساب باید مشاور تخصیص‌یافته داشته باشد.',
-              ),
-            if (messages.isNotEmpty) const ApexSection('پیام‌ها و پاسخ‌ها'),
-            if (messages.isEmpty && _ready && !_local && assignmentId != null)
-              const Text('اولین پیام را برای مشاورت بنویس.'),
-            if (messages.length > _shownMessages)
-              TextButton(onPressed: () => setState(() => _shownMessages += 15),
-                child: const Text('پیام‌های قبلی')),
-            for (final item in widget.simulation
-                ? messages.skip((messages.length - _shownMessages).clamp(0, messages.length))
-                : messages.take(_shownMessages).toList().reversed)
-              _AdvisorBubble(
-                outgoing: item['author'] == 'student',
-                child: ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: WorldMark(
-                    item['author'] == 'student'
-                        ? World.sanctuary
-                        : World.advisor,
-                    size: 32,
-                  ),
-                  title: Text(
-                    item['text'] == ''
-                        ? (item['attachment_type'] != null
-                            ? 'پیوست'
-                            : 'گزارش صوتی ارسال‌شده')
-                        : item['text'] as String,
-                  ),
-                  onTap: !_local && item['author'] == 'counselor' && item.containsKey('read_at') &&
-                      item['read_at'] == null && item['id'] is int ? () => _markRead(item['id'] as int) : null,
-                  subtitle: Text(item['read_at'] != null ? 'خوانده شد' :
-                      item['author'] == 'counselor' && item.containsKey('read_at') ? 'برای تأیید خواندن لمس کن' :
-                      item['author'] == 'student'
-                      ? (widget.simulation ? 'شما · نمونه' : 'شما · ثبت در سامانه')
-                      : 'پاسخ مشاور'),
-                  trailing: _mediaAction(item),
-                ),
-              ),
-            if (_ready) ...[
-              ApexSection(_local && !widget.simulation ? 'گزارش صوتی محلی' : 'پیام تازه'),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (!_local || widget.simulation) ...[
-                        TextField(
-                          controller: _text,
-                          enabled: !_busy,
-                          minLines: 1,
-                          maxLines: 4,
-                          maxLength: 1000,
-                          decoration:
-                              const InputDecoration(hintText: 'پیامت را بنویس', prefixIcon: Icon(Icons.edit_outlined)),
-                        ),
-                        ValueListenableBuilder<TextEditingValue>(
-                          valueListenable: _text,
-                          builder: (context, value, _) => Wrap(
-                            spacing: 8,
-                            runSpacing: 4,
-                            children: [
-                              if (value.text.trim().isEmpty)
-                                for (final (label, text) in const [
-                                  (
-                                    'قدم بعدی',
-                                    'برای ادامهٔ مطالعه از کدام قدم شروع کنم؟'
+      body: DecoratedBox(
+          decoration: BoxDecoration(
+              gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                c.surfaceContainerLow,
+                Color.alphaBlend(c.secondary.withValues(alpha: .08), c.surface)
+              ])),
+          child: SafeArea(
+              top: false,
+              bottom: widget.navigation == null,
+              child: LayoutBuilder(builder: (_, box) {
+                final compact = typing || box.maxHeight < 400;
+                return Column(children: [
+                  if (!typing)
+                    ConstrainedBox(
+                        constraints: BoxConstraints(
+                            maxHeight: box.maxHeight * (compact ? .28 : .38)),
+                        child: SingleChildScrollView(
+                            padding: const EdgeInsets.fromLTRB(12, 2, 12, 4),
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Wrap(spacing: 8, runSpacing: 4, children: [
+                                    if (_plan == null)
+                                      FilledButton.tonalIcon(
+                                        onPressed: _recording || _audioBusy
+                                            ? null
+                                            : _openPlan,
+                                        icon: const Icon(
+                                            Icons.calendar_month_outlined),
+                                        label: Text(_local && !widget.simulation
+                                            ? 'برنامهٔ شخصی'
+                                            : 'برنامهٔ امروز و هفته'),
+                                      ),
+                                    if (_local && !widget.simulation)
+                                      OutlinedButton.icon(
+                                          onPressed: () => _details(
+                                              'برنامهٔ مشاور',
+                                              [_requiresAccount]),
+                                          icon: const Icon(
+                                              Icons.assignment_outlined),
+                                          label: const Text('برنامهٔ مشاور')),
+                                    OutlinedButton.icon(
+                                        onPressed: _recording || _audioBusy
+                                            ? null
+                                            : _showMeetings,
+                                        icon: const Icon(Icons.event_outlined),
+                                        label: const Text('جلسات مشاوره')),
+                                    OutlinedButton.icon(
+                                        onPressed: _recording || _audioBusy
+                                            ? null
+                                            : _showFeedback,
+                                        icon: const Icon(
+                                            Icons.rate_review_outlined),
+                                        label: const Text('بازخوردهای مشاور')),
+                                  ]),
+                                  if (_plan
+                                      case final Map<String, dynamic> plan)
+                                    ListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      title: Text(plan['title']?.toString() ??
+                                          'برنامهٔ مشاور'),
+                                      subtitle: Text(plan['received_at'] == null
+                                          ? 'در انتظار تأیید دریافت'
+                                          : 'دریافت برنامه تأیید شد'),
+                                      leading: const WorldMark(World.calendar,
+                                          size: 33),
+                                      trailing: const Icon(
+                                          Icons.chevron_left_rounded),
+                                      onTap: _recording || _audioBusy
+                                          ? null
+                                          : _openPlan,
+                                    ),
+                                ]))),
+                  if (_busy && !_confirming) const LinearProgressIndicator(),
+                  if (_refreshing)
+                    const LinearProgressIndicator(
+                        semanticsLabel: 'دریافت پیام و برنامه'),
+                  Expanded(
+                      child: SingleChildScrollView(
+                          reverse: chat,
+                          keyboardDismissBehavior:
+                              ScrollViewKeyboardDismissBehavior.onDrag,
+                          padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (_local && widget.onSignIn != null)
+                                  TextButton(
+                                      onPressed: widget.onSignIn,
+                                      child:
+                                          const Text('رفتن به ورود دانش‌آموز')),
+                                if (_ready && assignmentId == null && !_local)
+                                  const Text(
+                                    'برای ارسال پیام، حساب باید مشاور تخصیص‌یافته داشته باشد.',
                                   ),
-                                  ('رفع اشکال', 'در این مبحث گیر کرده‌ام: '),
-                                  (
-                                    'بازخورد برنامه',
-                                    'برای اجرای برنامه این هفته، به راهنمایی دربارهٔ این مورد نیاز دارم: '
+                                if (messages.isEmpty &&
+                                    _ready &&
+                                    !_local &&
+                                    assignmentId != null)
+                                  const Text(
+                                      'اولین پیام را برای مشاورت بنویس.'),
+                                if (messages.length > _shownMessages)
+                                  TextButton(
+                                      onPressed: () =>
+                                          setState(() => _shownMessages += 15),
+                                      child: const Text('پیام‌های قبلی')),
+                                for (final item in shown)
+                                  _AdvisorBubble(
+                                    item: item,
+                                    simulation: widget.simulation,
+                                    media: _mediaAction(item),
+                                    onRead: !_local &&
+                                            item['author'] == 'counselor' &&
+                                            item.containsKey('read_at') &&
+                                            item['read_at'] == null &&
+                                            item['id'] is int
+                                        ? () => _markRead(item['id'] as int)
+                                        : null,
                                   ),
-                                ])
-                                  ActionChip(
-                                    label: Text(label),
-                                    onPressed: _busy
+                                if (queue.isNotEmpty) ...[
+                                  ApexSection('در انتظار ارسال',
+                                      detail:
+                                          '${fa(queue.length)} پیام روی گوشی در صف است.'),
+                                  if (!_local)
+                                    OutlinedButton.icon(
+                                      onPressed: _busy ||
+                                              _refreshing ||
+                                              _recording ||
+                                              _audioBusy
+                                          ? null
+                                          : _refresh,
+                                      icon: const Icon(Icons.sync_rounded),
+                                      label:
+                                          const Text('تلاش دوباره برای ارسال'),
+                                    ),
+                                ],
+                                for (final item in queue)
+                                  ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    title: Text(
+                                      item['audio'] == null
+                                          ? (item['attachment'] != null
+                                              ? 'پیوست'
+                                              : item['text'] as String)
+                                          : 'گزارش صوتی',
+                                    ),
+                                    subtitle: Text(
+                                      item['assignment_id'] == assignmentId
+                                          ? (_offline
+                                              ? 'در انتظار اتصال یا تلاش دوباره'
+                                              : 'در صف ارسال')
+                                          : 'متعلق به تخصیص قبلی مشاور',
+                                    ),
+                                    leading: item['audio'] == null
                                         ? null
-                                        : () {
-                                            _text.value = TextEditingValue(
-                                              text: text,
-                                              selection:
-                                                  TextSelection.collapsed(
-                                                      offset: text.length),
-                                            );
-                                          },
+                                        : IconButton(
+                                            tooltip: 'پخش پیام در صف',
+                                            onPressed: _recording || _audioBusy
+                                                ? null
+                                                : () => _play(base64Decode(
+                                                    item['audio'] as String)),
+                                            icon: const Icon(Icons.play_arrow),
+                                          ),
+                                    trailing: IconButton(
+                                      tooltip: 'حذف از صف',
+                                      onPressed: _busy || _refreshing
+                                          ? null
+                                          : () => _discardQueued(
+                                              item['event_id'] as String),
+                                      icon: const Icon(Icons.delete_outline),
+                                    ),
                                   ),
-                              if (value.text.isEmpty && savedText != null)
-                                TextButton(
-                                  onPressed: _busy
-                                      ? null
-                                      : () => _text.text = savedText,
-                                  child: const Text('باز کردن پیش‌نویس'),
-                                ),
-                              if (assignmentId is int &&
-                                  value.text.trim().isNotEmpty &&
-                                  value.text.trim() != savedText)
-                                TextButton.icon(
-                                  onPressed: _busy || !_storageAvailable
-                                      ? null
-                                      : () => _saveTextDraft(assignmentId),
-                                  icon: const Icon(Icons.save_outlined),
-                                  label: const Text('ذخیرهٔ پیش‌نویس'),
-                                ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                      ],
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          if (_draft == null && _attachment == null)
-                            FilledButton.icon(
-                              onPressed: _audioBusy || _busy
-                                  ? null
-                                  : _recording
-                                      ? _stopRecording
-                                      : _startRecording,
-                              icon: Icon(
-                                _recording
-                                    ? Icons.stop_circle_outlined
-                                    : Icons.mic_none,
-                              ),
-                              label: Text(
-                                _recording
-                                    ? 'پایان ضبط'
-                                    : 'ضبط صدا، تا ۳ دقیقه',
-                              ),
-                            ),
-                          if (_draft case final Uint8List audio) ...[
-                            TextButton(
-                              onPressed:
-                                  _busy || _audioBusy ? null : _startRecording,
-                              child: const Text('ضبط مجدد'),
-                            ),
-                            OutlinedButton.icon(
-                              onPressed: _busy || _audioBusy
-                                  ? null
-                                  : _playing
-                                      ? _stopPreview
-                                      : () => _play(audio),
-                              icon: const Icon(Icons.play_arrow),
-                              label: Text(_playing ? 'توقف پخش' : 'پیش‌نمایش'),
-                            ),
-                            TextButton(
-                              onPressed:
-                                  _busy || _audioBusy ? null : _deleteDraft,
-                              child: const Text('حذف ضبط'),
-                            ),
-                          ],
-                          if (!_local && _draft == null && !_recording)
-                            OutlinedButton.icon(
-                              onPressed:
-                                  _busy || _audioBusy ? null : _pickAttachment,
-                              icon: const Icon(Icons.attach_file),
-                              label: const Text('تصویر یا PDF'),
-                            ),
-                          if (_attachmentName case final String name)
-                            InputChip(
-                              label: Text(
-                                name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              onDeleted: _busy
-                                  ? null
-                                  : () => setState(() {
-                                        _attachment = null;
-                                        _attachmentName = null;
-                                      }),
-                            ),
-                          if (!_local || widget.simulation)
-                            FilledButton.icon(
-                              icon: const Icon(Icons.send_rounded),
-                              onPressed: _busy || _audioBusy || _recording
-                                  ? null
-                                  : _enqueue,
-                              label: Text(widget.simulation ? 'ارسال آزمایشی' : 'ارسال به مشاور'),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              if (_local && !widget.simulation)
-                TextButton(
-                  onPressed:
-                      _busy || _audioBusy || _recording ? null : _enqueue,
-                  child: const Text('شرایط ارسال به مشاور'),
-                ),
-            ],
-            if (queue.isNotEmpty) ...[
-              ApexSection('در انتظار ارسال',
-                  detail: '${fa(queue.length)} پیام روی گوشی در صف است.'),
-              if (!_local)
-                OutlinedButton.icon(
-                  onPressed: _busy || _refreshing || _recording || _audioBusy
-                      ? null
-                      : _refresh,
-                  icon: const Icon(Icons.sync_rounded),
-                  label: const Text('تلاش دوباره برای ارسال'),
-                ),
-            ],
-            for (final item in queue)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(
-                  item['audio'] == null
-                      ? (item['attachment'] != null
-                          ? 'پیوست'
-                          : item['text'] as String)
-                      : 'گزارش صوتی',
-                ),
-                subtitle: Text(
-                  item['assignment_id'] == assignmentId
-                      ? (_offline
-                          ? 'در انتظار اتصال یا تلاش دوباره'
-                          : 'در صف ارسال')
-                      : 'متعلق به تخصیص قبلی مشاور',
-                ),
-                leading: item['audio'] == null
-                    ? null
-                    : IconButton(
-                        tooltip: 'پخش پیام در صف',
-                        onPressed: _recording || _audioBusy
-                            ? null
-                            : () =>
-                                _play(base64Decode(item['audio'] as String)),
-                        icon: const Icon(Icons.play_arrow),
-                      ),
-                trailing: IconButton(
-                  tooltip: 'حذف از صف',
-                  onPressed: _busy || _refreshing
-                      ? null
-                      : () => _discardQueued(item['event_id'] as String),
-                  icon: const Icon(Icons.delete_outline),
-                ),
-              ),
-          ],
-        ),
-      ),
+                                if (!_local && _offline)
+                                  TextButton(
+                                    onPressed:
+                                        _refreshing || _recording || _audioBusy
+                                            ? null
+                                            : _checkConnection,
+                                    child: const Text('بررسی اتصال سامانه'),
+                                  ),
+                                if (_notice != null)
+                                  Semantics(
+                                      liveRegion: true, child: Text(_notice!)),
+                              ]))),
+                  if (_ready)
+                    ConstrainedBox(
+                        constraints: BoxConstraints(
+                            maxHeight: box.maxHeight * (typing ? .67 : .50)),
+                        child: Material(
+                            color: c.surface,
+                            elevation: 4,
+                            shadowColor: c.shadow.withValues(alpha: .2),
+                            borderRadius: const BorderRadius.vertical(
+                                top: Radius.circular(22)),
+                            child: SingleChildScrollView(
+                                reverse: true,
+                                padding:
+                                    const EdgeInsets.fromLTRB(10, 4, 10, 9),
+                                child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (!chat)
+                                        const ApexSection('گزارش صوتی محلی'),
+                                      if (chat)
+                                        ValueListenableBuilder<
+                                            TextEditingValue>(
+                                          valueListenable: _text,
+                                          builder: (context, value, _) =>
+                                              SingleChildScrollView(
+                                                  scrollDirection:
+                                                      Axis.horizontal,
+                                                  child: Wrap(
+                                                    spacing: 8,
+                                                    runSpacing: 4,
+                                                    children: [
+                                                      if (value.text.isEmpty &&
+                                                          savedText != null)
+                                                        TextButton(
+                                                            onPressed: _busy
+                                                                ? null
+                                                                : () => _text
+                                                                        .text =
+                                                                    savedText,
+                                                            child: const Text(
+                                                                'باز کردن پیش‌نویس')),
+                                                      if (!compact &&
+                                                          value.text
+                                                              .trim()
+                                                              .isEmpty)
+                                                        for (final (label, text)
+                                                            in const [
+                                                          (
+                                                            'قدم بعدی',
+                                                            'برای ادامهٔ مطالعه از کدام قدم شروع کنم؟'
+                                                          ),
+                                                          (
+                                                            'رفع اشکال',
+                                                            'در این مبحث گیر کرده‌ام: '
+                                                          ),
+                                                          (
+                                                            'بازخورد برنامه',
+                                                            'برای اجرای برنامه این هفته، به راهنمایی دربارهٔ این مورد نیاز دارم: '
+                                                          ),
+                                                        ])
+                                                          ActionChip(
+                                                            label: Text(label),
+                                                            onPressed: _busy
+                                                                ? null
+                                                                : () {
+                                                                    _text.value =
+                                                                        TextEditingValue(
+                                                                      text:
+                                                                          text,
+                                                                      selection:
+                                                                          TextSelection.collapsed(
+                                                                              offset: text.length),
+                                                                    );
+                                                                  },
+                                                          ),
+                                                      if (assignmentId is int &&
+                                                          value.text
+                                                              .trim()
+                                                              .isNotEmpty &&
+                                                          value.text.trim() !=
+                                                              savedText)
+                                                        TextButton.icon(
+                                                          onPressed: _busy ||
+                                                                  !_storageAvailable
+                                                              ? null
+                                                              : () => _saveTextDraft(
+                                                                  assignmentId),
+                                                          icon: const Icon(Icons
+                                                              .save_outlined),
+                                                          label: const Text(
+                                                              'ذخیرهٔ پیش‌نویس'),
+                                                        ),
+                                                    ],
+                                                  )),
+                                        ),
+                                      if (_draft != null ||
+                                          _attachmentName != null)
+                                        Wrap(spacing: 6, children: [
+                                          if (_draft
+                                              case final Uint8List audio) ...[
+                                            TextButton(
+                                              onPressed: _busy || _audioBusy
+                                                  ? null
+                                                  : _startRecording,
+                                              child: const Text('ضبط مجدد'),
+                                            ),
+                                            OutlinedButton.icon(
+                                              onPressed: _busy || _audioBusy
+                                                  ? null
+                                                  : _playing
+                                                      ? _stopPreview
+                                                      : () => _play(audio),
+                                              icon:
+                                                  const Icon(Icons.play_arrow),
+                                              label: Text(_playing
+                                                  ? 'توقف پخش'
+                                                  : 'پیش‌نمایش'),
+                                            ),
+                                            TextButton(
+                                              onPressed: _busy || _audioBusy
+                                                  ? null
+                                                  : _deleteDraft,
+                                              child: const Text('حذف ضبط'),
+                                            ),
+                                          ],
+                                          if (_attachmentName
+                                              case final String name)
+                                            InputChip(
+                                              label: Text(
+                                                name,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                              onDeleted: _busy
+                                                  ? null
+                                                  : () => setState(() {
+                                                        _attachment = null;
+                                                        _attachmentName = null;
+                                                      }),
+                                            ),
+                                        ]),
+                                      Row(children: [
+                                        if (!chat && _draft == null)
+                                          Expanded(
+                                              child: FilledButton.tonalIcon(
+                                                  onPressed: _audioBusy || _busy
+                                                      ? null
+                                                      : _recording
+                                                          ? _stopRecording
+                                                          : _startRecording,
+                                                  icon: Icon(_recording
+                                                      ? Icons
+                                                          .stop_circle_outlined
+                                                      : Icons.mic_none),
+                                                  label: Text(_recording
+                                                      ? 'پایان ضبط'
+                                                      : 'ضبط صدا، تا ۳ دقیقه'))),
+                                        if (chat) ...[
+                                          if (_draft == null &&
+                                              _attachment == null)
+                                            IconButton.filledTonal(
+                                                tooltip: _recording
+                                                    ? 'پایان ضبط'
+                                                    : 'ضبط صدا، تا ۳ دقیقه',
+                                                onPressed: _audioBusy || _busy
+                                                    ? null
+                                                    : _recording
+                                                        ? _stopRecording
+                                                        : _startRecording,
+                                                icon: Icon(
+                                                    _recording
+                                                        ? Icons
+                                                            .stop_circle_outlined
+                                                        : Icons.mic_none,
+                                                    color: _recording
+                                                        ? c.error
+                                                        : c.secondary)),
+                                          Expanded(
+                                              child: TextField(
+                                                  controller: _text,
+                                                  enabled: !_busy,
+                                                  minLines: 1,
+                                                  maxLines: compact ? 2 : 4,
+                                                  maxLength: 1000,
+                                                  keyboardType:
+                                                      TextInputType.multiline,
+                                                  decoration: InputDecoration(
+                                                      counterText: '',
+                                                      hintText: _recording
+                                                          ? 'در حال ضبط…'
+                                                          : 'پیامت را بنویس',
+                                                      suffixIcon: !_local &&
+                                                              _draft == null &&
+                                                              !_recording
+                                                          ? IconButton(
+                                                              tooltip:
+                                                                  'تصویر یا PDF',
+                                                              icon: const Icon(Icons
+                                                                  .attach_file_rounded),
+                                                              onPressed: _busy ||
+                                                                      _audioBusy
+                                                                  ? null
+                                                                  : _pickAttachment)
+                                                          : null))),
+                                          IconButton.filled(
+                                              tooltip: widget.simulation
+                                                  ? 'ارسال آزمایشی'
+                                                  : 'ارسال به مشاور',
+                                              icon: const Icon(
+                                                  Icons.send_rounded),
+                                              onPressed: _busy ||
+                                                      _audioBusy ||
+                                                      _recording
+                                                  ? null
+                                                  : _enqueue)
+                                        ]
+                                      ]),
+                                      if (!chat)
+                                        TextButton(
+                                            onPressed: _busy ||
+                                                    _audioBusy ||
+                                                    _recording
+                                                ? null
+                                                : _enqueue,
+                                            child: const Text(
+                                                'شرایط ارسال به مشاور')),
+                                    ])))),
+                ]);
+              }))),
     );
   }
 }
 
 class _AdvisorBubble extends StatelessWidget {
-  const _AdvisorBubble({required this.outgoing, required this.child});
+  const _AdvisorBubble(
+      {required this.item,
+      required this.onRead,
+      required this.media,
+      required this.simulation});
+  final Map<String, dynamic> item;
+  final Widget? media;
+  final bool simulation;
+  final VoidCallback? onRead;
 
-  final bool outgoing;
-  final Widget child;
+  String? _stamp() {
+    final raw = item['created_at']?.toString();
+    if (raw == null) return null;
+    final instant = DateTime.tryParse(raw);
+    if (instant == null) return null;
+    // SQLite CURRENT_TIMESTAMP is UTC without an explicit zone.
+    final date =
+        (!instant.isUtc ? DateTime.tryParse('${raw}Z') : instant)?.toLocal();
+    if (date == null) return null;
+    final day = Jalali.fromDateTime(date);
+    final time = fa(
+        '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}');
+    return DateUtils.isSameDay(date, DateTime.now())
+        ? time
+        : '${fa(day.day)} ${day.formatter.mN} · $time';
+  }
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Padding(
-      padding: EdgeInsetsDirectional.fromSTEB(
-        outgoing ? 0 : 30,
-        5,
-        outgoing ? 30 : 0,
-        5,
-      ),
-      child: Material(
-        color: outgoing ? colors.secondaryContainer : colors.surface,
-        shape: RoundedRectangleBorder(
-          side: BorderSide(color: colors.outlineVariant),
-          borderRadius: BorderRadiusDirectional.only(
-            topStart: const Radius.circular(20),
-            topEnd: const Radius.circular(20),
-            bottomStart: Radius.circular(outgoing ? 5 : 20),
-            bottomEnd: Radius.circular(outgoing ? 20 : 5),
-          ),
-        ),
+    final theme = Theme.of(context);
+    final c = theme.colorScheme;
+    final outgoing = item['author'] == 'student';
+    final read = item['read_at'] != null;
+    final stamp = _stamp();
+    final foreground = outgoing ? c.onPrimary : c.onSurface;
+    final shape = BorderRadiusDirectional.only(
+        topStart: const Radius.circular(19),
+        topEnd: const Radius.circular(19),
+        bottomStart: Radius.circular(outgoing ? 4 : 19),
+        bottomEnd: Radius.circular(outgoing ? 19 : 4));
+    return Align(
+        alignment: outgoing
+            ? AlignmentDirectional.centerStart
+            : AlignmentDirectional.centerEnd,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: ListTileTheme.merge(
-            textColor: outgoing
-                ? colors.onSecondaryContainer
-                : colors.onSurface,
-            iconColor: outgoing
-                ? colors.onSecondaryContainer
-                : colors.onSurface,
-            child: child,
-          ),
-        ),
-      ),
-    );
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: ConstrainedBox(
+                constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width * .81),
+                child: Material(
+                    color: outgoing ? c.primary : c.surface,
+                    shape: RoundedRectangleBorder(borderRadius: shape),
+                    elevation: 1,
+                    shadowColor: c.shadow.withValues(alpha: .14),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                        onTap: onRead,
+                        child: Padding(
+                            padding: const EdgeInsets.fromLTRB(13, 10, 13, 7),
+                            child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                      item['text'] == ''
+                                          ? (item['attachment_type'] != null
+                                              ? 'پیوست'
+                                              : 'گزارش صوتی ارسال‌شده')
+                                          : item['text'] as String,
+                                      style: theme.textTheme.bodyLarge
+                                          ?.copyWith(color: foreground)),
+                                  if (media != null)
+                                    IconTheme(
+                                        data: IconThemeData(color: foreground),
+                                        child: media!),
+                                  const SizedBox(height: 4),
+                                  DefaultTextStyle(
+                                      style: theme.textTheme.labelSmall!
+                                          .copyWith(
+                                              color: foreground.withValues(
+                                                  alpha: .88)),
+                                      child: Wrap(
+                                          spacing: 5,
+                                          crossAxisAlignment:
+                                              WrapCrossAlignment.center,
+                                          children: [
+                                            if (stamp != null)
+                                              Text(stamp,
+                                                  textDirection:
+                                                      TextDirection.ltr),
+                                            if (outgoing)
+                                              Icon(
+                                                  read
+                                                      ? Icons.done_all_rounded
+                                                      : Icons.done_rounded,
+                                                  size: 16,
+                                                  color: foreground),
+                                            if (read)
+                                              const Text('خوانده شد')
+                                            else if (onRead != null)
+                                              Text('برای تأیید خواندن لمس کن',
+                                                  style: TextStyle(
+                                                      color: c.secondary))
+                                            else if (outgoing)
+                                              Text(simulation
+                                                  ? 'شما · نمونه'
+                                                  : 'شما · ثبت در سامانه')
+                                            else
+                                              const Text('پاسخ مشاور'),
+                                          ]))
+                                ])))))));
   }
 }

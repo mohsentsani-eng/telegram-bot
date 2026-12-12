@@ -96,9 +96,9 @@ void main() {
     ));
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
-    await tester.tap(find.text('ضبط صدا، تا ۳ دقیقه'));
+    await tester.tap(find.byTooltip('ضبط صدا، تا ۳ دقیقه'));
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('پایان ضبط'), findsOneWidget);
+    expect(find.byTooltip('پایان ضبط'), findsOneWidget);
     final aac = base64Decode('//FgQAOf/N4CAExhdmM2MS4xOS4xMDEAAjBADg==');
     recorder.samples.add(aac);
     await tester.pump();
@@ -107,7 +107,7 @@ void main() {
       200,
     ));
     await tester.pump(const Duration(milliseconds: 100));
-    await tester.tap(find.text('پایان ضبط'));
+    await tester.tap(find.byTooltip('پایان ضبط'));
     await tester
         .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 15)));
     await tester.pumpAndSettle();

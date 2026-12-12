@@ -50,7 +50,7 @@ void main() {
       fail('Missing widget: $target; visible labels: $labels');
     }
     Future<void> click(String text) async {
-      final target = find.text(text);
+      final target = text=='ارسال به مشاور' ? find.byTooltip(text) : find.text(text);
       await waitWidget(target);
       await tester.ensureVisible(target);
       await tester.pump(const Duration(milliseconds: 100));

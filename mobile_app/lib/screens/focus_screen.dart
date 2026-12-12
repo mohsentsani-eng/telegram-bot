@@ -452,9 +452,12 @@ class _FocusRoom extends StatelessWidget {
                     duration: motionDuration(context, 740),
                     builder: (_, value, __) => SizedBox(
                       height: compact ? 80 : 116,
-                      child: FittedBox(child: CustomPaint(
-                        size: const Size(188, 116),
-                        painter: _FocusSeedling(value, colors),
+                      child: FittedBox(child:MotionBeat(
+                        event:(value*4).floor(),playOnMount:false,milliseconds:920,
+                        builder:(_,phase,child)=>Transform.rotate(
+                          angle:.095*math.sin(phase*math.pi*2)*(1-phase),
+                          alignment:Alignment.bottomCenter,child:child),
+                        child:CustomPaint(size:const Size(188,116),painter:_FocusSeedling(value,colors)),
                       )),
                     ),
                   ),
@@ -531,6 +534,10 @@ class _FocusSeedling extends CustomPainter {
     final bloom = ((progress - .82) / .18).clamp(0.0, 1.0);
     if (bloom > 0) {
       final center = tip.translate(0, -6);
+      for (int i=0;i<7;i++){
+        final pos=center+Offset.fromDirection(math.pi*i/6,30+10*bloom);
+        canvas.drawCircle(pos,2.4*bloom,Paint()..color=const Color(0xffffda63));
+      }
       for (var i = 0; i < 6; i++) {
         canvas.drawCircle(center + Offset.fromDirection(i * math.pi / 3, 7 * bloom),
             5.5 * bloom, Paint()..color = const Color(0xfffffcda));

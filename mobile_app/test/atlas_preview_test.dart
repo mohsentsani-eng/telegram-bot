@@ -49,9 +49,9 @@ void main() {
         final day = DateTime.now().toIso8601String().substring(0, 10);
         final fixture = jsonEncode({
           'studentName': 'رها', 'studentGrade': '۹', 'studentTrack': '',
-          'tasks': [{'date': day, 'title': 'مرور علوم', 'done': false, 'plannedMinutes': 25},
-            {'date': day, 'title': 'ریاضی', 'done': false, 'plannedMinutes': 20},
-            {'date': day, 'title': 'ادبیات فارسی', 'done': true, 'plannedMinutes': 15}],
+          'tasks': [{'date': day, 'title': 'مرور علوم', 'id':'science','startMinute':960,'done': false, 'plannedMinutes': 25},
+            {'date': day, 'title': 'ریاضی', 'id':'math','startMinute':1020,'done': false, 'plannedMinutes': 20},
+            {'date': day, 'title': 'ادبیات فارسی','id':'reading','startMinute':910, 'done': true, 'plannedMinutes': 15}],
           'reports': [{'date': day, 'subject': 'علوم', 'minutes': 15, 'tests': 3, 'satisfaction': 7, 'mood': 3, 'stress': 2}],
         });
         FlutterSecureStorage.setMockInitialValues({});
@@ -68,7 +68,7 @@ void main() {
         }
         Future<void> check(String page) async {
           expect(tester.takeException(), isNull);
-          if (capture && (size.width == 390 || (size.width == 320 && ['home','focus','login','report'].contains(page)))) {
+          if (capture && (size.width == 390 || (size.width == 320 && ['home','focus','login','report','advisor-account'].contains(page)))) {
             final context = tester.element(find.byType(Scaffold).first);
             for (final image in tester.widgetList<Image>(find.byType(Image))) {
               await tester.runAsync(() => precacheImage(image.image, context));
@@ -113,7 +113,9 @@ void main() {
               'counselor' => {'assignment': {'id': 7, 'name': 'مشاور آزمایشی'},
                               'plan': {'id': 1, 'title': 'برنامهٔ مرور علوم'}},
               'messages' => {'assignment_id': 7, 'messages': [
-                {'id': 11, 'author': 'counselor', 'text': 'تمرین امروز چطور پیش رفت؟', 'read_at': null}
+                {'id': 11, 'author': 'counselor', 'text': 'تمرین امروز چطور پیش رفت؟', 'read_at': null,'created_at':'2026-12-10 15:10:00'},
+                {'id':10,'author':'student','text':'با یک نوبت کوتاه شروع کردم. الان تمرکزم بهتره.','read_at':'2026-12-10 15:08:00','created_at':'2026-12-10 15:07:00'},
+                {'id':9,'author':'counselor','text':'سلام رها، برنامهٔ این هفته رو فرستادم. امروز از مرور علوم شروع کنیم؟','read_at':'2026-12-10 15:05:00','created_at':'2026-12-10 15:04:00'}
               ]},
               'feedback' => {'feedback': [{'subject': 'علوم', 'message': 'مثال دوم را دوباره مرور کن.'}]},
               _ => throw StateError('Unexpected fixture request'),
