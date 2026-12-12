@@ -273,7 +273,7 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.fromLTRB(16,16,16,28+MediaQuery.paddingOf(context).bottom),
         children: [
           LearningLandmark(
             world: World.calendar,
@@ -389,17 +389,19 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
           const ApexSection('برنامهٔ شخصی دانش‌آموز'),
           if (_personalReadFailed) const Text('خواندن برنامهٔ شخصی از گوشی ممکن نشد.'),
           for (final task in _personalTasks.where((task) => selectedDate == null || task['date'] == _dateKey(selectedDate)))
-            ListTile(
-              leading: Icon(task['done'] == true ? Icons.check_circle_outline : Icons.person_outline),
+            Card(color: Lesson.of(task['title'].toString()).paper(context),child: ListTile(
+              leading: SubjectMark(task['title'].toString()),
+              trailing: Icon(task['done'] == true ? Icons.check_circle_outline : Icons.person_outline),
               title: Text(task['title']?.toString() ?? ''),
               subtitle: Text('شخصی · ${_taskDate(task['date']?.toString() ?? '')}'),
-            ),
+            )),
           const ApexSection('برنامهٔ ارسالی مشاور'),
           for (final block in schedule.cast<List<dynamic>>().where(
             (block) => selectedDate == null ||
                 block[0].toString().replaceAll('سه شنبه', 'سه‌شنبه') == _dayName(selectedDate),
           ))
             Card(
+              color: Lesson.of(block[3].toString()).paper(context),
               child: ListTile(
                 leading: SubjectMark(block[3].toString()),
                 title: Text(block[3].toString()),
@@ -486,8 +488,8 @@ class _DailyReportScreenState extends State<DailyReportScreen>
   final _store = MobileAuthService().activityStore();
   final _subject = TextEditingController();
   String _activityType = 'study';
-  final _minutes = TextEditingController(text: '45');
-  final _tests = TextEditingController(text: '0');
+  final _minutes = TextEditingController(text: '۴۵');
+  final _tests = TextEditingController(text: '۰');
   List<Map<String, dynamic>> _feedback = [];
   bool _feedbackLoading = false;
   bool _feedbackUnavailable = false;
@@ -505,7 +507,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    if (widget.timerMinutes != null) _minutes.text = widget.timerMinutes.toString();
+    if (widget.timerMinutes != null) _minutes.text = fa(widget.timerMinutes);
     if (widget.timerSubject != null) _subject.text = widget.timerSubject!;
     _tests.addListener(_paceChanged);
     _minutes.addListener(_paceChanged);
@@ -519,7 +521,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
     if (widget.active && !oldWidget.active) unawaited(_loadFeedback());
     if (widget.timerRevision != oldWidget.timerRevision &&
         widget.timerMinutes != null) {
-      _minutes.text = widget.timerMinutes.toString();
+      _minutes.text = fa(widget.timerMinutes);
       if (widget.timerSubject != null) _subject.text = widget.timerSubject!;
     }
   }
@@ -671,7 +673,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
       if (widget.active) unawaited(_loadFeedback());
       if (!quiet)
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$count فعالیت با سرور همگام شد.')),
+          SnackBar(content: Text('${fa(count)} فعالیت با سرور همگام شد.')),
         );
     } catch (_) {
       final updated = await _store.read(_studentId!);
@@ -701,7 +703,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('ثبت مطالعه')),
     body: ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+      padding: EdgeInsets.fromLTRB(16, 8, 16, 28+MediaQuery.paddingOf(context).bottom),
       children: [
         Card(
           child: Padding(
@@ -754,7 +756,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
               ),
               MinuteChoices(
                 selected: int.tryParse(latinDigits(_minutes.text.trim())),
-                onSelect: (value) => setState(() => _minutes.text = value.toString()),
+                onSelect: (value) => setState(() => _minutes.text = fa(value)),
               ),
               const SizedBox(height: 10),
               Row(
@@ -889,20 +891,11 @@ class _DailyReportScreenState extends State<DailyReportScreen>
         controller: controller,
         keyboardType: TextInputType.number,
         inputFormatters: [
-          TextInputFormatter.withFunction((oldValue, newValue) {
-            final text = newValue.text.replaceAllMapped(RegExp(r'[۰-۹٠-٩]'), (
-              match,
-            ) {
-              final digit = match[0]!.codeUnitAt(0);
-              return (digit >= 0x06f0 ? digit - 0x06f0 : digit - 0x0660)
-                  .toString();
-            });
-            return newValue.copyWith(text: text);
-          }),
-          FilteringTextInputFormatter.digitsOnly,
+          persianNumber,
+          FilteringTextInputFormatter.allow(RegExp('[۰-۹]')),
           LengthLimitingTextInputFormatter(4),
         ],
-        decoration: InputDecoration(labelText: label),
+        decoration: InputDecoration(labelText: label, contentPadding:const EdgeInsets.symmetric(horizontal:8,vertical:14)),
       );
 }
 

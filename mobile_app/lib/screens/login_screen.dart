@@ -1,11 +1,10 @@
-import '../theme/world_scene.dart';
-import 'apex_dashboard.dart';
+import '../theme/summit.dart';
 import 'preferences_screen.dart';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'advisor_screen.dart';
 import 'conference_screen.dart';
-import '../theme/journey_art.dart';
+import '../theme/field_art.dart';
 import 'package:flutter/material.dart';
 
 import '../services/mobile_auth_service.dart';
@@ -233,21 +232,34 @@ class _LoginScreenState extends State<LoginScreen> {
               constraints: const BoxConstraints(maxWidth: 480),
               child: ListView(
                 shrinkWrap: true,
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.fromLTRB(18,12,18,32),
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                 children: [
-                  Row(children: [
-                    const Expanded(child: TaranomBrand()),
-                    IconButton(tooltip: 'تنظیمات', icon: const Icon(Icons.settings_outlined),
-                      onPressed: _busy ? null : _settings),
-                  ]),
-                  const SizedBox(height: 20),
-                  const ApexPanel(world: World.focus,
-                    title: 'فراتر از مطالعه، به سوی رشد.',
-                    art: AvaCompanion(celebrating: true, interactive: false, size: 78)),
-                  ApexSection(
-                    _local ? 'ورود آزمایشی همایش' : 'ورود به فضای دانش‌آموز',
-                    detail: _local ? 'کد حساب ساختگی را وارد کن.' : 'کد و رمز را از مرکز بگیر.',
-                  ),
+                  Summit(altitude:.27,child:Stack(children:[
+                    Padding(padding:EdgeInsets.fromLTRB(12,21,16,MediaQuery.textScalerOf(context).scale(14)>17?146:115),
+                      child:Align(alignment:AlignmentDirectional.centerStart,
+                        child:FractionallySizedBox(widthFactor:.60,child:Column(
+                          crossAxisAlignment:CrossAxisAlignment.start,children:[
+                          Semantics(label:'Apex360',excludeSemantics:true,child:FittedBox(
+                            fit:BoxFit.scaleDown,child:Row(mainAxisSize: MainAxisSize.min,children:[
+                              const FieldMark(FieldIcon.brand,size:42),
+                              const SizedBox(width:4),
+                              Text.rich(TextSpan(text:'Apex',children:[
+                                TextSpan(text:'360',style:TextStyle(color:theme.colorScheme.secondary))]),
+                                style:TextStyle(color:theme.colorScheme.onSurface,fontSize:35,height:1.15,
+                                  fontWeight:FontWeight.w800,letterSpacing:-1),textDirection:TextDirection.ltr)
+                            ]))),
+                          Text('ترنم همدلی',style:theme.textTheme.labelMedium),
+                          const SizedBox(height:6),
+                          Text('فراتر از مطالعه، به سوی رشد.',style:theme.textTheme.titleSmall),
+                        ])))),
+                    Positioned(left:3,top:2,child:IconButton(
+                      tooltip:'تنظیمات', icon:const Icon(Icons.settings_outlined,size:22),
+                      color:theme.colorScheme.onSurface,
+                      onPressed:_busy?null:_settings))
+                  ])),
+                  const SizedBox(height:10),
+                  ApexSection(_local ? 'ورود آزمایشی همایش' : 'ورود به فضای دانش‌آموز'),
                   if (!connected)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
@@ -277,7 +289,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       autocorrect: false,
                       enableSuggestions: false,
                       textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(labelText: 'کد دانش‌آموزی'),
+                      decoration: const InputDecoration(labelText: 'کد دانش‌آموزی', prefixIcon: Icon(Icons.badge_outlined)),
                     ),
                     const SizedBox(height: 12),
                     TextField(
@@ -290,7 +302,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           ? TextInputAction.next
                           : TextInputAction.go,
                       onSubmitted: _changingPassword ? null : (_) => _login(),
-                      decoration: const InputDecoration(labelText: 'رمز عبور'),
+                      decoration: const InputDecoration(labelText: 'رمز عبور', prefixIcon: Icon(Icons.lock_outline_rounded)),
                     ),
                     if (_changingPassword) const SizedBox(height: 12),
                     if (_changingPassword)
@@ -321,7 +333,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   const SizedBox(height: 8),
                   FilledButton.icon(
                     onPressed: _busy ? null : () => _login(),
-                    icon: const Icon(Icons.lock_outline),
+                    icon: const Icon(Icons.login_rounded),
                     label: Text(
                       _busy
                           ? 'در حال ورود…'
@@ -334,7 +346,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     child: ListTile(
                       leading: const Icon(Icons.phone_android_rounded),
                       title: const Text('باز کردن داشبورد آفلاین'),
-                      subtitle: const Text('بدون اینترنت برنامه بچین و مطالعهٔ امروزت را ثبت کن.'),
                       trailing: const Icon(Icons.chevron_left),
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
@@ -368,7 +379,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           : () => setState(() => _changingPassword = !_changingPassword),
                       child: Text(_changingPassword ? 'بازگشت به ورود' : 'تغییر رمز عبور'),
                     ),
-                    const Text('برای بازیابی رمز با مرکز تماس بگیر.'),
+                    const Text('کد و رمز اولیه یا رمز تازه را از مرکز بگیر.'),
                     if (_auth.conferenceId == null) TextButton(
                       onPressed: _busy ? null : () => _login(telegram: true),
                       child: const Text('ورود با تلگرام'),

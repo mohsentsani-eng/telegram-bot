@@ -38,12 +38,20 @@ void main() {
       testWidgets('RTL screens at ${size.width} in ${dark ? "dark" : "light"}', (tester) async {
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = size;
+        if (size.width == 320) {
+          tester.view.padding = const FakeViewPadding(bottom: 32);
+          tester.platformDispatcher.textScaleFactorTestValue = 1.4;
+          addTearDown(tester.view.resetPadding);
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        }
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
         final day = DateTime.now().toIso8601String().substring(0, 10);
         final fixture = jsonEncode({
           'studentName': 'رها', 'studentGrade': '۹', 'studentTrack': '',
-          'tasks': [{'date': day, 'title': 'مرور علوم', 'done': false, 'plannedMinutes': 25}],
+          'tasks': [{'date': day, 'title': 'مرور علوم', 'done': false, 'plannedMinutes': 25},
+            {'date': day, 'title': 'ریاضی', 'done': false, 'plannedMinutes': 20},
+            {'date': day, 'title': 'ادبیات فارسی', 'done': true, 'plannedMinutes': 15}],
           'reports': [{'date': day, 'subject': 'علوم', 'minutes': 15, 'tests': 3, 'satisfaction': 7, 'mood': 3, 'stress': 2}],
         });
         FlutterSecureStorage.setMockInitialValues({});
@@ -60,13 +68,13 @@ void main() {
         }
         Future<void> check(String page) async {
           expect(tester.takeException(), isNull);
-          if (capture && size.width == 390) {
+          if (capture && (size.width == 390 || (size.width == 320 && ['home','focus','login','report'].contains(page)))) {
             final context = tester.element(find.byType(Scaffold).first);
             for (final image in tester.widgetList<Image>(find.byType(Image))) {
               await tester.runAsync(() => precacheImage(image.image, context));
             }
             await tester.pumpAndSettle();
-            await expectLater(find.byKey(boundary), matchesGoldenFile('captures/${dark ? "dark" : "light"}-$page.png'));
+            await expectLater(find.byKey(boundary), matchesGoldenFile('captures/${size.width == 320 ? 'compact-' : ''}${dark ? "dark" : "light"}-$page.png'));
           }
         }
         await open(const FocusScreen(scope: 'atlas', transient: true, intendedTask: 'مرور علوم'));

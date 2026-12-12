@@ -649,6 +649,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
     return ApexDashboard(
       slots: slots, nextSubject: nextSubject, nextSlot: next, nextMinutes: nextMinutes,
       centralMinutes: _centralMinutes,
+      samplePlanMinutes: widget.simulation && _samplePlanDay == today ? 20 : 0,
       studentName: studentName.trim().isNotEmpty ? studentName.trim()
           : _firstName.isNotEmpty ? _firstName : 'دوست من',
       recentMood: _privateMood == null ? null : _privateMood! + 1,
@@ -899,8 +900,9 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
                   : subjectChoices)
               .take(quickSubjectLimit))
             ActionChip(
-              visualDensity: VisualDensity.compact,
-              label: Text(name),
+              backgroundColor: Lesson.of(name).paper(context),
+              side:BorderSide.none,
+              label: Text(name,style:TextStyle(color:Lesson.of(name).ink(context))),
               onPressed: () => setState(() => controller.text = name),
             ),
           if (subjectChoices.length > 5)
@@ -1074,8 +1076,9 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
                   ),
                   TextFormField(
                     key: ValueKey(planFormVersion),
-                    initialValue: plannedMinutes.toString(),
+                    initialValue: fa(plannedMinutes),
                     keyboardType: TextInputType.number,
+                    inputFormatters:[persianNumber],
                     decoration: InputDecoration(
                       labelText: 'زمان دقیق (دقیقه)',
                       errorText:
@@ -1268,7 +1271,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
             world: World.calendar,
             interactiveLight: false,
             title: 'برنامه شخصی روزانه',
-            detail: 'یک روز را انتخاب کن و قدم‌های همان روز را ببین.',
+            detail: filterDay == null ? 'همهٔ روزها' : persianDate(filterDay!),
             event: (filterDay, tasks.length)),
         ListTile(title: Text(filterDay == null ? 'برنامه و عملکرد · تمام روزها' : 'برنامه و عملکرد · ${persianDate(filterDay!)}'),
           subtitle: Text('برنامهٔ شخصی ${fa(dayTasks.fold<int>(0, (n, e) => n + ((e.value['plannedMinutes'] as num?)?.toInt() ?? 0)))} دقیقه'
@@ -1389,6 +1392,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
           ),
         ...visible.map(
           (entry) => Card(
+            color: Lesson.of(entry.value['title'].toString()).paper(context),
             child: Column(
               children: [
                 CheckboxListTile(
@@ -1516,10 +1520,11 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
                       Expanded(
                         child: TextFormField(
                           key: ValueKey('minutes-$reportFormVersion'),
-                          initialValue: minutes.toString(),
+                          initialValue: fa(minutes),
                           keyboardType: TextInputType.number,
+                    inputFormatters:[persianNumber],
                           decoration:
-                              const InputDecoration(labelText: 'دقیقه مطالعه'),
+                              const InputDecoration(labelText: 'دقیقه مطالعه', contentPadding:EdgeInsets.symmetric(horizontal:8,vertical:14)),
                           onChanged: (value) =>
                               setState(() => minutes = int.tryParse(latinDigits(value)) ?? -1),
                         ),
@@ -1528,8 +1533,9 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
                       Expanded(
                         child: TextFormField(
                           key: ValueKey('tests-$reportFormVersion'),
-                          initialValue: tests.toString(),
+                          initialValue: fa(tests),
                           keyboardType: TextInputType.number,
+                    inputFormatters:[persianNumber],
                           decoration:
                               const InputDecoration(labelText: 'تعداد تست'),
                           onChanged: (value) =>
@@ -1658,7 +1664,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
             initiallyExpanded: editingReportIndex != null,
             key: ValueKey('details-$reportFormVersion'),
             children: [
-              Text('رضایت از عملکرد: ' + satisfaction.toString() + ' از ۱۰'),
+              Text('رضایت از عملکرد: ' + fa(satisfaction) + ' از ۱۰'),
               Slider(
                 value: satisfaction.toDouble(),
                 min: 0,
@@ -1667,7 +1673,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
                 onChanged: (value) =>
                     setState(() => satisfaction = value.round()),
               ),
-              Text('استرس امروز: ' + stress.toString() + ' از ۵'),
+              Text('استرس امروز: ' + fa(stress) + ' از ۵'),
               Slider(
                 value: stress.toDouble(),
                 min: 1,
@@ -1699,19 +1705,19 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
                 title: Text(
                   r['subject'].toString() +
                       ' • ' +
-                      r['minutes'].toString() +
+                      fa(r['minutes']) +
                       ' دقیقه • ' +
-                      r['tests'].toString() +
+                      fa(r['tests']) +
                       ' تست',
                 ),
                 subtitle: Text(
                   persianDate(r['date'].toString()) +
                       ' | رضایت ' +
-                      r['satisfaction'].toString() +
+                      fa(r['satisfaction']) +
                       '/۱۰ | خلق ' +
-                      r['mood'].toString() +
+                      fa(r['mood']) +
                       '/۵ | استرس ' +
-                      r['stress'].toString() +
+                      fa(r['stress']) +
                       '/۵',
                 ),
                 trailing: Row(
@@ -1832,7 +1838,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
         Card(
           child: ListTile(
             title: const Text('مجموع مطالعه هفتگی'),
-            trailing: Text((total / 60).toStringAsFixed(1) + ' ساعت'),
+            trailing: Text(fa((total / 60).toStringAsFixed(1)).replaceAll('.', '٫') + ' ساعت'),
           ),
         ),
         Card(
@@ -1841,9 +1847,9 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
             subtitle: Text(
               recentTasks.isEmpty
                   ? 'هنوز برنامه‌ای ثبت نشده'
-                  : completed.toString() +
+                  : fa(completed) +
                       ' تکلیف از ' +
-                      recentTasks.length.toString(),
+                      fa(recentTasks.length),
             ),
             trailing: ProgressRing(
               value: percent / 100,
@@ -1854,7 +1860,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
         Card(
           child: ListTile(
             title: const Text('زمان برنامه‌ریزی‌شده هفتگی'),
-            trailing: Text(planned.toString() + ' دقیقه'),
+            trailing: Text(fa(planned) + ' دقیقه'),
           ),
         ),
         heading('کیفیت عملکرد و حال عمومی'),
@@ -1885,7 +1891,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
               trailing: Text(
                 values.isEmpty
                     ? '—'
-                    : '${average.toStringAsFixed(1)} از $limit',
+                    : fa('${average.toStringAsFixed(1)} از $limit').replaceAll('.', '٫'),
               ),
             ),
           );
@@ -1901,8 +1907,8 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
             child: ListTile(
               leading: SubjectMark(e.key),
               title: Text(e.key),
-              subtitle: Text('${testsBySubject[e.key]} تست'),
-              trailing: Text('${e.value} دقیقه'),
+              subtitle: Text('${fa(testsBySubject[e.key])} تست'),
+              trailing: Text('${fa(e.value)} دقیقه'),
             ),
           ),
         ),
@@ -1914,10 +1920,10 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
               total == 0
                   ? 'برای شروع، یک فعالیت کوتاه و قابل انجام برنامه‌ریزی کنید.'
                   : recentTasks.isEmpty
-                      ? 'برای مطالعه بعدی، تکلیف مشخصی در برنامه ثبت کنید تا بتوانید میزان پایبندی را بسنجید.'
+                      ? 'برای نوبت بعد یک تکلیف مشخص کن.'
                       : completed < recentTasks.length
-                          ? 'تکالیف باقی‌مانده را بررسی کنید و برای هرکدام زمان واقع‌بینانه تعیین کنید.'
-                          : 'تکالیف ثبت‌شده انجام شده‌اند؛ مرور و تمرین بازیابی را در برنامه بعدی بگنجانید.',
+                          ? 'برای تکالیف باقی‌مانده زمان بگذار.'
+                          : 'حالا بدون نگاه به کتاب مرور کن.',
             ),
           ),
         ),
@@ -2423,13 +2429,13 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
           Card(
             child: ListTile(
               title: const Text('تکالیف ذخیره‌شده'),
-              trailing: Text(tasks.length.toString()),
+              trailing: Text(fa(tasks.length)),
             ),
           ),
           Card(
             child: ListTile(
               title: const Text('گزارش‌های ذخیره‌شده'),
-              trailing: Text(reports.length.toString()),
+              trailing: Text(fa(reports.length)),
             ),
           ),
         ],
@@ -2548,7 +2554,10 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
                               3 => reportScroll,
                               _ => null,
                             },
-                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
+                            padding: EdgeInsets.fromLTRB(
+                              (MediaQuery.sizeOf(context).width-530).clamp(32, double.infinity)/2,
+                              6, (MediaQuery.sizeOf(context).width-530).clamp(32, double.infinity)/2, 32),
+                            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                             children: [
                               if (tab == 0) ...[
                                 home(),

@@ -1,3 +1,4 @@
+import '../theme/summit.dart';
 import '../services/plan_reminders.dart';
 import '../theme/appearance.dart';
 import '../theme/expedition.dart';
@@ -17,7 +18,7 @@ import '../theme/field_art.dart';
 class ApexDashboard extends StatelessWidget {
   const ApexDashboard({
     super.key,
-    required this.studentName, this.slots = const [], this.nextSubject, this.centralMinutes = 0,
+    required this.studentName, this.slots = const [], this.nextSubject, this.centralMinutes = 0, this.samplePlanMinutes = 0,
     required this.dateLabel,
     this.recentMood,
     this.learningStart,
@@ -36,7 +37,7 @@ class ApexDashboard extends StatelessWidget {
 
   final List<StudySlot> slots;
   final String? nextSubject;
-  final int centralMinutes;
+  final int centralMinutes, samplePlanMinutes;
   final String studentName, dateLabel;
   final int? recentMood;
   final Widget? learningStart;
@@ -53,33 +54,73 @@ class ApexDashboard extends StatelessWidget {
   Widget build(BuildContext context) {
     String slotTime(StudySlot slot) => fa(TimeOfDay(hour: slot.minute ~/ 60, minute: slot.minute % 60)
         .format(context));
+    final planned = samplePlanMinutes + tasks.fold<int>(0, (n,t) => n + ((t['plannedMinutes'] as num?)?.toInt() ?? 0)) +
+        slots.where((s) => s.weekday != null).fold<int>(0,(n,s) => n+s.duration);
+    final target = planned > 0 ? planned : math.max(1,nextMinutes);
+    final minutes = momentum.todayMinutes + centralMinutes;
+    final reached = minutes >= target;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final quiet = (recentMood ?? 3) <= 2;
+    final scale = MediaQuery.textScalerOf(context).scale(16)/16;
+    final hint = quiet ? 'امروز با ریتم خودت جلو برو. حتی یک قدم کوچک ارزش دارد.'
+        : reached ? 'به هدف امروز رسیدی! کمی استراحت کن و از پیشرفتت لذت ببر.'
+        : minutes > 0 ? 'تا هدفت ${fa(target-minutes)} دقیقه مانده. یک نوبت دیگر را با هم شروع کنیم؟'
+        : 'درس امروز را باز کن و از یک بخش کوتاه شروع کن.';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 6, bottom: 14),
-          child: Row(children: [
-            Expanded(child: Text('سلام، $studentName', style: Theme.of(context).textTheme.headlineSmall)),
-            const SizedBox(width: 8),
-            Flexible(child: Text(fa(dateLabel), textDirection: TextDirection.ltr,
-                style: Theme.of(context).textTheme.labelMedium)),
-          ]),
-        ),
-        ApexPanel(
-          world: World.focus,
-          title: nextSubject ?? 'مطالعهٔ آزاد',
-          subtitle: nextSlot == null
-              ? (nextSubject == null ? 'یک نوبت برای خودت' : 'تکلیف بعدی · شخصی')
-              : '${nextSlot!.weekday == null ? 'شخصی' : 'مشاور'} · شروع ${slotTime(nextSlot!)}',
-          art: AvaCompanion(celebrating: false, interactive: false, mood: recentMood, size: 82),
-          child: FilledButton.icon(
-            onPressed: onQuickStart,
-            icon: const Icon(Icons.play_arrow_rounded),
-            label: Wrap(alignment: WrapAlignment.center, spacing: 8, children: [
-              const Text('شروع مطالعه'), Text('· ${fa(nextMinutes)} دقیقه'),
-            ]),
+        Summit(
+          altitude: minutes/target,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(14,14,18,102*scale.clamp(1,2.4)),
+            child: Align(alignment: AlignmentDirectional.centerStart,
+              child: FractionallySizedBox(widthFactor: .60,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children:[
+                  Text('سلام، $studentName',maxLines:1,overflow:TextOverflow.ellipsis,
+                    style: theme.textTheme.headlineSmall?.copyWith(fontSize:21)),
+                  const SizedBox(height:4),
+                  Text('${planned>0?"هدف امروز":"هدف پیشنهادی"}  ·  ${fa(minutes)} از ${fa(target)} دقیقه',
+                    style: theme.textTheme.labelLarge),
+                  const SizedBox(height:8),
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(begin:0,end:(minutes/target).clamp(0,1).toDouble()),
+                    duration: motionDuration(context,650), curve: Curves.easeOutCubic,
+                    builder: (_,value,__) => LinearProgressIndicator(
+                      semanticsLabel:'پیشرفت مطالعهٔ امروز', value:value, color:colors.secondary,
+                      backgroundColor:colors.surface.withValues(alpha:.77),minHeight:8)),
+                ]))),
           ),
         ),
+        const SizedBox(height:12),
+        Card(margin:EdgeInsets.zero,child:Padding(padding:const EdgeInsets.all(14),
+          child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            Row(children:[
+              Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                Text(nextSlot == null
+                  ? (nextSubject == null ? 'نوبت بعدی' : 'تکلیف بعدی · شخصی')
+                  : '${nextSlot!.weekday == null ? 'شخصی' : 'مشاور'} · شروع ${slotTime(nextSlot!)}',
+                  style: theme.textTheme.labelMedium?.copyWith(color:colors.secondary)),
+                Text(nextSubject ?? 'مطالعهٔ آزاد',style:theme.textTheme.titleLarge,
+                  maxLines:2,overflow:TextOverflow.ellipsis),
+              ])),
+              const SizedBox(width:8),
+              AvaCompanion(celebrating: reached && !quiet, mood: recentMood, size: 60,
+                onInteract: () {
+                  ScaffoldMessenger.of(context)..hideCurrentSnackBar()
+                    ..showSnackBar(SnackBar(content:Text(hint),
+                      action:SnackBarAction(label:'حال امروز',onPressed:onMood)));
+                }),
+            ]),
+            const SizedBox(height:10),
+            FilledButton.icon(
+              onPressed: onQuickStart,
+              icon: const Icon(Icons.play_arrow_rounded),
+              label: Wrap(alignment: WrapAlignment.center, spacing: 8, children: [
+                const Text('شروع مطالعه'), Text('${scale>1.2 ? '' : '· '}${fa(nextMinutes)} دقیقه'),
+              ]),
+            ),
+          ]))),
         Wrap(alignment: WrapAlignment.spaceAround, children: [
           TextButton.icon(onPressed: onReport, icon: const Icon(Icons.edit_note_rounded),
             label: const Text('ثبت گزارش')),
@@ -87,32 +128,25 @@ class ApexDashboard extends StatelessWidget {
             label: const Text('زمان‌سنج تمرکز')),
         ]),
         ListTile(contentPadding: EdgeInsets.zero, title: Text('برنامهٔ امروز', style: Theme.of(context).textTheme.titleLarge),
-          subtitle: Text('${fa(momentum.todayMinutes + centralMinutes)} دقیقه مطالعه ثبت شده'),
+          subtitle: Text(fa(dateLabel)),
           trailing: IconButton(tooltip: 'تقویم', icon: const Icon(Icons.calendar_today_outlined), onPressed: onPlan),
           onTap: onPlan),
         for (final slot in slots)
-          Card(child: ListTile(title: Text(slot.subject),
-            trailing: SubjectMark(slot.subject),
-            leading: Text(slotTime(slot), textDirection: TextDirection.ltr),
+          Card(color: Lesson.of(slot.subject).paper(context),child: ListTile(title: Text(slot.subject),
+            leading: SubjectMark(slot.subject),
+            trailing: Text(slotTime(slot), textDirection: TextDirection.ltr, style:theme.textTheme.labelLarge),
             subtitle: Text('${slot.weekday == null ? 'برنامهٔ شخصی' : 'برنامهٔ مشاور'} · ${fa(slot.duration)} دقیقه'))),
         if (tasks.any((t) => t['startMinute'] == null || t['done'] == true))
-          Card(
-            child: Column(
-              children: [
-                for (final (index, task) in tasks.where((t) => t['startMinute'] == null || t['done'] == true).indexed) ...[
-                  if (index > 0)
-                    const Divider(height: 1, indent: 14, endIndent: 14),
-                  CheckboxListTile(
-                    title: Text(task['title'].toString()),
-                    subtitle: Text('${fa(task['plannedMinutes'] ?? 0)} دقیقه'),
-                    secondary: SubjectMark(task['title'].toString()),
-                    value: task['done'] == true,
-                    onChanged: (value) => onToggleTask(task, value ?? false),
-                  ),
-                ],
-              ],
-            ),
-          ),
+          for (final task in tasks.where((t) => t['startMinute'] == null || t['done'] == true))
+            Card(color: Lesson.of(task['title'].toString()).paper(context),
+              child: CheckboxListTile(
+                title: Text(task['title'].toString(),
+                  style: TextStyle(decoration: task['done']==true ? TextDecoration.lineThrough : null)),
+                subtitle: Text('شخصی · ${fa(task['plannedMinutes'] ?? 0)} دقیقه'),
+                secondary: SubjectMark(task['title'].toString()),
+                value: task['done'] == true,
+                onChanged: (value) => onToggleTask(task, value ?? false),
+              )),
         if (tasks.isEmpty && slots.isEmpty)
           Align(
             alignment: AlignmentDirectional.centerStart,
@@ -177,6 +211,7 @@ class MissionBoard extends StatelessWidget {
     ];
     final count = steps.where((step) => step.$2).length;
     return Card(
+      color:Color.alphaBlend(theme.colorScheme.secondary.withValues(alpha:.055),theme.colorScheme.surface),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
@@ -248,7 +283,7 @@ class MissionBoard extends StatelessWidget {
                                 ]))));
               },
             ),
-            const Divider(height: 20),
+            const SizedBox(height: 10),
             if (count == steps.length)
               MotionBeat(
                 event: count,
@@ -269,10 +304,15 @@ class MissionBoard extends StatelessWidget {
                   Tween<double>(begin: 0, end: momentum.pointsToday.toDouble()),
               duration: motionDuration(context, 380),
               curve: Curves.easeOutCubic,
-              builder: (_, value, __) => Text(
-                '${fa(value.round())} امتیاز تلاش امروز',
-                style: theme.textTheme.labelLarge,
-              ),
+              builder: (_, value, __) => DecoratedBox(
+                decoration: BoxDecoration(borderRadius: BorderRadius.circular(16),gradient: LinearGradient(
+                  colors: [theme.colorScheme.tertiaryContainer,theme.colorScheme.surface])),
+                child: Padding(padding: const EdgeInsets.symmetric(horizontal:14,vertical:10),
+                  child: Row(children:[
+                    Icon(Icons.stars_rounded,color:theme.colorScheme.tertiary),
+                    const SizedBox(width:8),
+                    Expanded(child:Text('${fa(value.round())} امتیاز تلاش امروز',style:theme.textTheme.labelLarge)),
+                  ]))),
             ),
           ],
         ),
@@ -469,24 +509,29 @@ class StudyAchievements extends StatelessWidget {
                 'تا ${fa(jalali.day)}/${fa(jalali.month)}، ${fa(momentum.streak)} روز پیوسته',
               ),
             const SizedBox(height: 14),
-            for (final medal in StudyMedal.values)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: DecoratedBox(
-                  decoration: BoxDecoration(shape: BoxShape.circle,
-                    color: medal.earned(momentum) ? c.tertiaryContainer : c.surfaceContainerLow),
-                  child: _MedalPin(medal, earned: medal.earned(momentum)),
-                ),
-                title: Text(medal.title),
-                subtitle: Text(medal.detail),
-                trailing: Icon(
-                  medal.earned(momentum)
-                      ? Icons.check_rounded
-                      : Icons.more_horiz,
-                  semanticLabel:
-                      medal.earned(momentum) ? 'به دست آمد' : 'هدف بعدی',
-                ),
-              ),
+            LayoutBuilder(builder: (_,box) {
+              final wide = box.maxWidth >= 278 && MediaQuery.textScalerOf(context).scale(14)<19;
+              return Wrap(spacing:10,runSpacing:10,children:[
+                for (final medal in StudyMedal.values)
+                  Container(
+                    width: wide ? (box.maxWidth-10)/2 : box.maxWidth,
+                    padding:const EdgeInsets.symmetric(horizontal:8,vertical:12),
+                    decoration:BoxDecoration(
+                      borderRadius:BorderRadius.circular(18),
+                      border:Border.all(color:medal.earned(momentum)?c.tertiaryFixedDim:c.outlineVariant),
+                      gradient:LinearGradient(begin:Alignment.topCenter,end:Alignment.bottomCenter,
+                        colors:[medal.earned(momentum)?c.tertiaryContainer:c.surfaceContainerLow,c.surface])),
+                    child:Column(children:[
+                      Semantics(label:medal.earned(momentum)?'به دست آمد':'هدف بعدی',
+                        child:MotionBeat(event:medal.earned(momentum),milliseconds:440,
+                          builder:(_,v,child)=>Transform.scale(scale:1+.08*math.sin(math.pi*v),child:child),
+                          child:_MedalPin(medal,earned:medal.earned(momentum)))),
+                      const SizedBox(height:6),
+                      Text(medal.title,textAlign:TextAlign.center,style:Theme.of(context).textTheme.titleSmall),
+                      Text(medal.detail,textAlign:TextAlign.center,style:Theme.of(context).textTheme.bodySmall),
+                    ]))
+              ]);
+            }),
           ],
         ),
       ),
@@ -639,13 +684,20 @@ class _AvaCompanionState extends State<AvaCompanion> {
                       child: child,
                     ),
                   ),
-                  child: ClipRRect(
+                  child: Stack(children: [
+                    ClipRRect(
                     borderRadius: BorderRadius.circular(widget.size * .28),
                     child: AnimatedSwitcher(
                       duration: motionDuration(context, 180),
                       child: _portrait(guide),
-                    ),
-                  ),
+                    )),
+                    if (widget.onInteract != null)
+                      Positioned(bottom:0,right:0,child:DecoratedBox(
+                        decoration:BoxDecoration(color:Theme.of(context).colorScheme.surface,
+                          borderRadius:BorderRadius.circular(9)),
+                        child:Padding(padding:const EdgeInsets.all(3),
+                          child:Icon(Icons.chat_bubble_outline_rounded,size:15,color:Theme.of(context).colorScheme.primary)))),
+                  ]),
                 ),
               ),
             ),
@@ -653,8 +705,9 @@ class _AvaCompanionState extends State<AvaCompanion> {
         },
       );
   Widget _portrait(ApexGuide guide) {
-    final expression =
-        switch ((widget.celebrating, widget.focused, widget.mood)) {
+    final expression = widget.onInteract!=null && _greetings.isOdd
+        ? (widget.mood ?? 3) <= 2 || widget.celebrating ? 'serene' : 'joy'
+        : switch ((widget.celebrating, widget.focused, widget.mood)) {
       (true, _, _) || (_, false, 5) => 'joy',
       (_, _, 1) => 'low',
       (_, _, 2) => 'tired',

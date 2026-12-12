@@ -853,7 +853,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
         world: World.advisor,
         event: (messages.length, _recording),
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.fromLTRB(16,16,16,28+(widget.navigation == null ? MediaQuery.paddingOf(context).bottom : 0)),
           children: [
             ApexPanel(
               world: World.advisor,

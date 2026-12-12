@@ -56,7 +56,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('ثبت گزارش روزانه'), findsOneWidget);
     expect(find.widgetWithText(TextField, 'فیزیک'), findsOneWidget);
-    expect(find.widgetWithText(TextFormField, '25'), findsOneWidget);
+    expect(find.widgetWithText(TextFormField, '۲۵'), findsOneWidget);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString(key), isNull);
     expect(prefs.getString('apex360_offline_v1'), fixture);

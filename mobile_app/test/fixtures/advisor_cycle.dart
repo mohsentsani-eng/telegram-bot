@@ -137,7 +137,7 @@ void main() {
     await waitWidget(find.text('ذخیره روی گوشی'));
     final fields = find.byType(TextField);
     expect(tester.widget<TextField>(fields.at(0)).controller!.text, 'Synthetic outage report');
-    expect(tester.widget<TextField>(fields.at(1)).controller!.text, '31');
+    expect(tester.widget<TextField>(fields.at(1)).controller!.text, '۳۱');
     await tester.enterText(fields.at(2), '6');
     await click('ذخیره روی گوشی');
     await waitWidget(find.text('Synthetic outage report').last);

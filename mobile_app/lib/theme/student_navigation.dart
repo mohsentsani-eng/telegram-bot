@@ -33,7 +33,7 @@ class StudentNavigation extends StatelessWidget {
         color: colors.surfaceContainerLowest,
         child: SafeArea(
           top: false,
-          minimum: const EdgeInsets.symmetric(horizontal: 8),
+          minimum: const EdgeInsets.fromLTRB(8,0,8,6),
           child: Row(
             children: [
               for (final (index, (icon, label)) in destinations.indexed)

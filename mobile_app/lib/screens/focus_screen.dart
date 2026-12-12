@@ -11,7 +11,7 @@ import '../services/focus_session.dart';
 import '../theme/apex_components.dart';
 import '../theme/apex_motion.dart';
 import 'apex_dashboard.dart';
-import '../theme/world_scene.dart';
+import '../theme/summit.dart';
 
 class FocusScreen extends StatefulWidget {
   const FocusScreen(
@@ -222,12 +222,41 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
     final progress = session == null
         ? 0.0
         : (1 - remaining / session.total).clamp(0, 1).toDouble();
+    final dockChoices = MediaQuery.sizeOf(context).height >= 540 &&
+        MediaQuery.textScalerOf(context).scale(14) <= 23;
+    final durations = MinuteChoices(
+      selected: _minutes, onSelect: (minutes) => setState(() => _minutes = minutes));
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.challenge ? 'مطالعهٔ پنج‌دقیقه‌ای' : 'محیط تمرکز'),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+      bottomNavigationBar: _loadFailed || _busy && session == null || session != null && elapsed == 0
+          ? null : SafeArea(top:false,minimum:const EdgeInsets.fromLTRB(16,6,16,14),
+              child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                if (session == null && !widget.challenge && dockChoices) durations,
+                session==null ? MotionPress(
+                  enabled: !_busy,
+                  child: FilledButton.icon(
+                    onPressed: _busy
+                        ? null
+                        : () => _persist(
+                              FocusSession.start(_minutes, DateTime.now(), subject: _subject),
+                            ),
+                    icon: const Icon(Icons.play_arrow_rounded),
+                    label: const Text('شروع تمرکز'),
+                  )) : FilledButton.icon(
+                  icon: const Icon(Icons.edit_note),
+                  label: Text('انتقال ${fa(elapsed)} دقیقه به گزارش'),
+                  onPressed: _busy
+                      ? null
+                      : () async {
+                          if (!await _persist(null) || !context.mounted) return;
+                          if (_subject != null) widget.onSubjectTransferred?.call(_subject!);
+                          Navigator.of(context).pop(elapsed);
+                        },
+                )])),
+      body: SafeArea(top:false, child:ListView(
+        padding: const EdgeInsets.fromLTRB(16,12,16,28),
         children: [
           if (_loadFailed)
             const ApexSection(
@@ -265,37 +294,8 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
                     },
             ),
             const SizedBox(height: 16),
-            if (session == null) ...[
-              if (!widget.challenge)
-                MinuteChoices(
-                  selected: _minutes,
-                  onSelect: (minutes) => setState(() => _minutes = minutes),
-                ),
-              const SizedBox(height: 12),
-              MotionPress(
-                  enabled: !_busy,
-                  child: FilledButton.icon(
-                    onPressed: _busy
-                        ? null
-                        : () => _persist(
-                              FocusSession.start(_minutes, DateTime.now(), subject: _subject),
-                            ),
-                    icon: const Icon(Icons.play_arrow_rounded),
-                    label: const Text('شروع تمرکز'),
-                  )),
-            ] else ...[
-              if (elapsed > 0)
-                FilledButton.icon(
-                  icon: const Icon(Icons.edit_note),
-                  label: Text('انتقال ${fa(elapsed)} دقیقه به گزارش'),
-                  onPressed: _busy
-                      ? null
-                      : () async {
-                          if (!await _persist(null) || !context.mounted) return;
-                          if (_subject != null) widget.onSubjectTransferred?.call(_subject!);
-                          Navigator.of(context).pop(elapsed);
-                        },
-                ),
+            if (session == null && !widget.challenge && !dockChoices) durations,
+            if (session != null) ...[
               TextButton(
                 onPressed: _busy ? null : _discard,
                 child: const Text('بازنشانی زمان‌سنج'),
@@ -313,7 +313,7 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
           ],
         ],
       ),
-    );
+    ));
   }
 }
 
@@ -346,9 +346,8 @@ class _FocusRoom extends StatelessWidget {
                 : 'آمادهٔ تمرکز';
     final colors = Theme.of(context).colorScheme;
     final compact = MediaQuery.sizeOf(context).height < 710;
-    return DecoratedBox(
-      decoration: apexSurface(context, lit ? World.calendar : World.focus,
-          lifted: true),
+    return Summit(
+      sunset:lit, focus:true,
       child: Stack(
         children: [
           Padding(
@@ -367,7 +366,7 @@ class _FocusRoom extends StatelessWidget {
                             DecoratedBox(
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: colors.surface,
+                                color: colors.surface.withValues(alpha:.96),
                                 boxShadow: [
                                   BoxShadow(
                                       color:
@@ -460,8 +459,12 @@ class _FocusRoom extends StatelessWidget {
                     ),
                   ),
                 ),
-                Row(children: [
-                  AvaCompanion(celebrating: complete, focused: running, size: 46, interactive: false),
+                Container(
+                  decoration:BoxDecoration(color:colors.surface.withValues(alpha:.95),
+                    borderRadius:BorderRadius.circular(18)),
+                  padding:const EdgeInsets.all(6),
+                  child:Row(children: [
+                  AvaCompanion(celebrating: complete, focused: running, size: 40, interactive: false),
                   const SizedBox(width: 10),
                   Expanded(child: Text(
                     complete ? 'نوبتت کامل شد. وقت ثبت تلاش امروزت است.'
@@ -472,7 +475,7 @@ class _FocusRoom extends StatelessWidget {
                       : 'با تمرکز تو، این جوانه رشد می‌کند.',
                     style: Theme.of(context).textTheme.bodyMedium,
                   )),
-                ]),
+                ])),
               ],
             ),
           ),
