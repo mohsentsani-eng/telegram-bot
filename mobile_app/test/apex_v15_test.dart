@@ -12,7 +12,7 @@ import 'package:taranom_hamdeli/services/mobile_auth_service.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('reads the version from package metadata across navigation', (tester) async {
+  testWidgets('shows package metadata only inside About', (tester) async {
     PackageInfo.setMockInitialValues(
       appName: 'Apex360', packageName: 'ir.taranomhamdeli.taranom_hamdeli',
       version: '0.20.0', buildNumber: '48', buildSignature: '',
@@ -21,13 +21,22 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const TaranomApp());
     await tester.pumpAndSettle();
+    expect(find.text('Apex360 · 0.20.0+48'), findsNothing);
+    await tester.tap(find.byTooltip('تنظیمات'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('درباره برنامه'));
+    await tester.pumpAndSettle();
     expect(find.text('Apex360 · 0.20.0+48'), findsOneWidget);
+    await tester.tap(find.text('بستن'));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     final offline = find.text('باز کردن داشبورد آفلاین');
     await tester.ensureVisible(offline);
     await tester.pumpAndSettle();
     await tester.tap(offline);
     await tester.pumpAndSettle();
-    expect(find.text('Apex360 · 0.20.0+48'), findsOneWidget);
+    expect(find.text('Apex360 · 0.20.0+48'), findsNothing);
     expect(find.text('شروع مطالعه'), findsOneWidget);
   });
 

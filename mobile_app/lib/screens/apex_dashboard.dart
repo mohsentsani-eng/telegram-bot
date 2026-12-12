@@ -57,53 +57,44 @@ class ApexDashboard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
+          padding: const EdgeInsets.only(top: 6, bottom: 14),
           child: Row(children: [
-            Expanded(
-                child: Text('سلام، $studentName',
-                    style: Theme.of(context).textTheme.titleLarge)),
+            Expanded(child: Text('سلام، $studentName', style: Theme.of(context).textTheme.headlineSmall)),
             const SizedBox(width: 8),
-            Text(fa(dateLabel),
-                textDirection: TextDirection.ltr,
-                style: Theme.of(context).textTheme.labelMedium),
+            Flexible(child: Text(fa(dateLabel), textDirection: TextDirection.ltr,
+                style: Theme.of(context).textTheme.labelMedium)),
           ]),
         ),
-        Card(
-          color: Color.alphaBlend(Theme.of(context).colorScheme.secondary.withValues(alpha: .075),
-              Theme.of(context).colorScheme.surface),
-          child: Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 6), child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Row(children: [
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(nextSubject == null ? 'نوبت پیشنهادی' : 'تکلیف بعدی',
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(color: Theme.of(context).colorScheme.primary)),
-                const SizedBox(height: 4),
-                Text(nextSubject ?? 'مطالعهٔ آزاد', style: Theme.of(context).textTheme.titleLarge),
-                if (nextSlot case final slot?)
-                  Text('${slot.weekday == null ? 'شخصی' : 'مشاور'} · ${slotTime(slot)}', style: Theme.of(context).textTheme.bodyMedium),
-              ])),
-              const SizedBox(width: 8),
-              AvaCompanion(celebrating: false, interactive: false, mood: recentMood, size: 62),
+        ApexPanel(
+          world: World.focus,
+          title: nextSubject ?? 'مطالعهٔ آزاد',
+          subtitle: nextSlot == null
+              ? (nextSubject == null ? 'یک نوبت برای خودت' : 'تکلیف بعدی · شخصی')
+              : '${nextSlot!.weekday == null ? 'شخصی' : 'مشاور'} · شروع ${slotTime(nextSlot!)}',
+          art: AvaCompanion(celebrating: false, interactive: false, mood: recentMood, size: 82),
+          child: FilledButton.icon(
+            onPressed: onQuickStart,
+            icon: const Icon(Icons.play_arrow_rounded),
+            label: Wrap(alignment: WrapAlignment.center, spacing: 8, children: [
+              const Text('شروع مطالعه'), Text('· ${fa(nextMinutes)} دقیقه'),
             ]),
-            const SizedBox(height: 14),
-            FilledButton.icon(onPressed: onQuickStart, icon: const Icon(Icons.play_arrow_rounded),
-              label: Wrap(alignment: WrapAlignment.center, spacing: 8, children: [
-                const Text('شروع مطالعه'), Text('· ${fa(nextMinutes)} دقیقه'),
-              ])),
-            Wrap(alignment: WrapAlignment.spaceAround, children: [
-              TextButton(onPressed: onFocus, child: const Text('زمان‌سنج تمرکز')),
-              TextButton(onPressed: onReport, child: const Text('ثبت گزارش')),
-            ]),
-          ],
-        ))),
-        ListTile(contentPadding: EdgeInsets.zero, title: Text('برنامهٔ امروز', style: Theme.of(context).textTheme.titleMedium),
+          ),
+        ),
+        Wrap(alignment: WrapAlignment.spaceAround, children: [
+          TextButton.icon(onPressed: onReport, icon: const Icon(Icons.edit_note_rounded),
+            label: const Text('ثبت گزارش')),
+          TextButton.icon(onPressed: onFocus, icon: const Icon(Icons.timer_outlined),
+            label: const Text('زمان‌سنج تمرکز')),
+        ]),
+        ListTile(contentPadding: EdgeInsets.zero, title: Text('برنامهٔ امروز', style: Theme.of(context).textTheme.titleLarge),
           subtitle: Text('${fa(momentum.todayMinutes + centralMinutes)} دقیقه مطالعه ثبت شده'),
           trailing: IconButton(tooltip: 'تقویم', icon: const Icon(Icons.calendar_today_outlined), onPressed: onPlan),
           onTap: onPlan),
         for (final slot in slots)
-          ListTile(dense: true, contentPadding: EdgeInsets.zero, title: Text(slot.subject),
+          Card(child: ListTile(title: Text(slot.subject),
+            trailing: SubjectMark(slot.subject),
             leading: Text(slotTime(slot), textDirection: TextDirection.ltr),
-            subtitle: Text('${slot.weekday == null ? 'برنامهٔ شخصی' : 'برنامهٔ مشاور'} · ${fa(slot.duration)} دقیقه')),
+            subtitle: Text('${slot.weekday == null ? 'برنامهٔ شخصی' : 'برنامهٔ مشاور'} · ${fa(slot.duration)} دقیقه'))),
         if (tasks.any((t) => t['startMinute'] == null || t['done'] == true))
           Card(
             child: Column(
@@ -211,7 +202,7 @@ class MissionBoard extends StatelessWidget {
                       Text(
                         count == 0
                             ? 'هر قدم کوچک ارزش ثبت دارد.'
-                            : 'امروز ${fa(count)} قدم برای خودت ثبت کردی.',
+                            : count == steps.length ? 'همهٔ قدم‌های امروز را برداشتی!' : 'گام بعدی · ${steps.firstWhere((step) => !step.$2).$1}',
                         style: theme.textTheme.bodySmall,
                       ),
                     ],
@@ -394,14 +385,12 @@ class StudyAchievements extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            WorldScene(
+            ApexPanel(
               world: World.reward,
               title: 'دفتر نشان‌های من',
-              detail: 'سطح ${fa(level + 1)} · ${_studyLevels[level].$2}',
-              event: (level, momentum.activeDays),
-              height: 258,
-              companion: const WorldMark(World.rewardChest, size: 42),
-              footer: Row(
+              subtitle: 'سطح ${fa(level + 1)} · ${_studyLevels[level].$2}',
+              art: const WorldMark(World.rewardChest, size: 50),
+              child: Row(
                 children: [
                   Expanded(
                     child: TweenAnimationBuilder<double>(
@@ -412,7 +401,7 @@ class StudyAchievements extends StatelessWidget {
                         value: value,
                         borderRadius: BorderRadius.circular(12),
                         minHeight: 8,
-                        color: const Color(0xffc76716),
+                        color: c.tertiary,
                         backgroundColor: c.tertiaryContainer,
                         semanticsLabel: 'پیشرفت تا نشان بعدی',
                       ),
@@ -464,10 +453,10 @@ class StudyAchievements extends StatelessWidget {
                         ExpeditionSeal(
                           stage: index,
                           earned: momentum.activeDays >= item.$1,
-                          size: 25,
+                          size: 34,
                         ),
                         const SizedBox(width: 6),
-                        Text(item.$2),
+                        Flexible(child: Text(item.$2)),
                       ],
                     ),
                   ),
@@ -479,12 +468,15 @@ class StudyAchievements extends StatelessWidget {
               Text(
                 'تا ${fa(jalali.day)}/${fa(jalali.month)}، ${fa(momentum.streak)} روز پیوسته',
               ),
-            const SizedBox(height: 8),
-            const SizedBox(height: 6),
+            const SizedBox(height: 14),
             for (final medal in StudyMedal.values)
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: _MedalPin(medal, earned: medal.earned(momentum)),
+                leading: DecoratedBox(
+                  decoration: BoxDecoration(shape: BoxShape.circle,
+                    color: medal.earned(momentum) ? c.tertiaryContainer : c.surfaceContainerLow),
+                  child: _MedalPin(medal, earned: medal.earned(momentum)),
+                ),
                 title: Text(medal.title),
                 subtitle: Text(medal.detail),
                 trailing: Icon(

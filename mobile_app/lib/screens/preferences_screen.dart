@@ -1,6 +1,38 @@
+import 'package:package_info_plus/package_info_plus.dart';
+import '../theme/journey_art.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/appearance.dart';
+
+class AboutApex extends StatelessWidget {
+  const AboutApex({super.key});
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    leading: const Icon(Icons.info_outline_rounded),
+    title: const Text('درباره برنامه'),
+    onTap: () => showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const TaranomBrand(),
+        content: FutureBuilder<PackageInfo>(
+          future: PackageInfo.fromPlatform(),
+          builder: (context, snapshot) => Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text('فراتر از مطالعه، به سوی رشد.'),
+            const SizedBox(height: 12),
+            if (snapshot.data case final info?)
+              Text('Apex360 · ${info.version}+${info.buildNumber}', textDirection: TextDirection.ltr)
+            else if (snapshot.hasError)
+              const Text('شمارهٔ نسخه در دسترس نیست.')
+            else
+              const LinearProgressIndicator(),
+          ]),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('بستن'))],
+      ),
+    ),
+  );
+}
 
 class PreferencesScreen extends StatefulWidget {
   const PreferencesScreen({
@@ -40,6 +72,7 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              const AboutApex(),
               Text('سبک مطالعه', style: Theme.of(context).textTheme.titleLarge),
               for (final style in ApexStyle.values)
                 ListTile(

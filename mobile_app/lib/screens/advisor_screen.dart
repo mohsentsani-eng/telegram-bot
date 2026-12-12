@@ -12,7 +12,6 @@ import 'package:shamsi_date/shamsi_date.dart';
 import '../services/advisor_inbox.dart';
 import '../services/mobile_auth_service.dart';
 import '../theme/apex_components.dart';
-import '../theme/learning_landmark.dart';
 import '../theme/world_scene.dart';
 
 class AdvisorScreen extends StatefulWidget {
@@ -49,6 +48,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
   );
   bool get _local => widget.studentId == null;
   final _text = TextEditingController();
+  int _shownMessages = 5;
   AudioRecorder? _recorder;
   AudioPlayer? _player;
   StreamSubscription<Uint8List>? _audioSubscription;
@@ -321,7 +321,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
     );
   }
 
-  static const _requiresAccount = 'برای دریافت از مشاور، با کد دانش‌آموزی وارد شو. حساب باید مشاور تخصیص‌یافته و اتصال به سامانه داشته باشد.';
+  static const _requiresAccount = 'برای گفتگو با مشاورت، با کد دانش‌آموزی وارد شو.';
 
   Future<void> _details(String title, List<String> lines) => showModalBottomSheet<void>(
     context: context,
@@ -825,6 +825,18 @@ class _AdvisorScreenState extends State<AdvisorScreen>
       appBar: AppBar(
         title: const Text('مشاور من'),
         actions: [
+          if (_local && !widget.simulation)
+            PopupMenuButton<String>(
+              tooltip: 'تنظیمات مشاور',
+              enabled: !_recording && !_audioBusy,
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'demo', child: Text('آزمایش با دادهٔ ساختگی')),
+              ],
+              onSelected: (_) => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => Directionality(textDirection: TextDirection.rtl,
+                  child: AdvisorScreen(simulation: true, onPlan: widget.onPlan)),
+              )),
+            ),
           if (!_local)
             IconButton(
               tooltip: 'تازه‌سازی پیام‌ها',
@@ -843,23 +855,16 @@ class _AdvisorScreenState extends State<AdvisorScreen>
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            LearningLandmark(
+            ApexPanel(
               world: World.advisor,
-              interactiveLight: false,
-              mood: _recording ? 4 : (_playing ? 2 : null),
-              title: widget.simulation
-                  ? 'مشاور نمونه'
-                  : _assignment?['name']?.toString() ?? 'استودیوی گزارش',
-              subtitle: widget.simulation
-                  ? 'حالت نمونه · گفت‌وگوی آفلاین با داده‌های ساختگی'
-                  : _local
-                      ? 'حساب محلی · ضبط و پخش روی گوشی'
-                      : _offline
-                          ? 'انتظار اتصال · اطلاعات ذخیره‌شده'
-                          : 'ارتباط با مشاور تخصیص‌یافته',
-              celebrating: _draft != null,
+              title: widget.simulation ? 'مشاور نمونه'
+                  : _assignment?['name']?.toString() ?? (_local ? 'یادداشت صوتی' : 'گفت‌وگو با مشاور'),
+              subtitle: widget.simulation ? 'گفت‌وگوی تمرینی روی گوشی'
+                  : _local ? 'صدایت را روی گوشی ضبط کن.'
+                  : _offline ? 'آفلاین · پیام‌های ذخیره‌شده' : _assignment == null ? null : 'پیام‌ها، برنامه و بازخورد',
+              art: CircleAvatar(radius: 26, backgroundColor: Theme.of(context).colorScheme.surface,
+                child: Icon(_recording ? Icons.mic : Icons.forum_rounded, color: Theme.of(context).colorScheme.secondary)),
             ),
-            const SizedBox(height: 8),
             Wrap(spacing: 8, runSpacing: 4, children: [
               if (_plan == null)
                 FilledButton.tonalIcon(
@@ -875,12 +880,6 @@ class _AdvisorScreenState extends State<AdvisorScreen>
               OutlinedButton.icon(onPressed: _recording || _audioBusy ? null : _showFeedback,
                   icon: const Icon(Icons.rate_review_outlined), label: const Text('بازخوردهای مشاور')),
             ]),
-            if (_local && !widget.simulation)
-              TextButton.icon(icon: const Icon(Icons.chat_bubble_outline), label: const Text('آزمایش با دادهٔ ساختگی'),
-                onPressed: _recording || _audioBusy ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (_) => Directionality(textDirection: TextDirection.rtl,
-                    child: AdvisorScreen(simulation: true, onPlan: widget.onPlan)),
-                ))),
             if (_busy && !_confirming) const LinearProgressIndicator(),
             if (_refreshing)
               const LinearProgressIndicator(
@@ -920,10 +919,15 @@ class _AdvisorScreenState extends State<AdvisorScreen>
               const Text(
                 'برای ارسال پیام، حساب باید مشاور تخصیص‌یافته داشته باشد.',
               ),
-            const ApexSection('پیام‌ها و پاسخ‌ها'),
-            if (messages.isEmpty && _ready)
-              Text(_local ? _requiresAccount : 'پیامی برای نمایش در این گفتگو وجود ندارد.'),
-            for (final item in messages)
+            if (messages.isNotEmpty) const ApexSection('پیام‌ها و پاسخ‌ها'),
+            if (messages.isEmpty && _ready && !_local && assignmentId != null)
+              const Text('اولین پیام را برای مشاورت بنویس.'),
+            if (messages.length > _shownMessages)
+              TextButton(onPressed: () => setState(() => _shownMessages += 15),
+                child: const Text('پیام‌های قبلی')),
+            for (final item in widget.simulation
+                ? messages.skip((messages.length - _shownMessages).clamp(0, messages.length))
+                : messages.take(_shownMessages).toList().reversed)
               _AdvisorBubble(
                 outgoing: item['author'] == 'student',
                 child: ListTile(
@@ -952,7 +956,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                 ),
               ),
             if (_ready) ...[
-              ApexSection(_local ? 'گزارش صوتی محلی' : 'پیام تازه'),
+              ApexSection(_local && !widget.simulation ? 'گزارش صوتی محلی' : 'پیام تازه'),
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(14),
@@ -963,11 +967,11 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                         TextField(
                           controller: _text,
                           enabled: !_busy,
-                          minLines: 2,
+                          minLines: 1,
                           maxLines: 4,
                           maxLength: 1000,
                           decoration:
-                              const InputDecoration(hintText: 'پیامت را بنویس'),
+                              const InputDecoration(hintText: 'پیامت را بنویس', prefixIcon: Icon(Icons.edit_outlined)),
                         ),
                         ValueListenableBuilder<TextEditingValue>(
                           valueListenable: _text,
@@ -1087,11 +1091,12 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                                       }),
                             ),
                           if (!_local || widget.simulation)
-                            FilledButton(
+                            FilledButton.icon(
+                              icon: const Icon(Icons.send_rounded),
                               onPressed: _busy || _audioBusy || _recording
                                   ? null
                                   : _enqueue,
-                              child: Text(widget.simulation ? 'ارسال آزمایشی' : 'ارسال به مشاور'),
+                              label: Text(widget.simulation ? 'ارسال آزمایشی' : 'ارسال به مشاور'),
                             ),
                         ],
                       ),
@@ -1171,31 +1176,31 @@ class _AdvisorBubble extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
-        outgoing ? 28 : 0,
-        4,
-        outgoing ? 0 : 28,
-        4,
+        outgoing ? 0 : 30,
+        5,
+        outgoing ? 30 : 0,
+        5,
       ),
       child: Material(
-        color: outgoing ? colors.primaryContainer : colors.secondaryContainer,
+        color: outgoing ? colors.secondaryContainer : colors.surface,
         shape: RoundedRectangleBorder(
           side: BorderSide(color: colors.outlineVariant),
           borderRadius: BorderRadiusDirectional.only(
             topStart: const Radius.circular(20),
             topEnd: const Radius.circular(20),
-            bottomStart: Radius.circular(outgoing ? 20 : 6),
-            bottomEnd: Radius.circular(outgoing ? 6 : 20),
+            bottomStart: Radius.circular(outgoing ? 5 : 20),
+            bottomEnd: Radius.circular(outgoing ? 20 : 5),
           ),
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: ListTileTheme.merge(
             textColor: outgoing
-                ? colors.onPrimaryContainer
-                : colors.onSecondaryContainer,
+                ? colors.onSecondaryContainer
+                : colors.onSurface,
             iconColor: outgoing
-                ? colors.onPrimaryContainer
-                : colors.onSecondaryContainer,
+                ? colors.onSecondaryContainer
+                : colors.onSurface,
             child: child,
           ),
         ),

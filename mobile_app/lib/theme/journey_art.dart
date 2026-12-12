@@ -10,19 +10,26 @@ class TaranomBrand extends StatelessWidget {
   Widget build(BuildContext context) {
     final color =
         light ? const Color(0xFFD5E6FF) : Theme.of(context).colorScheme.primary;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const FieldMark(FieldIcon.brand, size: 31),
-        const SizedBox(width: 7),
-        Flexible(
-          child: Text(
-            'ترنم همدلی',
-            style:
-                Theme.of(context).textTheme.titleMedium?.copyWith(color: color),
-          ),
-        ),
-      ],
+    return Semantics(
+      label: 'Apex360، ترنم همدلی',
+      excludeSemantics: true,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          const FieldMark(FieldIcon.brand, size: 34),
+          const SizedBox(width: 8),
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text.rich(TextSpan(text: 'Apex', children: [
+              TextSpan(text: '360', style: TextStyle(
+                color: light ? Colors.white : Theme.of(context).colorScheme.secondary)),
+            ]), textDirection: TextDirection.ltr,
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 21, height: 1.05, color: color)),
+            Text('ترنم همدلی', style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              height: 1.35, color: light ? Colors.white : Theme.of(context).colorScheme.onSurfaceVariant)),
+          ]),
+        ]),
+      ),
     );
   }
 }

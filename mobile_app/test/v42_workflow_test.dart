@@ -63,7 +63,8 @@ void main() {
     await tap('حساب');
     await tap('خانه');
     await back();
-    await tap('ابزارهای مرکز و نمایش آزمایشی');
+    await tester.tap(find.byTooltip('تنظیمات'));
+    await tester.pumpAndSettle();
     await tap('نمایش همایش · دادهٔ ساختگی');
     await tap('برنامهٔ ارسالی مشاور');
     expect(find.text('دریافت برنامه تأیید شد'), findsOneWidget);

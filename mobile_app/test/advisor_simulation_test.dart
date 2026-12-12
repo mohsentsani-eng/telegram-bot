@@ -13,6 +13,8 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(MaterialApp(home: AdvisorScreen(onPlan: () {})));
     await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('تنظیمات مشاور'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('آزمایش با دادهٔ ساختگی'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'پیام تمرینی');

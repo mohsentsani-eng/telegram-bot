@@ -73,7 +73,7 @@ def run():
         done.callback(shell, "wm", "density", "reset")
         done.callback(shell, "wm", "size", "reset")
         shell("am", "start", "-W", "-n", PACKAGE+"/.MainActivity")
-        find_label("ابزارهای مرکز و نمایش آزمایشی")
+        find_label("تنظیمات")
         find_label("اتصال به سامانه")
         find_label("انتخاب گواهی همایش")
         picker(filename)

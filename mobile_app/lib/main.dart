@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 
 import 'screens/login_screen.dart';
 import 'screens/conference_screen.dart';
@@ -23,7 +22,6 @@ class TaranomApp extends StatefulWidget {
 }
 
 class _TaranomAppState extends State<TaranomApp> {
-  final _package = PackageInfo.fromPlatform();
   ThemeMode _mode = ThemeMode.system;
 
   @override
@@ -63,41 +61,7 @@ class _TaranomAppState extends State<TaranomApp> {
             disableAnimations: MediaQuery.disableAnimationsOf(context) ||
                 appearance.style != ApexStyle.energetic,
           ),
-          child: FutureBuilder<PackageInfo>(
-            future: _package,
-            builder: (context, snapshot) {
-              final info = snapshot.data;
-              final showVersion = info != null &&
-                  info.version.isNotEmpty &&
-                  info.buildNumber.isNotEmpty;
-              final theme = Theme.of(context);
-              return Column(
-                children: [
-                  Expanded(
-                    child: MediaQuery.removePadding(
-                      context: context,
-                      removeBottom: showVersion,
-                      child: navigator!,
-                    ),
-                  ),
-                  if (showVersion)
-                    Material(
-                      color: theme.colorScheme.surface,
-                      child: SafeArea(
-                        top: false,
-                        child: Center(
-                          child: Text(
-                            'Apex360 · ${info.version}+${info.buildNumber}',
-                            textDirection: TextDirection.ltr,
-                            style: theme.textTheme.labelSmall,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              );
-            },
-          ),
+          child: navigator!,
         ),
         home: const bool.fromEnvironment('APEX_DEMO_MODE', defaultValue: false)
             ? const ConferenceScreen()

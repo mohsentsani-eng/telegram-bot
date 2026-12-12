@@ -22,8 +22,8 @@ class ApexSection extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: Theme.of(context).textTheme.headlineSmall),
-        if (detail != null) Text(detail!),
+        Semantics(header: true, child: Text(title, style: Theme.of(context).textTheme.titleLarge)),
+        if (detail != null) Text(detail!, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
       ],
     ),
   );

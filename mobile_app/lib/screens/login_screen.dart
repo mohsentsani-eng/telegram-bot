@@ -1,3 +1,6 @@
+import '../theme/world_scene.dart';
+import 'apex_dashboard.dart';
+import 'preferences_screen.dart';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'advisor_screen.dart';
@@ -161,6 +164,53 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  Future<void> _settings() async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheet) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const AboutApex(),
+            const Divider(),
+            if (!_local) ExpansionTile(title: const Text('اتصال به سامانه'), children: [
+              const Text('برای اتصال با کابل، گواهی جلسهٔ همایش را انتخاب کن.'),
+              TextButton(onPressed: () => Navigator.pop(sheet, 'pair'), child: const Text('انتخاب گواهی همایش')),
+              if (_auth.conferenceId != null)
+                TextButton(onPressed: () => Navigator.pop(sheet, 'leave'), child: const Text('بازگشت به سامانهٔ مرکز')),
+              if (_auth.isConfigured)
+                TextButton(onPressed: () => Navigator.pop(sheet, 'check'), child: const Text('بررسی اتصال سامانه')),
+            ]),
+            const ListTile(title: Text('حساب نمونهٔ آفلاین'), subtitle: SelectableText('DEMO-42  ·  ApexDemo-42!', textDirection: TextDirection.ltr)),
+            OutlinedButton.icon(onPressed: () => Navigator.pop(sheet, 'demo'),
+              icon: const Icon(Icons.visibility_outlined), label: const Text('نمایش همایش · دادهٔ ساختگی')),
+          ]),
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    switch (choice) {
+      case 'pair':
+        await _pairConference();
+        if (mounted && _connection != null && _auth.conferenceId == null) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_connection!)));
+        }
+      case 'check':
+        await _checkConnection();
+      case 'leave':
+        setState(() {
+          MobileAuthService.leaveConference();
+          _clearForm();
+          _connection = null;
+        });
+      case 'demo':
+        await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ConferenceScreen()));
+    }
+  }
+
   @override
   void dispose() {
     _code.dispose();
@@ -185,13 +235,18 @@ class _LoginScreenState extends State<LoginScreen> {
                 shrinkWrap: true,
                 padding: const EdgeInsets.all(20),
                 children: [
-                  const TaranomBrand(),
-                  const SizedBox(height: 4),
-                  Text('فراتر از مطالعه، به سوی رشد.', style: theme.textTheme.bodyMedium),
-                  const SizedBox(height: 10),
+                  Row(children: [
+                    const Expanded(child: TaranomBrand()),
+                    IconButton(tooltip: 'تنظیمات', icon: const Icon(Icons.settings_outlined),
+                      onPressed: _busy ? null : _settings),
+                  ]),
+                  const SizedBox(height: 20),
+                  const ApexPanel(world: World.focus,
+                    title: 'فراتر از مطالعه، به سوی رشد.',
+                    art: AvaCompanion(celebrating: true, interactive: false, size: 78)),
                   ApexSection(
                     _local ? 'ورود آزمایشی همایش' : 'ورود به فضای دانش‌آموز',
-                    detail: _local ? 'کد حساب ساختگی را وارد کن.' : 'کد و رمز را از مرکز بگیر. برای بازیابی رمز با مرکز تماس بگیر.',
+                    detail: _local ? 'کد حساب ساختگی را وارد کن.' : 'کد و رمز را از مرکز بگیر.',
                   ),
                   if (!connected)
                     Padding(
@@ -199,7 +254,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: Text(
                         _local
                             ? 'برای حساب ساختگی و سرور محلی همایش'
-                            : 'نشانی امن سامانه در این ساخت تنظیم نشده است.',
+                            : 'فعلاً می‌توانی از داشبورد آفلاین استفاده کنی.',
                       ),
                     ),
                   if (_local)
@@ -313,35 +368,12 @@ class _LoginScreenState extends State<LoginScreen> {
                           : () => setState(() => _changingPassword = !_changingPassword),
                       child: Text(_changingPassword ? 'بازگشت به ورود' : 'تغییر رمز عبور'),
                     ),
+                    const Text('برای بازیابی رمز با مرکز تماس بگیر.'),
                     if (_auth.conferenceId == null) TextButton(
                       onPressed: _busy ? null : () => _login(telegram: true),
                       child: const Text('ورود با تلگرام'),
                     ),
                   ],
-                  ]),
-                  ExpansionTile(title: const Text('ابزارهای مرکز و نمایش آزمایشی'), children: [
-                  if (!_local) ExpansionTile(title: const Text('اتصال به سامانه'), children: [
-                    const Text('برای نمایش با کابل USB، گواهی جلسه را از رایانهٔ برگزارکننده انتخاب کن.'),
-                    TextButton(onPressed: _busy ? null : _pairConference, child: const Text('انتخاب گواهی همایش')),
-                    if (_auth.conferenceId != null) TextButton(onPressed: _busy ? null : () => setState(() {
-                      MobileAuthService.leaveConference(); _clearForm(); _connection = null;
-                    }), child: const Text('بازگشت به سامانهٔ مرکز')),
-                    if (_connection != null) Text(_connection!),
-                  ]),
-                  const SelectableText('حساب نمونهٔ آفلاین: DEMO-42  ·  رمز: ApexDemo-42!'),
-                  OutlinedButton.icon(
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(builder: (_) => const ConferenceScreen()),
-                    ),
-                    icon: const Icon(Icons.visibility_outlined),
-                    label: const Text('نمایش همایش · دادهٔ ساختگی'),
-                  ),
-                  if (connected)
-                    TextButton.icon(
-                      onPressed: _busy ? null : _checkConnection,
-                      icon: const Icon(Icons.wifi_tethering),
-                      label: const Text('بررسی اتصال سامانه'),
-                    ),
                   ]),
                   const SizedBox(height: 8),
 

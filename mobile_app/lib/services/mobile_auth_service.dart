@@ -159,7 +159,7 @@ class MobileAuthService {
     if (response.statusCode != 200) {
       throw StateError(switch (response.statusCode) {
         401 => 'کد یا رمز پذیرفته نشد. برای بازیابی رمز با مرکز تماس بگیر.',
-        404 => 'ورود با کد هنوز در این سامانه فعال نیست.',
+        404 => 'سامانهٔ مرکز فعلاً در دسترس نیست. می‌توانی داشبورد آفلاین را باز کنی.',
         422 => 'یک رمز تازه و متفاوت با حداقل ۱۲ نویسه انتخاب کن.',
         429 => 'سامانه مشغول است. کمی بعد دوباره تلاش کن.',
         _ => 'ورود ممکن نشد. اتصال سامانه را بررسی کن.',
@@ -626,7 +626,10 @@ class MobileAuthService {
     await _storage.write(key: _key('cached_student_id'), value: id.toString());
     await _storage.write(
       key: _learningProfileKey(id),
-      value: jsonEncode({'grade': profile['grade'], 'track': profile['track']}),
+      value: jsonEncode({
+        'grade': profile['grade'], 'track': profile['track'],
+        if (profile['first_name'] is String) 'first_name': profile['first_name'],
+      }),
     );
     return profile;
   }

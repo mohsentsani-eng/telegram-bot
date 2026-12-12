@@ -82,6 +82,42 @@ BoxDecoration apexSurface(
   );
 }
 
+/// Compact identity header shared by the student's everyday screens.
+class ApexPanel extends StatelessWidget {
+  const ApexPanel({super.key, required this.world, required this.title,
+    this.subtitle, this.art, this.child});
+
+  final World world;
+  final String title;
+  final String? subtitle;
+  final Widget? art;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: apexSurface(context, world, lifted: true),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Semantics(header: true, child: Text(title, style: theme.textTheme.titleLarge)),
+            if (subtitle != null) ...[
+              const SizedBox(height: 4),
+              Text(subtitle!, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+            ],
+          ])),
+          const SizedBox(width: 12),
+          art ?? WorldMark(world, size: 44),
+        ]),
+        if (child != null) ...[const SizedBox(height: 14), child!],
+      ]),
+    );
+  }
+}
+
 class WorldMark extends StatelessWidget {
   const WorldMark(this.world, {super.key, this.size = 46});
 
@@ -251,8 +287,8 @@ class WorldBackdrop extends StatelessWidget {
   Widget build(BuildContext context) {
     final background = Theme.of(context).scaffoldBackgroundColor;
     final strength = switch (ScopedAppearance.of(context).value.style) {
-      ApexStyle.energetic => .16,
-      ApexStyle.calm => .07,
+      ApexStyle.energetic => Theme.of(context).brightness == Brightness.dark ? .045 : .095,
+      ApexStyle.calm => .04,
       ApexStyle.minimal => 0.0,
     };
     return DecoratedBox(

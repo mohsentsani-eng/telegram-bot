@@ -703,14 +703,13 @@ class _DailyReportScreenState extends State<DailyReportScreen>
     body: ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
       children: [
-        WorldScene(world: World.journal, interactiveLight: false, title: 'چه چیزی مطالعه کردی؟', detail: 'درس و زمان را انتخاب کن. گزارش ابتدا روی گوشی ذخیره می‌شود.', event: (_activityType, _activities.length)),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(13),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-              Wrap(
+              if (widget.timerSubject == null) Wrap(
                 spacing: 8,
                 children: [
                   for (final subject in <String>{
@@ -811,7 +810,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
             subtitle: Text(
               _retryNeeded
                   ? 'ارسال در آخرین تلاش کامل نشد. گزارش‌ها روی گوشی محفوظ‌اند.'
-                  : 'هنگام باز بودن برنامه، ارسال دوباره به‌صورت خودکار انجام می‌شود.',
+                  : 'گزارش‌ها با اتصال دوباره ارسال می‌شوند.',
             ),
           ),
         ),

@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taranom_hamdeli/screens/apex_demo_screen.dart';
 import 'package:taranom_hamdeli/screens/login_screen.dart';
+import 'package:taranom_hamdeli/screens/focus_screen.dart';
 import 'package:taranom_hamdeli/theme/app_theme.dart';
 
 void main() {
@@ -60,9 +61,16 @@ void main() {
         Future<void> check(String page) async {
           expect(tester.takeException(), isNull);
           if (capture && size.width == 390) {
+            final context = tester.element(find.byType(Scaffold).first);
+            for (final image in tester.widgetList<Image>(find.byType(Image))) {
+              await tester.runAsync(() => precacheImage(image.image, context));
+            }
+            await tester.pumpAndSettle();
             await expectLater(find.byKey(boundary), matchesGoldenFile('captures/${dark ? "dark" : "light"}-$page.png'));
           }
         }
+        await open(const FocusScreen(scope: 'atlas', transient: true, intendedTask: 'مرور علوم'));
+        await check('focus');
         await open(LoginScreen(onAuthenticated: () {}));
         await check('login');
         await open(const ApexDemoScreen());

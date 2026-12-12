@@ -52,12 +52,12 @@ class StudentNavigation extends StatelessWidget {
                           children: [
                             AnimatedContainer(
                               duration: motionDuration(context, 200),
-                              width: 46,
-                              height: 29,
+                              width: 48,
+                              height: 31,
                               alignment: Alignment.center,
                               decoration: BoxDecoration(
                                 color: selected == index
-                                    ? colors.primaryContainer
+                                    ? colors.secondaryContainer
                                     : Colors.transparent,
                                 borderRadius: BorderRadius.circular(12),
                               ),
@@ -75,7 +75,7 @@ class StudentNavigation extends StatelessWidget {
                                 fontWeight: selected == index
                                     ? FontWeight.w700
                                     : FontWeight.w500,
-                                fontSize: 11,
+                                fontSize: 12,
                                 height: 1.25,
                               ),
                             ),

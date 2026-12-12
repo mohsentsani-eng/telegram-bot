@@ -112,6 +112,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
   final noteController = TextEditingController();
   List<StudySlot> _advisorSlots = [];
   int _centralMinutes = 0;
+  String _firstName = '';
   int? _startMinute;
   int plannedMinutes = 60, priority = 2;
   bool invalidTaskDuration = false;
@@ -191,8 +192,14 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
         gradeController.text = studentGrade;
         if (!await save()) throw StateError('sample workspace unavailable');
       }
-      if (raw == null && widget.studentId != null) {
-        final profile = await MobileAuthService().cachedLearningProfile(widget.studentId!);
+      if (widget.studentId != null) {
+        Map<String, dynamic>? profile;
+        try {
+          profile = await MobileAuthService().cachedLearningProfile(widget.studentId!);
+        } catch (_) {
+          // A missing profile must not prevent opening the local plan.
+        }
+        _firstName = profile?['first_name']?.toString().trim() ?? '';
         studentGrade = profile?['grade']?.toString() ?? '';
         studentTrack = profile?['track']?.toString() ?? '';
         gradeController.text = studentGrade;
@@ -642,7 +649,8 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
     return ApexDashboard(
       slots: slots, nextSubject: nextSubject, nextSlot: next, nextMinutes: nextMinutes,
       centralMinutes: _centralMinutes,
-      studentName: studentName.isEmpty ? 'دانش‌آموز' : studentName,
+      studentName: studentName.trim().isNotEmpty ? studentName.trim()
+          : _firstName.isNotEmpty ? _firstName : 'دوست من',
       recentMood: _privateMood == null ? null : _privateMood! + 1,
       dateLabel: persianDate(today),
       tasks: todayTasks,
@@ -891,7 +899,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
                   : subjectChoices)
               .take(quickSubjectLimit))
             ActionChip(
-              avatar: const Icon(Icons.book_outlined, size: 16),
+              visualDensity: VisualDensity.compact,
               label: Text(name),
               onPressed: () => setState(() => controller.text = name),
             ),
@@ -1488,11 +1496,13 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  subjectSuggestions(subjectController),
+                  if (linkedTaskIndex == null && editingReportIndex == null)
+                    subjectSuggestions(subjectController),
+                  const SizedBox(height: 8),
                   TextField(
                     controller: subjectController,
                     maxLength: 80,
-                    decoration: const InputDecoration(labelText: 'نام درس'),
+                    decoration: const InputDecoration(labelText: 'نام درس', counterText: '', prefixIcon: Icon(Icons.auto_stories_outlined)),
                   ),
                   MinuteChoices(
                     selected: minutes,
@@ -1533,9 +1543,10 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
             ),
           ),
           if (unusualStudyPace(minutes,tests)) const Text('تعداد تست نسبت به زمان زیاد است. اگر عددها درست‌اند، گزارشت را ثبت کن.'),
-          FilledButton(
+          FilledButton.icon(
+            icon: const Icon(Icons.check_rounded),
             onPressed: addReport,
-            child: Text(
+            label: Text(
               editingReportIndex == null
                   ? 'ذخیره گزارش روی گوشی'
                   : 'ذخیره اصلاحات گزارش',
@@ -1807,12 +1818,6 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const WorldScene(
-            world: World.progress,
-            interactiveLight: false,
-            title: 'گزارش پیشرفت',
-            detail: 'زمان و تمرین‌های خودت را دنبال کن.',
-            height: 205),
         MissionBoard(
           momentum: momentum,
           lowEnergy: _offlineLowEnergy,
@@ -2269,10 +2274,11 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
   Widget account() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const WorldScene(
-              world: World.sanctuary,
-              title: 'حساب محلی',
-              detail: 'برنامه و گزارش‌های شخصی روی همین گوشی ذخیره می‌شوند.'),
+          const AboutApex(),
+          ApexPanel(world: World.sanctuary,
+            title: widget.studentId == null ? 'حساب محلی' : 'حساب دانش‌آموزی',
+            subtitle: 'برنامهٔ شخصی روی این گوشی ذخیره می‌شود.',
+            art: const AvaCompanion(celebrating: false, interactive: false, size: 58)),
           Card(
             child: ListTile(
               leading: const Icon(Icons.person_rounded),
@@ -2558,8 +2564,8 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
                                     onTap: _openReminder,
                                   ),
                                 ),
-                                ListTile(title: const Text('خلاصه برای خانواده'), onTap: _openFamily),
-                                ListTile(title: const Text('بازتاب خصوصی مطالعه'), onTap: () => Navigator.push(context,
+                                ListTile(leading: const Icon(Icons.family_restroom_rounded), title: const Text('خلاصه برای خانواده'), onTap: _openFamily),
+                                ListTile(leading: const Icon(Icons.lock_outline_rounded), title: const Text('بازتاب خصوصی مطالعه'), onTap: () => Navigator.push(context,
                                   MaterialPageRoute<void>(builder: (_) => ReflectionScreen(scope: _scope)))),
                               ],
                               if (tab == 1) _planPage(),

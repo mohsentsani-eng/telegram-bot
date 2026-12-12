@@ -237,34 +237,17 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
           else if (_busy && session == null)
             const LinearProgressIndicator()
           else ...[
-            const Text('درس را انتخاب کن. با صفحهٔ خاموش هم زمان ثبت می‌شود و انتقال به گزارش اختیاری است.'),
             DropdownButtonFormField<String>(key: ValueKey(_subject), initialValue: _subject,
-              decoration: const InputDecoration(labelText: 'درس این نوبت'),
+              isExpanded: true,
+              decoration: InputDecoration(labelText: widget.intendedTask == null ? 'درس این نوبت' : 'تکلیف این نوبت'),
               items: [for (final name in {if (_subject != null) _subject!, 'ریاضی','علوم تجربی','فارسی','عربی','انگلیسی','فیزیک','شیمی','زیست‌شناسی','انسانی','سایر دروس'})
-                DropdownMenuItem(value: name, child: Text(name))],
+                DropdownMenuItem(value: name, child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis))],
               onChanged: _busy ? null : (value) async {
                 if (value == null) return;
                 if (session != null && !await _persist(session.withSubject(value))) return;
                 if (mounted) setState(() => _subject = value);
               }),
-            ExpansionTile(title: const Text('راهنمای زمان‌سنج'), children: const [
-              Padding(padding: EdgeInsets.all(12), child: Text(
-                'مدت را انتخاب کن و شروع را بزن. خاموش کردن صفحه زمان را متوقف نمی‌کند. برای استراحت مکث کن. با «انتقال به گزارش»، دقیقه‌های کاملِ سپری‌شده وارد فرم می‌شوند. پس از بررسی، گزارش را ثبت کن.')),
-            ]),
-            if (running && _alarmStatus == 'exact') const Text('اعلان پایان مطالعه تنظیم شد.'),
-            if (running && (_alarmStatus == 'denied' || _alarmStatus == 'approx'))
-              TextButton(onPressed: _configureReminder, child: Text(_alarmStatus == 'denied'
-                ? 'فعال کردن اعلان پایان مطالعه' : 'اعلان ممکن است دیر برسد · تنظیم زمان دقیق')),
-            if (running && _alarmStatus == 'unavailable') const Text('اعلان دستگاه در دسترس نیست. زمان‌سنج ادامه دارد.'),
-            if (widget.intendedTask case final task?)
-              Card(
-                child: ListTile(
-                  leading: const SubjectMark('مطالعه'),
-                  title:
-                      Text(task, maxLines: 2, overflow: TextOverflow.ellipsis),
-                  subtitle: const Text('تکلیف این نوبت'),
-                ),
-              ),
+            const SizedBox(height: 14),
             _FocusRoom(
               clock: clock,
               progress: progress,
@@ -282,16 +265,6 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
                     },
             ),
             const SizedBox(height: 16),
-            if (session != null && !complete)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(
-                  running
-                      ? 'اگر حواست پرت شد، به همان جمله یا سؤال برگرد.'
-                      : 'هر وقت آماده بودی ادامه بده.',
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-              ),
             if (session == null) ...[
               if (!widget.challenge)
                 MinuteChoices(
@@ -312,7 +285,7 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
                   )),
             ] else ...[
               if (elapsed > 0)
-                OutlinedButton.icon(
+                FilledButton.icon(
                   icon: const Icon(Icons.edit_note),
                   label: Text('انتقال ${fa(elapsed)} دقیقه به گزارش'),
                   onPressed: _busy
@@ -328,6 +301,15 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
                 child: const Text('بازنشانی زمان‌سنج'),
               ),
             ],
+            ExpansionTile(title: const Text('راهنمای زمان‌سنج'), children: const [
+              Padding(padding: EdgeInsets.all(12), child: Text(
+                'با صفحهٔ خاموش هم زمان ثبت می‌شود. برای استراحت مکث کن. در پایان، دقیقه‌های کامل را به گزارش بفرست و تأیید کن.')),
+            ]),
+            if (running && _alarmStatus == 'exact') const Text('اعلان پایان مطالعه تنظیم شد.'),
+            if (running && (_alarmStatus == 'denied' || _alarmStatus == 'approx'))
+              TextButton(onPressed: _configureReminder, child: Text(_alarmStatus == 'denied'
+                ? 'فعال کردن اعلان پایان مطالعه' : 'اعلان ممکن است دیر برسد · تنظیم زمان دقیق')),
+            if (running && _alarmStatus == 'unavailable') const Text('اعلان دستگاه در دسترس نیست. زمان‌سنج ادامه دارد.'),
           ],
         ],
       ),
@@ -363,18 +345,19 @@ class _FocusRoom extends StatelessWidget {
                 ? 'مکث کوتاه'
                 : 'آمادهٔ تمرکز';
     final colors = Theme.of(context).colorScheme;
+    final compact = MediaQuery.sizeOf(context).height < 710;
     return DecoratedBox(
       decoration: apexSurface(context, lit ? World.calendar : World.focus,
           lifted: true),
       child: Stack(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 30, 12, 14),
+            padding: EdgeInsets.fromLTRB(12, compact ? 16 : 30, 12, 14),
             child: Column(
               children: [
                 LayoutBuilder(
                   builder: (context, constraints) {
-                    final diameter = math.min(198.0, constraints.maxWidth);
+                    final diameter = math.min(compact ? 196.0 : 226.0, constraints.maxWidth);
                     return Center(
                       child: SizedBox.square(
                         dimension: diameter,
@@ -401,27 +384,27 @@ class _FocusRoom extends StatelessWidget {
                                 builder: (_, value, __) =>
                                     CircularProgressIndicator(
                                   value: value,
-                                  strokeWidth: 7,
+                                  strokeWidth: 8,
                                   strokeCap: StrokeCap.round,
-                                  color: colors.primary,
-                                  backgroundColor: colors.outlineVariant,
+                                  color: colors.secondary,
+                                  backgroundColor: colors.secondaryContainer,
                                   semanticsLabel: 'پیشرفت نوبت تمرکز',
                                 ),
                               ),
                             ),
                             Padding(
-                              padding: EdgeInsets.all(diameter * .13),
+                              padding: EdgeInsets.all(diameter * .105),
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  Text(
+                                  Flexible(child: Text(
                                     status,
                                     textAlign: TextAlign.center,
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                         color: colors.onSurfaceVariant),
-                                  ),
+                                  )),
                                   Flexible(
                                     child: FittedBox(
                                       fit: BoxFit.scaleDown,
@@ -462,39 +445,34 @@ class _FocusRoom extends StatelessWidget {
                     );
                   },
                 ),
-                TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 0.0, end: progress),
-                  duration: motionDuration(context, 480),
-                  builder: (_, value, __) => CustomPaint(
-                    size: const Size(100, 84),
-                    painter: _FocusSeedling(value),
+                Semantics(
+                  label: 'رشد گیاه، ${fa((progress * 100).round())} درصد',
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0, end: progress),
+                    curve: Curves.easeInOut,
+                    duration: motionDuration(context, 740),
+                    builder: (_, value, __) => SizedBox(
+                      height: compact ? 80 : 116,
+                      child: FittedBox(child: CustomPaint(
+                        size: const Size(188, 116),
+                        painter: _FocusSeedling(value, colors),
+                      )),
+                    ),
                   ),
                 ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: colors.secondaryContainer,
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Text(
-                            complete
-                                ? 'این نوبت را کامل کردی. اگر خواستی یک نکته را از حافظه بگو و زمان را ثبت کن.'
-                                : 'با هر دقیقه تمرکز، جوانهٔ تمرکز کمی بزرگ‌تر می‌شود.',
-                            style:
-                                TextStyle(color: colors.onSecondaryContainer),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    AvaCompanion(
-                        celebrating: complete, focused: running, size: 74),
-                  ],
-                ),
+                Row(children: [
+                  AvaCompanion(celebrating: complete, focused: running, size: 46, interactive: false),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(
+                    complete ? 'نوبتت کامل شد. وقت ثبت تلاش امروزت است.'
+                      : !started ? 'با چند دقیقه شروع کن.'
+                      : !running ? 'هر وقت آماده بودی ادامه بده.'
+                      : progress >= .75 ? 'تا شکوفه دادن راهی نمانده.'
+                      : progress >= .4 ? 'جوانه‌ات برگ تازه داده. ادامه بده!'
+                      : 'با تمرکز تو، این جوانه رشد می‌کند.',
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  )),
+                ]),
               ],
             ),
           ),
@@ -517,46 +495,44 @@ class _FocusRoom extends StatelessWidget {
 }
 
 class _FocusSeedling extends CustomPainter {
-  const _FocusSeedling(this.progress);
-
+  const _FocusSeedling(this.progress, this.colors);
   final double progress;
+  final ColorScheme colors;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final root = Offset(size.width / 2, size.height - 16);
-    final bed = Rect.fromCenter(center: root, width: 105, height: 24);
-    canvas.drawOval(
-      bed.inflate(5),
-      Paint()
-        ..color = const Color(0xddffab49)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10),
-    );
-    canvas.drawOval(bed, Paint()..color = const Color(0xff502d25));
-    canvas.drawOval(
-      bed.deflate(2),
-      Paint()
-        ..shader = const RadialGradient(
-          colors: [Color(0xff2b1823), Color(0xff79451f), Color(0xfff0a849)],
-          stops: [0, .79, 1],
-        ).createShader(bed),
-    );
-    final height = 22 + 36 * progress;
-    final tip = root.translate(4, -height);
-    canvas.drawPath(
-      Path()
-        ..moveTo(root.dx, root.dy)
-        ..quadraticBezierTo(
-            root.dx - 8, root.dy - height * .48, tip.dx, tip.dy),
-      Paint()
-        ..color = const Color(0xff95d94a)
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeWidth = 3,
-    );
-    _leaf(canvas, tip.translate(-3, 5), -1, 16 + 17 * progress);
-    _leaf(canvas, tip, 1, 19 + 14 * progress);
-    if (progress >= .38) {
-      _leaf(canvas, root.translate(-2, -height * .45), -1, 13 + 13 * progress);
+    final root = Offset(size.width / 2, size.height - 21);
+    final height = 28 + 44 * progress;
+    final tip = root.translate(5 * math.sin(progress * math.pi), -height);
+    final pot = Rect.fromCenter(center: root.translate(0, 7), width: 41, height: 22);
+    canvas.drawOval(Rect.fromCenter(center: root.translate(0, 17), width: 72, height: 7),
+        Paint()..color = colors.secondary.withValues(alpha: .18));
+    final stem = Paint()..color = const Color(0xff208661)
+      ..style = PaintingStyle.stroke..strokeCap = StrokeCap.round..strokeWidth = 3.5;
+    canvas.drawPath(Path()..moveTo(root.dx, root.dy)
+        ..quadraticBezierTo(root.dx - 8, root.dy - height * .48, tip.dx, tip.dy), stem);
+    canvas.drawRRect(RRect.fromRectAndCorners(pot,
+        bottomLeft: const Radius.circular(12), bottomRight: const Radius.circular(12)),
+        Paint()..shader = const LinearGradient(colors: [Color(0xfff29b55), Color(0xffdc653c)]).createShader(pot));
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: root.translate(0,-3),
+        width: 47, height: 8), const Radius.circular(4)), Paint()..color = const Color(0xffffb768));
+    _leaf(canvas, tip.translate(-2, 5), -1, 21 + 11 * progress);
+    _leaf(canvas, tip, 1, 24 + 8 * progress);
+    for (final (index, threshold) in [.24, .51, .71].indexed) {
+      final growth = ((progress - threshold) / .2).clamp(0.0, 1.0);
+      if (growth > 0) {
+        _leaf(canvas, root.translate(-3, -height * (.32 + .14 * index)),
+            index.isEven ? -1 : 1, (34 - index * 3) * growth);
+      }
+    }
+    final bloom = ((progress - .82) / .18).clamp(0.0, 1.0);
+    if (bloom > 0) {
+      final center = tip.translate(0, -6);
+      for (var i = 0; i < 6; i++) {
+        canvas.drawCircle(center + Offset.fromDirection(i * math.pi / 3, 7 * bloom),
+            5.5 * bloom, Paint()..color = const Color(0xfffffcda));
+      }
+      canvas.drawCircle(center, 5.5 * bloom, Paint()..color = const Color(0xffffa326));
     }
   }
 
@@ -565,22 +541,15 @@ class _FocusSeedling extends CustomPainter {
     final leaf = Path()
       ..moveTo(base.dx, base.dy)
       ..quadraticBezierTo(base.dx, end.dy - length * .35, end.dx, end.dy)
-      ..quadraticBezierTo(
-          end.dx - side * length * .2, base.dy + 3, base.dx, base.dy)
+      ..quadraticBezierTo(end.dx - side * length * .2, base.dy + 3, base.dx, base.dy)
       ..close();
-    canvas.drawPath(
-      leaf,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xffdefa75), Color(0xff438b36)],
-        ).createShader(leaf.getBounds()),
-    );
-    canvas.drawLine(base, end, Paint()..color = const Color(0x88dffa8a));
+    canvas.drawPath(leaf, Paint()..shader = const LinearGradient(
+      begin: Alignment.topCenter, end: Alignment.bottomCenter,
+      colors: [Color(0xff8adf72), Color(0xff008363)]).createShader(leaf.getBounds()));
+    canvas.drawLine(base, end, Paint()..color = const Color(0x99deffbf)..strokeWidth = 1.2);
   }
 
   @override
   bool shouldRepaint(_FocusSeedling oldDelegate) =>
-      oldDelegate.progress != progress;
+      oldDelegate.progress != progress || oldDelegate.colors != colors;
 }
