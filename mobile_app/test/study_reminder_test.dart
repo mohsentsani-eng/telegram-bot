@@ -36,4 +36,40 @@ void main() {
     await t.pumpAndSettle();
     expect(updates.last['at'], isNull);
   });
+  testWidgets('calm chime can be previewed, muted and selected again', (t) async {
+    const channel = MethodChannel('apex360/focus');
+    var sound = 'calm';
+    final previews = <String>[];
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case 'studyStatus':
+          return 0;
+        case 'planOptions':
+          return {'enabled': true, 'allowed': true, 'exact': true, 'sound': sound};
+        case 'planSet':
+          sound = call.arguments['sound'];
+          return null;
+        case 'planPreview':
+          previews.add(sound);
+          return true;
+        default:
+          fail('Unexpected method ${call.method}');
+      }
+    });
+    addTearDown(() => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+    await t.pumpWidget(const MaterialApp(home: StudyReminderScreen(scope: 'fixture', suggestion: (message: 'یادآور', at: null))));
+    await t.pumpAndSettle();
+    expect(find.text('آهنگ آرام آپکس'), findsOneWidget);
+    await t.tap(find.byTooltip('پیش‌شنیدن'));
+    await t.pumpAndSettle();
+    expect(previews, ['calm']);
+    await t.tap(find.text('بی‌صدا'));
+    await t.pumpAndSettle();
+    expect(sound, 'silent');
+    expect(t.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.volume_up_outlined)).onPressed, isNull);
+    await t.tap(find.text('آهنگ آرام'));
+    await t.pumpAndSettle();
+    expect(sound, 'calm');
+  });
+
 }

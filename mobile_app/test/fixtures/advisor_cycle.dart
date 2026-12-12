@@ -67,6 +67,16 @@ void main() {
     for (final label in ['خانه', 'پیشرفت', 'گزارش', 'مشاور من', 'حساب']) {
       expect(find.text(label), findsOneWidget);
     }
+    await waitWidget(find.text('برنامهٔ امروز'));
+    await waitWidget(find.text('ریاضی'));
+    await click('ثبت گزارش');
+    await waitWidget(find.byType(DailyReportScreen));
+    final current = DateTime.now();
+    if (current.hour != 23 || current.minute != 59) {
+      expect(find.widgetWithText(TextField, 'ریاضی'), findsOneWidget);
+    }
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 400));
     await click('مشاور من');
     await waitWidget(find.text('Synthetic weekly plan'));
     await click('جلسات مشاوره');

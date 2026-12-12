@@ -186,6 +186,8 @@ class _LoginScreenState extends State<LoginScreen> {
                 padding: const EdgeInsets.all(20),
                 children: [
                   const TaranomBrand(),
+                  const SizedBox(height: 4),
+                  Text('فراتر از مطالعه، به سوی رشد.', style: theme.textTheme.bodyMedium),
                   const SizedBox(height: 10),
                   ApexSection(
                     _local ? 'ورود آزمایشی همایش' : 'ورود به فضای دانش‌آموز',
@@ -222,6 +224,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       textInputAction: TextInputAction.next,
                       decoration: const InputDecoration(labelText: 'کد دانش‌آموزی'),
                     ),
+                    const SizedBox(height: 12),
                     TextField(
                       controller: _password,
                       enabled: !_busy,
@@ -234,6 +237,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       onSubmitted: _changingPassword ? null : (_) => _login(),
                       decoration: const InputDecoration(labelText: 'رمز عبور'),
                     ),
+                    if (_changingPassword) const SizedBox(height: 12),
                     if (_changingPassword)
                       TextField(
                         controller: _newPassword,
@@ -269,6 +273,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           : (_local ? 'ورود آزمایشی' : 'ورود با کد دانش‌آموزی'),
                     ),
                   ),
+                  const SizedBox(height: 12),
                   if (_auth.conferenceId != null) const Text('سامانهٔ همایش · فقط کد و رمز ساختگی این جلسه را وارد کن.'),
                   Card(
                     child: ListTile(
@@ -285,6 +290,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                   ),
+                  ExpansionTile(title: Text(_changingPassword ? 'تغییر رمز عبور' : 'گزینه‌های دیگر ورود و مشاور'), children: [
                   FilledButton.tonalIcon(
                     onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
                       builder: (route) => Directionality(
@@ -312,6 +318,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: const Text('ورود با تلگرام'),
                     ),
                   ],
+                  ]),
                   ExpansionTile(title: const Text('ابزارهای مرکز و نمایش آزمایشی'), children: [
                   if (!_local) ExpansionTile(title: const Text('اتصال به سامانه'), children: [
                     const Text('برای نمایش با کابل USB، گواهی جلسه را از رایانهٔ برگزارکننده انتخاب کن.'),

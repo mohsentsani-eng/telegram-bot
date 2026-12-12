@@ -28,17 +28,17 @@ class StudyReminderScreen extends StatefulWidget {
   State<StudyReminderScreen> createState() => _StudyReminderScreenState();
 }
 
-class _StudyReminderScreenState extends State<StudyReminderScreen> {
+class _StudyReminderScreenState extends State<StudyReminderScreen> with WidgetsBindingObserver {
   static const _channel = MethodChannel('apex360/focus');
   late int _minutes = widget.suggestion.at == null ? 30 : 0;
   bool _enabled = true, _busy = true, _allowed = true, _exact = true;
-  String _sound = 'default';
+  String _sound = 'calm';
   Future<void> _options() async {
     final values = await _channel.invokeMapMethod<String, dynamic>('planOptions');
     if (!mounted || values == null) return;
     setState(() {
       _enabled = values['enabled'] == true;
-      _sound = values['sound'] as String? ?? 'default';
+      _sound = values['sound'] as String? ?? 'calm';
       _allowed = values['allowed'] == true;
       _exact = values['exact'] == true;
     });
@@ -68,7 +68,19 @@ class _StudyReminderScreenState extends State<StudyReminderScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_busy) _load();
   }
 
   Future<void> _load() async {
@@ -121,7 +133,7 @@ class _StudyReminderScreenState extends State<StudyReminderScreen> {
     appBar: AppBar(title: const Text('یادآور مطالعه')),
     body: ListView(padding: const EdgeInsets.all(16), children: [
       SwitchListTile(title: const Text('یادآوری برنامه‌ها'), value: _enabled,
-        subtitle: const Text('۱۰ دقیقه قبل، هنگام شروع، ۵ دقیقه پس از شروع‌نکردن و در پایان نوبت. از اعلان می‌توانی ۵ دقیقه فرصت بگیری.'),
+        subtitle: const Text('۱۰ دقیقه پیش از هر نوبت، موقع شروع و در پایان به تو یادآوری می‌کنیم. اگر تا ۵ دقیقه شروع نکردی، یک یادآوری دیگر می‌گیری.'),
         onChanged: _busy ? null : (v) => _change(enabled:v)),
       if (!_allowed || !_exact) ListTile(title: Text(!_allowed ? 'اجازهٔ اعلان در گوشی بسته است' : 'زمان اعلان ممکن است کمی جابه‌جا شود'),
         trailing: TextButton(onPressed: () async {
@@ -130,15 +142,16 @@ class _StudyReminderScreenState extends State<StudyReminderScreen> {
           if (!_exact || !_allowed) await _channel.invokeMethod('settings');
         }, child: const Text('تنظیمات گوشی'))),
       ListTile(title: const Text('صدای یادآوری'), subtitle: Text(switch (_sound) {
-        'silent' => 'بی‌صدا', 'default' => 'صدای معمول گوشی', _ => 'صدای انتخابی گوشی'}),
+        'calm' => 'آهنگ آرام آپکس', 'silent' => 'بی‌صدا', 'default' => 'صدای معمول گوشی', _ => 'صدای انتخابی گوشی'}),
         trailing: IconButton(tooltip: 'پیش‌شنیدن', onPressed: _busy || _sound == 'silent' ? null : () => _change(preview:true),
           icon: const Icon(Icons.volume_up_outlined))),
       Wrap(spacing: 8, children: [
+        TextButton(onPressed: _busy ? null : () => _change(sound:'calm'), child: const Text('آهنگ آرام')),
         TextButton(onPressed: _busy ? null : () => _change(pick:true), child: const Text('انتخاب صدا')),
         TextButton(onPressed: _busy ? null : () => _change(sound:'default'), child: const Text('صدای معمول')),
         TextButton(onPressed: _busy ? null : () => _change(sound:'silent'), child: const Text('بی‌صدا')),
       ]),
-      const Text('برای گفتار فارسی، ضبط دلخواهت را از صداهای اعلان گوشی انتخاب کن.'),
+      const Text('می‌توانی صدای ضبط‌شدهٔ خودت را از فهرست صداهای اعلان گوشی انتخاب کنی.'),
       const Divider(),
       Text('یادآور جداگانه', style: Theme.of(context).textTheme.titleMedium),
       Text(widget.suggestion.message),

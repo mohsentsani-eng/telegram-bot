@@ -248,6 +248,10 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
         _centralMinutes = StudyMomentum(studyEntriesFromActivities(entries), DateTime.now()).todayMinutes;
         _advisorSlots = counselorSlots(cached?['plan'] as Map?);
       });
+      if (cached != null && await auth.cachedStudentId() == id && mounted) {
+        await PlanReminders.replace(_scope, 'advisor', _advisorSlots);
+      }
+      if (!mounted) return;
       final data = await auth.fetchCounselor(id);
       if (mounted) setState(() => _advisorSlots = counselorSlots(data['plan'] as Map?));
     } catch (_) { /* The cached plan and its on-device reminders remain available. */ } finally { _refreshingDashboard = false; }
@@ -571,7 +575,8 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
     }
   }
 
-  void _openOfflineAdvisor() => Navigator.of(context).push(
+  Future<void> _openOfflineAdvisor() async {
+    await Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (route) => Directionality(
             textDirection: TextDirection.rtl,
@@ -599,6 +604,8 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
           ),
         ),
       );
+    if (mounted && widget.studentId != null) await _refreshDashboard();
+  }
 
   void _openOfflinePractice({bool openMap = false}) => Navigator.of(context).push(
         MaterialPageRoute<void>(
@@ -626,21 +633,21 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
     final slots = [...personalSlots(todayTasks), ..._advisorSlots.where((s) => s.onDay(now) != null)]
       ..sort((a,b) => a.minute.compareTo(b.minute));
     final next = slots.where((s) => s.minute+s.duration > now.hour*60+now.minute).firstOrNull;
-    final pending = next == null ?
-        todayTasks.where((task) => task['done'] != true).where((t) => t['startMinute'] == null).firstOrNull :
-        todayTasks.where((t) => 'p-${t['id']}' == next.id).firstOrNull;
+    final pending = next == null
+        ? todayTasks.where((t) => t['done'] != true && t['startMinute'] == null).firstOrNull
+        : todayTasks.where((t) => 'p-${t['id']}' == next.id).firstOrNull;
+    final nextSubject = next?.subject ?? pending?['title']?.toString();
+    final duration = next?.duration ?? (pending?['plannedMinutes'] as num?)?.toInt() ?? 25;
+    final nextMinutes = duration > 0 ? duration.clamp(1, 1440) : 25;
     return ApexDashboard(
-      slots: slots, nextSubject: next?.subject ?? pending?['title']?.toString(),
+      slots: slots, nextSubject: nextSubject, nextSlot: next, nextMinutes: nextMinutes,
       centralMinutes: _centralMinutes,
       studentName: studentName.isEmpty ? 'دانش‌آموز' : studentName,
       recentMood: _privateMood == null ? null : _privateMood! + 1,
       dateLabel: persianDate(today),
       tasks: todayTasks,
       momentum: momentum,
-      onQuickStart: () =>
-          openFocus(initialMinutes: (next?.duration ?? pending?['plannedMinutes'] as int? ?? 25).clamp(1, 1440), autoStart: true, task: pending, slot: next),
-      onStartMission: (minutes) =>
-          openFocus(initialMinutes: minutes, autoStart: true, task: pending, slot: next),
+      onQuickStart: () => openFocus(initialMinutes: nextMinutes, autoStart: true, task: pending, slot: next),
       onPractice: _openOfflinePractice,
       learningStart: Column(children: [
         LearningStart(
@@ -663,12 +670,18 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
               openFocus(initialMinutes: minutes, autoStart: minutes == 5),
         ),
       ]),
-      onTaskReport: (task) => reportTask(tasks.indexOf(task)),
       onPlan: openTodayPlan,
       onFocus: openFocus,
       onMood: openMood,
-      onProgress: () => setState(() => tab = 2),
-      onReport: widget.studentId == null ? () => setState(() => tab = 3) : _openCentralReport,
+      onReport: () {
+        if (widget.studentId != null) {
+          _openCentralReport(subject: nextSubject);
+        } else if (pending != null && subjectController.text.trim().isEmpty && editingReportIndex == null) {
+          reportTask(tasks.indexOf(pending));
+        } else {
+          setState(() => tab = 3);
+        }
+      },
       onToggleTask: (task, value) async {
         setState(() => task['done'] = value);
         await save();
@@ -1373,14 +1386,13 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
                 CheckboxListTile(
                   title: Text(entry.value['title'] as String),
                   secondary: SubjectMark(entry.value['title'].toString()),
-                  subtitle: Text(
-                    persianDate(entry.value['date'].toString()) +
-                        ' • ' +
-                        (entry.value['topic'] ?? '').toString() +
-                        ' • ' +
-                        (entry.value['plannedMinutes'] ?? 'نامشخص').toString() +
-                        ' دقیقه',
-                  ),
+                  subtitle: Text([
+                    persianDate(entry.value['date'].toString()),
+                    if (entry.value['startMinute'] case final int minute)
+                      fa(TimeOfDay(hour: minute ~/ 60, minute: minute % 60).format(context)),
+                    if (entry.value['topic']?.toString().isNotEmpty == true) entry.value['topic'],
+                    '${fa(entry.value['plannedMinutes'] ?? 'نامشخص')} دقیقه',
+                  ].join(' · ')),
                   value: entry.value['done'] == true,
                   onChanged: (value) async {
                     setState(() => tasks[entry.key]['done'] = value ?? false);
@@ -2537,9 +2549,15 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
                                 if (widget.simulation) const Text('حساب نمونه · آفلاین'),
                                 ListTile(leading: const Icon(Icons.event_note), title: const Text('برنامهٔ ارسالی مشاور'),
                                   subtitle: widget.simulation ? const Text('مرور ریاضی و تمرین معادله · ۲۰ دقیقه') : null, onTap: _viewAdvisorPlan),
-                                if (widget.onServices != null) ListTile(title: const Text('خدمات حساب دانش‌آموزی'),
-                                  subtitle: const Text('پرونده، گزارش‌های سامانه و مدیریت ورود'), onTap: widget.onServices),
-                                ListTile(leading: const Icon(Icons.notifications_active_outlined), title: const Text('یادآور مطالعه'), onTap: _openReminder),
+                                ValueListenableBuilder<bool>(
+                                  valueListenable: PlanReminders.unavailable,
+                                  builder: (context, unavailable, child) => ListTile(
+                                    leading: const Icon(Icons.notifications_active_outlined),
+                                    title: const Text('یادآور مطالعه'),
+                                    subtitle: unavailable ? const Text('تنظیم بعضی از اعلان‌ها روی گوشی انجام نشد.') : null,
+                                    onTap: _openReminder,
+                                  ),
+                                ),
                                 ListTile(title: const Text('خلاصه برای خانواده'), onTap: _openFamily),
                                 ListTile(title: const Text('بازتاب خصوصی مطالعه'), onTap: () => Navigator.push(context,
                                   MaterialPageRoute<void>(builder: (_) => ReflectionScreen(scope: _scope)))),
@@ -2551,7 +2569,11 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
                                   subtitle: const Text('ذخیره روی گوشی و ارسال پس از اتصال'), onTap: _openCentralReport),
                                 report(),
                               ],
-                              if (tab == 4) account(),
+                              if (tab == 4) ...[
+                                if (widget.onServices != null) ListTile(title: const Text('خدمات حساب دانش‌آموزی'),
+                                  subtitle: const Text('پرونده، گزارش‌های سامانه و مدیریت ورود'), onTap: widget.onServices),
+                                account(),
+                              ],
                             ],
                           ),
                         ),

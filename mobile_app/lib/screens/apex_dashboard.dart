@@ -21,10 +21,10 @@ class ApexDashboard extends StatelessWidget {
     required this.dateLabel,
     this.recentMood,
     this.learningStart,
-    this.onQuickStart,
+    required this.onQuickStart,
+    required this.nextMinutes,
+    this.nextSlot,
     this.onPractice,
-    this.onStartMission,
-    this.onTaskReport,
     required this.tasks,
     required this.momentum,
     required this.onPlan,
@@ -32,7 +32,6 @@ class ApexDashboard extends StatelessWidget {
     required this.onToggleTask,
     required this.onFocus,
     required this.onMood,
-    required this.onProgress,
   });
 
   final List<StudySlot> slots;
@@ -43,15 +42,17 @@ class ApexDashboard extends StatelessWidget {
   final Widget? learningStart;
   final List<Map<String, dynamic>> tasks;
   final StudyMomentum momentum;
-  final VoidCallback onPlan, onReport, onFocus, onMood, onProgress;
-  final VoidCallback? onQuickStart, onPractice;
-  final ValueChanged<int>? onStartMission;
-  final ValueChanged<Map<String, dynamic>>? onTaskReport;
+  final VoidCallback onPlan, onReport, onFocus, onMood;
+  final VoidCallback onQuickStart;
+  final int nextMinutes;
+  final StudySlot? nextSlot;
+  final VoidCallback? onPractice;
   final void Function(Map<String, dynamic>, bool) onToggleTask;
 
   @override
   Widget build(BuildContext context) {
-    final next = tasks.where((task) => task['done'] != true).firstOrNull;
+    String slotTime(StudySlot slot) => fa(TimeOfDay(hour: slot.minute ~/ 60, minute: slot.minute % 60)
+        .format(context));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -60,36 +61,49 @@ class ApexDashboard extends StatelessWidget {
           child: Row(children: [
             Expanded(
                 child: Text('سلام، $studentName',
-                    style: Theme.of(context).textTheme.headlineSmall)),
+                    style: Theme.of(context).textTheme.titleLarge)),
             const SizedBox(width: 8),
             Text(fa(dateLabel),
                 textDirection: TextDirection.ltr,
                 style: Theme.of(context).textTheme.labelMedium),
           ]),
         ),
-        Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(
+        Card(
+          color: Color.alphaBlend(Theme.of(context).colorScheme.secondary.withValues(alpha: .075),
+              Theme.of(context).colorScheme.surface),
+          child: Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 6), child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('تکلیف بعدی', style: Theme.of(context).textTheme.labelLarge),
-            Row(children: [Expanded(child: Text(nextSubject ?? 'مطالعهٔ آزاد', style: Theme.of(context).textTheme.titleLarge)),
-              AvaCompanion(celebrating: false, interactive: false, mood: recentMood, size: 44)]),
-            const SizedBox(height: 8),
-            Text('مطالعهٔ ثبت‌شده امروز · ${fa(momentum.todayMinutes + centralMinutes)} دقیقه'),
-            const SizedBox(height: 12),
-            FilledButton.icon(onPressed: onQuickStart ?? onFocus, icon: const Icon(Icons.play_arrow_rounded),
-              label: const Text('شروع مطالعه')),
+            Row(children: [
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(nextSubject == null ? 'نوبت پیشنهادی' : 'تکلیف بعدی',
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(color: Theme.of(context).colorScheme.primary)),
+                const SizedBox(height: 4),
+                Text(nextSubject ?? 'مطالعهٔ آزاد', style: Theme.of(context).textTheme.titleLarge),
+                if (nextSlot case final slot?)
+                  Text('${slot.weekday == null ? 'شخصی' : 'مشاور'} · ${slotTime(slot)}', style: Theme.of(context).textTheme.bodyMedium),
+              ])),
+              const SizedBox(width: 8),
+              AvaCompanion(celebrating: false, interactive: false, mood: recentMood, size: 62),
+            ]),
+            const SizedBox(height: 14),
+            FilledButton.icon(onPressed: onQuickStart, icon: const Icon(Icons.play_arrow_rounded),
+              label: Wrap(alignment: WrapAlignment.center, spacing: 8, children: [
+                const Text('شروع مطالعه'), Text('· ${fa(nextMinutes)} دقیقه'),
+              ])),
             Wrap(alignment: WrapAlignment.spaceAround, children: [
               TextButton(onPressed: onFocus, child: const Text('زمان‌سنج تمرکز')),
               TextButton(onPressed: onReport, child: const Text('ثبت گزارش')),
             ]),
           ],
         ))),
-        ListTile(contentPadding: EdgeInsets.zero, title: const Text('برنامهٔ امروز'),
+        ListTile(contentPadding: EdgeInsets.zero, title: Text('برنامهٔ امروز', style: Theme.of(context).textTheme.titleMedium),
+          subtitle: Text('${fa(momentum.todayMinutes + centralMinutes)} دقیقه مطالعه ثبت شده'),
           trailing: IconButton(tooltip: 'تقویم', icon: const Icon(Icons.calendar_today_outlined), onPressed: onPlan),
           onTap: onPlan),
         for (final slot in slots)
           ListTile(dense: true, contentPadding: EdgeInsets.zero, title: Text(slot.subject),
-            leading: Text(fa(TimeOfDay(hour: slot.minute ~/ 60, minute: slot.minute % 60).format(context))),
-            subtitle: Text(slot.weekday == null ? 'برنامهٔ شخصی' : 'برنامهٔ مشاور')),
+            leading: Text(slotTime(slot), textDirection: TextDirection.ltr),
+            subtitle: Text('${slot.weekday == null ? 'برنامهٔ شخصی' : 'برنامهٔ مشاور'} · ${fa(slot.duration)} دقیقه')),
         if (tasks.any((t) => t['startMinute'] == null || t['done'] == true))
           Card(
             child: Column(
@@ -105,15 +119,6 @@ class ApexDashboard extends StatelessWidget {
                     onChanged: (value) => onToggleTask(task, value ?? false),
                   ),
                 ],
-                if ((next, onTaskReport) case (final task?, final report?))
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: TextButton.icon(
-                      onPressed: () => report(task),
-                      icon: const Icon(Icons.edit_note_rounded),
-                      label: const Text('ثبت مطالعه برای تکلیف بعدی'),
-                    ),
-                  ),
               ],
             ),
           ),

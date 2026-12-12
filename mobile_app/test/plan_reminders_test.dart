@@ -73,4 +73,23 @@ void main() {
         jsonDecode(prefs.getString('apex360_offline_v1')!)['reports'].single;
     expect([report['minutes'], report['tests']], [15, 60]);
   });
+  testWidgets('report follows the timed task even when an untimed task was added last', (tester) async {
+    final now = DateTime.now();
+    final task = {'date': now.toIso8601String().substring(0, 10), 'done': false, 'plannedMinutes': 25};
+    SharedPreferences.setMockInitialValues({
+      'apex360_offline_v1': jsonEncode({
+        'tasks': [
+          {...task, 'title': 'زبان'},
+          {...task, 'title': 'زیست', 'id': 'bio', 'startMinute': now.hour * 60 + now.minute},
+        ],
+        'reports': [],
+      })
+    });
+    await tester.pumpWidget(const MaterialApp(home: ApexDemoScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ثبت گزارش'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.widgetWithText(TextField, 'نام درس')).controller!.text, 'زیست');
+  });
+
 }

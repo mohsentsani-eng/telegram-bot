@@ -84,6 +84,7 @@ bool unusualStudyPace(int minutes, int tests) =>
     tests >= 10 && minutes >= 0 && tests > minutes * 3;
 
 class PlanReminders {
+  static final unavailable = ValueNotifier<bool>(false);
   static const channel = MethodChannel('apex360/focus');
 
   static Future<void> replace(
@@ -95,7 +96,12 @@ class PlanReminders {
         'source': source,
         'slots': [for (final slot in slots) slot.alarm]
       });
-    } on MissingPluginException {/* Offline plans work on other platforms. */}
+    } on PlatformException {
+      // A device scheduling error must never interrupt a saved plan or logout.
+      unavailable.value = true;
+    } on MissingPluginException {
+      unavailable.value = true;
+    }
   }
 
   static Future<void> started(
@@ -110,6 +116,10 @@ class PlanReminders {
         'focusScope': focusScope,
         'start': start.millisecondsSinceEpoch
       });
-    } on MissingPluginException {/* Android alarms only. */}
+    } on PlatformException {
+      unavailable.value = true;
+    } on MissingPluginException {
+      unavailable.value = true;
+    }
   }
 }

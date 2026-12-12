@@ -60,8 +60,9 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "planOptions" -> result.success(mapOf("enabled" to PlanAlarm.enabled(this), "sound" to PlanAlarm.sound(this),
-                    "allowed" to FocusReminder.enabled(this), "exact" to (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms())))
+                    "allowed" to PlanAlarm.allowed(this), "exact" to (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms())))
                 "planSet" -> {
+                    preview?.stop()
                     PlanAlarm.setOptions(this, call.argument<Boolean>("enabled")!!, call.argument<String>("sound")!!)
                     result.success(null)
                 }

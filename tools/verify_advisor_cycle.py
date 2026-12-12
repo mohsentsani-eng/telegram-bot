@@ -86,7 +86,11 @@ def run():
         plan=advisor.locator("form[action$='/plan']")
         plan.locator('[name=title]').fill('Synthetic weekly plan')
         plan.locator('[name=family_advice]').fill('Fixture family advice')
-        plan.locator('[name=schedule]').fill('شنبه | 16:00 | 16:45 | ریاضی')
+        from datetime import datetime
+        now = datetime.now()
+        day = ['دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه', 'شنبه', 'یکشنبه'][now.weekday()]
+        end = f'{now.hour+1:02}:15' if now.hour < 23 else '23:59'
+        plan.locator('[name=schedule]').fill(f'{day} | {now.hour:02}:00 | {end} | ریاضی')
         plan.locator('button').click()
         meeting=advisor.locator("form[action$='/meetings']").last
         meeting.locator('[name=starts]').fill('2099-12-05T16:30')

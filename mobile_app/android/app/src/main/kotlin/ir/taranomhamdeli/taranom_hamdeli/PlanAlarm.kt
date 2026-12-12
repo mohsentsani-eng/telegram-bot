@@ -20,8 +20,9 @@ class PlanAlarm : BroadcastReceiver() {
         private fun prefs(c: Context) = c.getSharedPreferences("apex_plan_alarm", Context.MODE_PRIVATE)
         private fun events(c: Context) = JSONObject(prefs(c).getString("events", "{}") ?: "{}")
         fun enabled(c: Context) = prefs(c).getBoolean("enabled", true)
-        fun sound(c: Context) = prefs(c).getString("sound", "default") ?: "default"
+        fun sound(c: Context) = prefs(c).getString("sound", "calm") ?: "calm"
         fun uri(c: Context): Uri? = when (val value = sound(c)) {
+            "calm" -> Uri.parse("android.resource://${c.packageName}/raw/apex_calm")
             "silent" -> null
             "default" -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
             else -> Uri.parse(value)
@@ -36,11 +37,19 @@ class PlanAlarm : BroadcastReceiver() {
             if (enabled) refreshPast(rows, System.currentTimeMillis())
             save(c, rows)
         }
-        fun channel(c: Context): String {
+        fun allowed(c: Context): Boolean {
+            val manager = c.getSystemService(NotificationManager::class.java)
+            return manager.areNotificationsEnabled() && (Build.VERSION.SDK_INT < 26 ||
+                manager.getNotificationChannel(channel(c)).importance != NotificationManager.IMPORTANCE_NONE)
+        }
+        fun channel(c: Context, focus: Boolean = false): String {
             val sound = uri(c)
-            val id = "apex_plan_" + java.util.UUID.nameUUIDFromBytes(sound.toString().toByteArray())
+            val prefix = if (focus) "apex_timer_" else "apex_plan_"
+            val id = prefix + java.util.UUID.nameUUIDFromBytes(sound.toString().toByteArray())
             if (Build.VERSION.SDK_INT >= 26) {
-                val channel = NotificationChannel(id, "یادآوری برنامه", NotificationManager.IMPORTANCE_DEFAULT)
+                val name = if (focus) "پایان مطالعه" else "یادآوری برنامه"
+                val priority = if (focus) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_DEFAULT
+                val channel = NotificationChannel(id, name, priority)
                 channel.setSound(sound, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
                 c.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
             }
@@ -174,7 +183,15 @@ class PlanAlarm : BroadcastReceiver() {
                 val key = paths.firstOrNull() ?: return
                 val row = rows.optJSONObject(key) ?: return
                 if (row.optLong("delivered") != paths.last().toLongOrNull()) return
-                row.put("snooze",now + 5 * MIN)
+                // A scheduled follow-up within the snooze window takes its place.
+                val until = now + 5 * MIN
+                val prefix = key.substringBeforeLast('/') + "/"
+                val nextPhase = messages.keys.mapNotNull { phase ->
+                    rows.optJSONObject(prefix + phase)?.optLong("due")
+                }.filter { it > now }.minOrNull()
+                if (nextPhase == null || nextPhase > until + 30000L) {
+                    row.put("snooze", until)
+                }
                 c.getSystemService(NotificationManager::class.java).cancel(key,45)
             }
             "tick" -> for (key in rows.keys()) {
@@ -184,7 +201,15 @@ class PlanAlarm : BroadcastReceiver() {
                 if (due in 1..now) {
                     val focus = prefs(c).getLong("focus:" + row.optString("focusScope"),0)
                     val timerEndsHere = row.getString("phase") == "end" && kotlin.math.abs(focus - due) < MIN
-                    if (now - due < 10 * MIN && !timerEndsHere) {
+                    val start = due - row.getInt("offset") * MIN
+                    val end = start + row.getJSONObject("slot").getInt("duration") * MIN
+                    val expires = when (row.getString("phase")) {
+                        "before" -> start
+                        "start" -> minOf(start + 5 * MIN, end)
+                        "late" -> end
+                        else -> end + 10 * MIN
+                    }
+                    if (now < expires && !timerEndsHere) {
                         row.put("delivered",due)
                         notify(c,key,row,due)
                     }
