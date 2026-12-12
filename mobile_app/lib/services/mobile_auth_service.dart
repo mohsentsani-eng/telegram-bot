@@ -354,7 +354,8 @@ class MobileAuthService {
     );
     if (!_loggingOut && await cachedStudentId() == studentId) {
       await PlanReminders.replace('personal_${studyToolScope(studentId)}', 'advisor',
-          counselorSlots(data['plan'] as Map?));
+          counselorSlots(data['plan'] as Map?),
+          reviews: reviewDates(data['plan']?['tasks'] as List? ?? const [], advisor:true));
     }
     return data;
   }

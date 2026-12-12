@@ -131,9 +131,9 @@ class _StudyReminderScreenState extends State<StudyReminderScreen> with WidgetsB
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('یادآور مطالعه')),
-    body: ListView(padding: const EdgeInsets.all(16), children: [
+    body: ListView(padding: EdgeInsets.fromLTRB(16, 8, 16, 24 + MediaQuery.paddingOf(context).bottom), children: [
       SwitchListTile(title: const Text('یادآوری برنامه‌ها'), value: _enabled,
-        subtitle: const Text('۱۰ دقیقه پیش از هر نوبت، موقع شروع و در پایان به تو یادآوری می‌کنیم. اگر تا ۵ دقیقه شروع نکردی، یک یادآوری دیگر می‌گیری.'),
+        subtitle: const Text('۱۰ دقیقه پیش از شروع، سر وقت، پس از ۵ دقیقه تأخیر و موقع پایان. برای تکلیف‌های بدون ساعت، یک یادآوری در ساعت ۱۷ همان روز.'),
         onChanged: _busy ? null : (v) => _change(enabled:v)),
       if (!_allowed || !_exact) ListTile(title: Text(!_allowed ? 'اجازهٔ اعلان در گوشی بسته است' : 'زمان اعلان ممکن است کمی جابه‌جا شود'),
         trailing: TextButton(onPressed: () async {

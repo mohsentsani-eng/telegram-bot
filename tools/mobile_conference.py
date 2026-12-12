@@ -30,7 +30,16 @@ def serve(directory):
     from tools.mobile_test_api import ADMIN_USERNAME, COUNSELOR_USERNAME, STUDENT_ID, seed
     counselor_password = secrets.token_urlsafe(16)
     student_password = secrets.token_urlsafe(14)
-    seed(counselor_password)
+    from app import advisor_messages
+    counselor_id = seed(counselor_password)
+    with closing(db.conn()) as conn:
+        assignment = advisor_messages.assignment(conn, STUDENT_ID, counselor_id=counselor_id)
+    status, _ = advisor_messages.save(
+        STUDENT_ID, assignment["id"], secrets.token_hex(16), "counselor",
+        "سلام! برنامهٔ این هفته را ببین و دربارهٔ اولین نوبت برایم بنویس.",
+        counselor_id=counselor_id)
+    if status != "saved":
+        raise RuntimeError("Conference inbox initialization failed")
     with closing(db.conn()) as conn, conn:
         salt, digest = password_record(student_password)
         conn.execute("INSERT INTO student_credentials(student_id,code,salt,digest) VALUES(?,?,?,?)",

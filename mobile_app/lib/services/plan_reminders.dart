@@ -37,22 +37,37 @@ int? clockMinute(Object? value) {
   return h < 24 && m < 60 ? h * 60 + m : null;
 }
 
-List<StudySlot> personalSlots(Iterable<Map<String, dynamic>> tasks) => [
-      for (final t in tasks)
-        if (t['done'] != true &&
-            t['id'] is String &&
-            t['startMinute'] is int &&
-            (t['startMinute'] as int) >= 0 &&
-            (t['startMinute'] as int) < 1440 &&
-            t['date'] is String &&
-            RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(t['date']) &&
-            DateTime.tryParse(t['date']) != null &&
-            t['plannedMinutes'] is int &&
-            t['plannedMinutes'] > 0)
-          StudySlot('p-${t['id']}', t['title'].toString(), t['startMinute'],
-              t['plannedMinutes'],
-              date: t['date'])
-    ];
+List<StudySlot> personalSlots(Iterable<Map<String, dynamic>> tasks) {
+  final slots = <StudySlot>[];
+  for (final (index,t) in tasks.indexed) {
+    final minute = clockMinute(t['startMinute']);
+    final day = t['date'];
+    final duration = t['plannedMinutes'];
+    if (t['done'] == true || minute == null || day is! String || !_validDay(day)
+        || duration is! int || duration <= 0) continue;
+    // Keep old records writable without assigning IDs in the user's storage.
+    final id = t['id'] ?? 'legacy-$day-$minute-$index';
+    slots.add(StudySlot('p-$id', t['title'].toString(), minute, duration, date:day));
+  }
+  return slots;
+}
+
+bool _validDay(String value) =>
+    value.length == 10 && DateTime.tryParse(value)?.toIso8601String().substring(0,10) == value;
+
+/// Date-only homework has one daily check-in, never a made-up study session.
+List<String> reviewDates(Iterable rows, {bool advisor=false, DateTime? now}) {
+  final today = (now ?? DateTime.now()).toIso8601String().substring(0,10);
+  final dates = <String>{};
+  for(final row in rows) {
+    if(row is! Map || row[advisor?'completed':'done'] == true) continue;
+    if(!advisor && clockMinute(row['startMinute']) != null &&
+        row['plannedMinutes'] is int && row['plannedMinutes'] > 0) continue;
+    final date = row[advisor?'due':'date'];
+    if(date is String && date.compareTo(today)>=0 && _validDay(date)) dates.add(date);
+  }
+  return dates.toList()..sort();
+}
 
 List<StudySlot> counselorSlots(Map? plan) {
   const days = [
@@ -88,13 +103,17 @@ class PlanReminders {
   static const channel = MethodChannel('apex360/focus');
 
   static Future<void> replace(
-      String scope, String source, List<StudySlot> slots) async {
+      String scope, String source, List<StudySlot> slots, {List<String> reviews = const []}) async {
     if (kIsWeb || !Platform.isAndroid) return;
     try {
       await channel.invokeMethod('planReplace', {
         'scope': scope,
         'source': source,
-        'slots': [for (final slot in slots) slot.alarm]
+        'slots': [
+          for (final slot in slots) slot.alarm,
+          for (final day in reviews)
+            {'id': 'review-$day', 'review':true,'date':day,'minute':17*60,'duration':1},
+        ]
       });
     } on PlatformException {
       // A device scheduling error must never interrupt a saved plan or logout.

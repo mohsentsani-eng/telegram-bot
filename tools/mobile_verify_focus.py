@@ -1,4 +1,5 @@
 """Verify the upgraded timer through its real Android UI on the disposable CI emulator."""
+import json
 import re
 import subprocess
 import time
@@ -60,6 +61,12 @@ def main():
         find_label("زمان‌سنج تمرکز")
         find_label("ادامهٔ تمرکز")
         find_label("اعلان پایان مطالعه تنظیم شد", tap=False)
+        xml = adb("exec-out", "run-as", PACKAGE, "cat", "shared_prefs/apex_plan_alarm.xml")
+        events = json.loads(ElementTree.fromstring(xml).find("string[@name='events']").text)
+        reviews = [row for key, row in events.items() if key.startswith("personal/review/")]
+        assert len(reviews) == 1 and reviews[0]["due"] > 0 and reviews[0]["personal"]
+        assert "Untimed" not in xml
+        print("PASS: two untimed tasks scheduled a single private day reminder.")
         shell("input", "keyevent", "223")
         assert re.search(r"mWakefulness=(Asleep|Dozing)", shell("dumpsys", "power"))
         # The previous build's synthetic session had 145 seconds remaining at pause.

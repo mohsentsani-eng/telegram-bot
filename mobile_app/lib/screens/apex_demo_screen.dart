@@ -226,7 +226,8 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
             .toList();
       }
       if (mounted) setState(() => ready = true);
-      await PlanReminders.replace(_scope, 'personal', personalSlots(tasks));
+      await PlanReminders.replace(_scope, 'personal', personalSlots(tasks),
+          reviews: widget.simulation ? const [] : reviewDates(tasks));
       await _refreshDashboard();
 
     } catch (_) {
@@ -256,7 +257,8 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
         _advisorSlots = counselorSlots(cached?['plan'] as Map?);
       });
       if (cached != null && await auth.cachedStudentId() == id && mounted) {
-        await PlanReminders.replace(_scope, 'advisor', _advisorSlots);
+        await PlanReminders.replace(_scope, 'advisor', _advisorSlots,
+            reviews: reviewDates(cached['plan']?['tasks'] as List? ?? const [], advisor:true));
       }
       if (!mounted) return;
       final data = await auth.fetchCounselor(id);
@@ -280,7 +282,8 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('ذخیره اطلاعات ناموفق بود.')),
       );
-    if (success) await PlanReminders.replace(_scope, 'personal', personalSlots(tasks));
+    if (success) await PlanReminders.replace(_scope, 'personal', personalSlots(tasks),
+          reviews: widget.simulation ? const [] : reviewDates(tasks));
     return success;
   }
 

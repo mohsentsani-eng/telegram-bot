@@ -6,6 +6,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:taranom_hamdeli/services/plan_reminders.dart';
 
 void main() {
+  test('one review date per source and day without assigning times to untimed tasks',(){
+    final today = DateTime(2026,12,12);
+    final rows = [
+      {'date':'2026-12-12'}, {'date':'2026-12-12'},
+      {'date':'2026-12-11'}, {'date':'2026-12-13','done':true},
+      {'date':'2026-12-14','startMinute':'۱۷:۴۰','plannedMinutes':25},
+      {'date':'2026-12-15','startMinute':900,'plannedMinutes':0},
+      {'date':'2026-13-32'}
+    ];
+    expect(reviewDates(rows, now:today),['2026-12-12','2026-12-15']);
+    expect(reviewDates([{'due':'2026-12-12'}, {'due':'2026-12-13','completed':true}],
+        advisor:true, now:today),['2026-12-12']);
+    expect(personalSlots(rows).single.minute,1060);
+    expect(rows[4].containsKey('id'),false);
+  });
   test('weekly portal minutes and legacy Persian times use local weekdays', () {
     final slots = counselorSlots({
       'id': 42,

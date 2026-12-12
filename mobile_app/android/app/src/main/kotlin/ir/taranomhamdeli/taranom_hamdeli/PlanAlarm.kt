@@ -15,7 +15,7 @@ import java.util.Calendar
 class PlanAlarm : BroadcastReceiver() {
     companion object {
         private const val MIN = 60000L
-        private val messages = mapOf("before" to "تا شروع نوبتت ده دقیقه مانده.", "start" to "وقت شروع نوبت مطالعه است.",
+        private val messages = mapOf("review" to "تکلیف‌های بدون ساعت امروز را مرور کن.", "before" to "تا شروع نوبتت ده دقیقه مانده.", "start" to "وقت شروع نوبت مطالعه است.",
             "late" to "اگر هنوز شروع نکردی، می‌توانی از یک قدم کوچک شروع کنی.", "end" to "نوبت مطالعه تمام شد. اگر خواستی گزارشت را ثبت کن.")
         private fun prefs(c: Context) = c.getSharedPreferences("apex_plan_alarm", Context.MODE_PRIVATE)
         private fun events(c: Context) = JSONObject(prefs(c).getString("events", "{}") ?: "{}")
@@ -78,11 +78,28 @@ class PlanAlarm : BroadcastReceiver() {
         fun replace(c: Context, scope: String, source: String, slots: List<Map<String, Any?>>) {
             val rows = events(c)
             val prefix = "$scope/$source/"
-            val stale = rows.keys().asSequence().filter { it.startsWith(prefix) }.toMutableSet()
+            val reviewPrefix = "$scope/review/"
+            val stale = rows.keys().asSequence().filter {
+                it.startsWith(prefix) || (it.startsWith(reviewPrefix) && rows.getJSONObject(it).optBoolean(source))
+            }.toMutableSet()
             val now = System.currentTimeMillis()
             var changed = false
             for (fields in slots) {
                 val slot = JSONObject(fields)
+                // Both sources share a single check-in. Completing one must not
+                // cancel the other, or resurrect an already delivered reminder.
+                if (slot.optBoolean("review")) {
+                    val key = reviewPrefix + slot.getString("date")
+                    stale.remove(key)
+                    val review = rows.optJSONObject(key) ?: JSONObject()
+                        .put("phase","review").put("slot",slot).put("offset",0)
+                        .put("due",first(slot,0,now))
+                    if (!review.optBoolean(source)) {
+                        rows.put(key,review.put(source,true))
+                        changed = true
+                    }
+                    continue
+                }
                 val duration = slot.getInt("duration")
                 val offsets = mapOf("before" to -10, "start" to 0, "late" to 5, "end" to duration)
                 for ((phase, offset) in offsets) {
@@ -99,6 +116,11 @@ class PlanAlarm : BroadcastReceiver() {
             }
             if (!changed && stale.isEmpty()) return
             for (key in stale) {
+                if (key.startsWith(reviewPrefix)) {
+                    val row = rows.getJSONObject(key)
+                    row.remove(source)
+                    if (row.optBoolean("personal") || row.optBoolean("advisor")) continue
+                }
                 rows.remove(key)
                 c.getSystemService(NotificationManager::class.java).cancel(key, 45)
             }
@@ -136,7 +158,7 @@ class PlanAlarm : BroadcastReceiver() {
             val slot = row.getJSONObject("slot")
             val offset = row.getInt("offset")
             val at = first(slot,offset,now)
-            row.put("due", if (at > 0 && row.optLong("skip") == at) first(slot,offset,at) else at)
+            row.put("due", if (at > 0 && (row.optLong("skip") == at || row.optLong("delivered") == at)) first(slot,offset,at) else at)
         }
         private fun refreshPast(rows: JSONObject, now: Long) {
             for (key in rows.keys()) {
@@ -204,6 +226,7 @@ class PlanAlarm : BroadcastReceiver() {
                     val start = due - row.getInt("offset") * MIN
                     val end = start + row.getJSONObject("slot").getInt("duration") * MIN
                     val expires = when (row.getString("phase")) {
+                        "review" -> start + 60 * MIN
                         "before" -> start
                         "start" -> minOf(start + 5 * MIN, end)
                         "late" -> end

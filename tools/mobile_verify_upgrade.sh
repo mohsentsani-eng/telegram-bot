@@ -63,6 +63,9 @@ data = {
 }
 # Four separate plan slots have a phase due in the same minute during screen-off.
 due = datetime.fromtimestamp(int(os.environ["APEX_DEVICE_NOW"]), timezone.utc).replace(second=0, microsecond=0) + timedelta(minutes=3)
+for name in ('A','B'):
+    data['tasks'].append(dict(title='Untimed '+name, date=(due+timedelta(days=2)).date().isoformat(),
+                              plannedMinutes=15, done=False))
 for phase, delta, duration in [("before",10,25),("start",0,25),("late",-5,25),("end",-8,8)]:
     start = due + timedelta(minutes=delta)
     data["tasks"].append(dict(id=phase, title="Synthetic " + phase, date=start.date().isoformat(),
