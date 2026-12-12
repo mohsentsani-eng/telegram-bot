@@ -1,3 +1,5 @@
+import 'dart:async';
+import '../services/plan_reminders.dart';
 import '../theme/apex_motion.dart';
 import 'advisor_screen.dart';
 import '../services/personal_workspace.dart';
@@ -51,7 +53,9 @@ class ApexDemoScreen extends StatefulWidget {
   State<ApexDemoScreen> createState() => _ApexDemoScreenState();
 }
 
-class _ApexDemoScreenState extends State<ApexDemoScreen> {
+class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObserver {
+  Timer? _refreshTimer;
+  bool _refreshingDashboard = false;
   final _demoAppearance = ValueNotifier<Appearance>((style: ApexStyle.energetic, guide: ApexGuide.ava));
   bool _demoReceipt = false, _demoTaskDone = false;
   String? _demoDay;
@@ -106,6 +110,9 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
   final subjectController = TextEditingController();
   final topicController = TextEditingController();
   final noteController = TextEditingController();
+  List<StudySlot> _advisorSlots = [];
+  int _centralMinutes = 0;
+  int? _startMinute;
   int plannedMinutes = 60, priority = 2;
   bool invalidTaskDuration = false;
   int? linkedTaskIndex;
@@ -141,10 +148,29 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _startDashboardTimer();
     _demoAppearance.addListener(_appearanceChanged);
     if (widget.openPlan) tab = 1;
     _loadPrivateMood();
     load();
+  }
+
+  void _startDashboardTimer() {
+    _refreshTimer?.cancel();
+    _refreshTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (!mounted || !ready || tab != 0 || ModalRoute.of(context)?.isCurrent != true) return;
+      setState(() {});
+      if (widget.studentId != null) unawaited(_refreshDashboard());
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _startDashboardTimer();
+      if (ready && mounted) { setState(() {}); unawaited(_refreshDashboard()); }
+    } else { _refreshTimer?.cancel(); }
   }
 
   void _appearanceChanged() { if (mounted) setState(() {}); }
@@ -193,6 +219,9 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
             .toList();
       }
       if (mounted) setState(() => ready = true);
+      await PlanReminders.replace(_scope, 'personal', personalSlots(tasks));
+      await _refreshDashboard();
+
     } catch (_) {
       if (mounted) setState(() => loadFailed = true);
       if (mounted)
@@ -204,6 +233,24 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
           ),
         );
     }
+  }
+
+  Future<void> _refreshDashboard() async {
+    final id = widget.studentId;
+    if (id == null || _refreshingDashboard) return;
+    _refreshingDashboard = true;
+    final auth = MobileAuthService();
+    try {
+      final entries = await auth.activityStore().read(id);
+      final cached = await auth.cachedCounselor(id);
+      if (!mounted) return;
+      setState(() {
+        _centralMinutes = StudyMomentum(studyEntriesFromActivities(entries), DateTime.now()).todayMinutes;
+        _advisorSlots = counselorSlots(cached?['plan'] as Map?);
+      });
+      final data = await auth.fetchCounselor(id);
+      if (mounted) setState(() => _advisorSlots = counselorSlots(data['plan'] as Map?));
+    } catch (_) { /* The cached plan and its on-device reminders remain available. */ } finally { _refreshingDashboard = false; }
   }
 
   Future<bool> save() async {
@@ -222,6 +269,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('ذخیره اطلاعات ناموفق بود.')),
       );
+    if (success) await PlanReminders.replace(_scope, 'personal', personalSlots(tasks));
     return success;
   }
 
@@ -238,6 +286,9 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
     }
     setState(() {
       final task = <String, dynamic>{
+        'id': editingTaskIndex == null ? DateTime.now().microsecondsSinceEpoch.toString()
+            : tasks[editingTaskIndex!]['id'] ?? DateTime.now().microsecondsSinceEpoch.toString(),
+        'startMinute': _startMinute,
         'title': name,
         'topic': topicController.text.trim(),
         'date': selectedDay,
@@ -365,6 +416,8 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
 
   @override
   void dispose() {
+    _refreshTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     _demoAppearance.dispose();
     planScroll.dispose();
     reportScroll.dispose();
@@ -418,7 +471,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
   Future<void> openFocus(
       {int initialMinutes = 25,
       bool autoStart = false,
-      Map<String, dynamic>? task}) async {
+      Map<String, dynamic>? task, StudySlot? slot}) async {
     if (_openingFocus) return;
     if (editingReportIndex != null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -447,7 +500,18 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                 initialMinutes: initialMinutes,
                 autoStart: autoStart,
                 onSubjectTransferred: (subject) => transferredSubject = subject,
-                intendedTask: task?['title']?.toString(),
+                intendedTask: slot?.subject ?? task?['title']?.toString(),
+                onStarted: (subject) async {
+                  if (subject == null) return;
+                  final now = DateTime.now();
+                  final matching = [...personalSlots(tasks), ..._advisorSlots].where((s) {
+                    final at = s.onDay(now);
+                    return at != null && s.subject == subject && !now.isBefore(at.subtract(const Duration(minutes:10)))
+                        && now.isBefore(at.add(Duration(minutes:s.duration)));
+                  });
+                  final selected = slot?.subject == subject ? slot : matching.length == 1 ? matching.single : null;
+                  if (selected != null) await PlanReminders.started(_scope, selected, now, initialMinutes == 5 ? 'challenge_$_scope' : _scope);
+                },
               ),
             ),
           ),
@@ -558,18 +622,25 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
 
   Widget home() {
     final todayTasks = tasks.where((task) => task['date'] == today).toList();
-    final pending =
-        todayTasks.where((task) => task['done'] != true).firstOrNull;
+    final now = DateTime.now();
+    final slots = [...personalSlots(todayTasks), ..._advisorSlots.where((s) => s.onDay(now) != null)]
+      ..sort((a,b) => a.minute.compareTo(b.minute));
+    final next = slots.where((s) => s.minute+s.duration > now.hour*60+now.minute).firstOrNull;
+    final pending = next == null ?
+        todayTasks.where((task) => task['done'] != true).where((t) => t['startMinute'] == null).firstOrNull :
+        todayTasks.where((t) => 'p-${t['id']}' == next.id).firstOrNull;
     return ApexDashboard(
+      slots: slots, nextSubject: next?.subject ?? pending?['title']?.toString(),
+      centralMinutes: _centralMinutes,
       studentName: studentName.isEmpty ? 'دانش‌آموز' : studentName,
       recentMood: _privateMood == null ? null : _privateMood! + 1,
       dateLabel: persianDate(today),
       tasks: todayTasks,
       momentum: momentum,
       onQuickStart: () =>
-          openFocus(initialMinutes: 5, autoStart: true, task: pending),
+          openFocus(initialMinutes: (next?.duration ?? pending?['plannedMinutes'] as int? ?? 25).clamp(1, 1440), autoStart: true, task: pending, slot: next),
       onStartMission: (minutes) =>
-          openFocus(initialMinutes: minutes, autoStart: true, task: pending),
+          openFocus(initialMinutes: minutes, autoStart: true, task: pending, slot: next),
       onPractice: _openOfflinePractice,
       learningStart: Column(children: [
         LearningStart(
@@ -597,7 +668,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
       onFocus: openFocus,
       onMood: openMood,
       onProgress: () => setState(() => tab = 2),
-      onReport: () => setState(() => tab = 3),
+      onReport: widget.studentId == null ? () => setState(() => tab = 3) : _openCentralReport,
       onToggleTask: (task, value) async {
         setState(() => task['done'] = value);
         await save();
@@ -950,6 +1021,16 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                 ),
               ),
               const SizedBox(height: 8),
+              ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.schedule),
+                title: Text(_startMinute == null ? 'ساعت شروع (اختیاری)' : 'شروع در ${fa(TimeOfDay(hour: _startMinute! ~/ 60, minute: _startMinute! % 60).format(context))}'),
+                subtitle: const Text('با انتخاب ساعت، یادآوری‌های این نوبت تنظیم می‌شوند.'),
+                trailing: _startMinute == null ? null : IconButton(tooltip: 'حذف ساعت', icon: const Icon(Icons.close),
+                  onPressed: () => setState(() => _startMinute = null)),
+                onTap: () async {
+                  final picked = await showTimePicker(context: context, initialTime: _startMinute == null ? TimeOfDay.now()
+                    : TimeOfDay(hour: _startMinute! ~/ 60, minute: _startMinute! % 60));
+                  if (picked != null && mounted) setState(() => _startMinute = picked.hour * 60 + picked.minute);
+                }),
               MinuteChoices(
                 selected: plannedMinutes,
                 onSelect: (value) => setState(() {
@@ -1033,15 +1114,18 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
         ),
       );
 
-  Future<void> _openCentralReport({int? minutes, String? subject}) =>
-      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => Directionality(
+  Future<void> _openCentralReport({int? minutes, String? subject}) async {
+      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => Directionality(
         textDirection: TextDirection.rtl, child: DailyReportScreen(timerMinutes: minutes, timerSubject: subject))));
+      if (mounted) await _refreshDashboard();
+  }
 
   int _planPart = 1;
 
-  void _viewAdvisorPlan() {
+  void _viewAdvisorPlan() async {
     if (widget.studentId != null) {
-      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const StudyPlanScreen()));
+      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const StudyPlanScreen()));
+      if (mounted) await _refreshDashboard();
       return;
     }
     setState(() { tab = 1; _planPart = 0; });
@@ -1217,6 +1301,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
             onPressed: () => setState(() {
               selectedDate =
                   DateTime.tryParse(filterDay ?? '') ?? DateTime.now();
+              _startMinute = null;
               plannedMinutes = 25;
               invalidTaskDuration = false;
               taskController.clear();
@@ -1317,6 +1402,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                         setState(() {
                           composingTask = true;
                           editingTaskIndex = entry.key;
+                          _startMinute = entry.value['startMinute'] as int?;
                           invalidTaskDuration = false;
                           taskController.text = entry.value['title'].toString();
                           topicController.text =
@@ -1383,12 +1469,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
   Widget report() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          WorldScene(
-              world: World.journal,
-              interactiveLight: false,
-              title: 'ثبت گزارش روزانه',
-              detail: 'درس و زمان مطالعه را انتخاب کن.',
-              event: (reports.length, satisfaction)),
+          const ApexSection('ثبت گزارش روزانه'),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(13),
@@ -1418,7 +1499,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                           decoration:
                               const InputDecoration(labelText: 'دقیقه مطالعه'),
                           onChanged: (value) =>
-                              minutes = int.tryParse(latinDigits(value)) ?? -1,
+                              setState(() => minutes = int.tryParse(latinDigits(value)) ?? -1),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -1430,13 +1511,22 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                           decoration:
                               const InputDecoration(labelText: 'تعداد تست'),
                           onChanged: (value) =>
-                              tests = int.tryParse(latinDigits(value)) ?? -1,
+                              setState(() => tests = int.tryParse(latinDigits(value)) ?? -1),
                         ),
                       ),
                     ],
                   ),
                 ],
               ),
+            ),
+          ),
+          if (unusualStudyPace(minutes,tests)) const Text('تعداد تست نسبت به زمان زیاد است. اگر عددها درست‌اند، گزارشت را ثبت کن.'),
+          FilledButton(
+            onPressed: addReport,
+            child: Text(
+              editingReportIndex == null
+                  ? 'ذخیره گزارش روی گوشی'
+                  : 'ذخیره اصلاحات گزارش',
             ),
           ),
           Padding(
@@ -1540,14 +1630,6 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                   ),
               ],
             ),
-          FilledButton(
-            onPressed: addReport,
-            child: Text(
-              editingReportIndex == null
-                  ? 'ذخیره گزارش روی گوشی'
-                  : 'ذخیره اصلاحات گزارش',
-            ),
-          ),
           ExpansionTile(
             title: const Text('جزئیات گزارش (اختیاری)'),
             initiallyExpanded: editingReportIndex != null,
@@ -2028,6 +2110,10 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
           .map((v) => Map<String, dynamic>.from(v as Map))
           .toList();
       for (final t in newTasks) {
+        if (t['startMinute'] != null && (t['startMinute'] is! int || t['startMinute'] < 0 ||
+            t['startMinute'] >= 1440 || t['id'] is! String || !RegExp(r'^[a-zA-Z0-9_-]{1,80}$').hasMatch(t['id']))) {
+          throw const FormatException();
+        }
         if (t['plannedMinutes'] != null &&
             (t['plannedMinutes'] is! int ||
                 (t['plannedMinutes'] as int) < 0 ||
@@ -2387,7 +2473,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
           appBar: AppBar(
             title: const TaranomBrand(),
             actions: [
-              if (ready && profileComplete)
+              if (ready)
                 TextButton.icon(icon: const Icon(Icons.account_circle_outlined, size: 19),
                   label: const Text('حساب'), onPressed: () => setState(() => tab = 4)),
               IconButton(
@@ -2446,37 +2532,33 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> {
                             },
                             padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
                             children: [
-                              if (!profileComplete) ...[
-                                heading('ابتدا پروفایل خود را تکمیل کنید'),
-                                account(),
-                              ],
-                              if (profileComplete && tab == 0) ...[
+                              if (tab == 0) ...[
+                                home(),
                                 if (widget.simulation) const Text('حساب نمونه · آفلاین'),
                                 ListTile(leading: const Icon(Icons.event_note), title: const Text('برنامهٔ ارسالی مشاور'),
                                   subtitle: widget.simulation ? const Text('مرور ریاضی و تمرین معادله · ۲۰ دقیقه') : null, onTap: _viewAdvisorPlan),
                                 if (widget.onServices != null) ListTile(title: const Text('خدمات حساب دانش‌آموزی'),
                                   subtitle: const Text('پرونده، گزارش‌های سامانه و مدیریت ورود'), onTap: widget.onServices),
                                 ListTile(leading: const Icon(Icons.notifications_active_outlined), title: const Text('یادآور مطالعه'), onTap: _openReminder),
-                                home(),
                                 ListTile(title: const Text('خلاصه برای خانواده'), onTap: _openFamily),
                                 ListTile(title: const Text('بازتاب خصوصی مطالعه'), onTap: () => Navigator.push(context,
                                   MaterialPageRoute<void>(builder: (_) => ReflectionScreen(scope: _scope)))),
                               ],
-                              if (profileComplete && tab == 1) _planPage(),
-                              if (profileComplete && tab == 2) progress(),
-                              if (profileComplete && tab == 3) ...[
+                              if (tab == 1) _planPage(),
+                              if (tab == 2) progress(),
+                              if (tab == 3) ...[
                                 if (widget.studentId != null) ListTile(title: const Text('گزارش عملکرد برای مشاور'),
                                   subtitle: const Text('ذخیره روی گوشی و ارسال پس از اتصال'), onTap: _openCentralReport),
                                 report(),
                               ],
-                              if (profileComplete && tab == 4) account(),
+                              if (tab == 4) account(),
                             ],
                           ),
                         ),
                       ),
                     ),
           bottomNavigationBar:
-              !ready || !profileComplete ? null : offlineNavigation(),
+              !ready ? null : offlineNavigation(),
         ),
       ),
     );

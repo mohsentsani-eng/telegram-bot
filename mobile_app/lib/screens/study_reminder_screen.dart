@@ -31,7 +31,37 @@ class StudyReminderScreen extends StatefulWidget {
 class _StudyReminderScreenState extends State<StudyReminderScreen> {
   static const _channel = MethodChannel('apex360/focus');
   late int _minutes = widget.suggestion.at == null ? 30 : 0;
-  bool _voice = false, _busy = true;
+  bool _enabled = true, _busy = true, _allowed = true, _exact = true;
+  String _sound = 'default';
+  Future<void> _options() async {
+    final values = await _channel.invokeMapMethod<String, dynamic>('planOptions');
+    if (!mounted || values == null) return;
+    setState(() {
+      _enabled = values['enabled'] == true;
+      _sound = values['sound'] as String? ?? 'default';
+      _allowed = values['allowed'] == true;
+      _exact = values['exact'] == true;
+    });
+  }
+
+  Future<void> _change({bool? enabled, String? sound, bool pick = false, bool preview = false}) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      if (pick) {
+        await _channel.invokeMethod('planSound');
+      } else if (preview) {
+        final playing = await _channel.invokeMethod<bool>('planPreview');
+        if (playing != true && mounted) setState(() => _notice = 'پیش‌شنیدن این صدا روی دستگاه ممکن نشد.');
+      } else {
+        await _channel.invokeMethod('planSet', {'enabled':enabled ?? _enabled, 'sound':sound ?? _sound});
+        if (enabled == true) await _channel.invokeMethod('permission');
+      }
+      await _options();
+    } catch (_) {
+      if (mounted) setState(() => _notice = 'این تنظیم روی دستگاه در دسترس نیست.');
+    } finally { if (mounted) setState(() => _busy = false); }
+  }
   DateTime? _at;
   String? _notice;
 
@@ -43,6 +73,7 @@ class _StudyReminderScreenState extends State<StudyReminderScreen> {
 
   Future<void> _load() async {
     try {
+      await _options();
       final time = await _channel.invokeMethod<int>('studyStatus', {'scope': widget.scope});
       final at = DateTime.fromMillisecondsSinceEpoch(time ?? 0);
       if (mounted) setState(() => _at = at.isAfter(DateTime.now()) ? at : null);
@@ -63,7 +94,7 @@ class _StudyReminderScreenState extends State<StudyReminderScreen> {
         setState(() => _notice = 'زمان پیشنهادی گذشته است. یک زمان تازه انتخاب کن.');
         return;
       }
-      final args = {'scope': widget.scope, 'at': at?.millisecondsSinceEpoch, 'voice': _voice};
+      final args = {'scope': widget.scope, 'at': at?.millisecondsSinceEpoch};
       var result = await _channel.invokeMethod<String>('studyUpdate', args);
       if (result == 'denied') {
         await _channel.invokeMethod<bool>('permission');
@@ -89,6 +120,27 @@ class _StudyReminderScreenState extends State<StudyReminderScreen> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('یادآور مطالعه')),
     body: ListView(padding: const EdgeInsets.all(16), children: [
+      SwitchListTile(title: const Text('یادآوری برنامه‌ها'), value: _enabled,
+        subtitle: const Text('۱۰ دقیقه قبل، هنگام شروع، ۵ دقیقه پس از شروع‌نکردن و در پایان نوبت. از اعلان می‌توانی ۵ دقیقه فرصت بگیری.'),
+        onChanged: _busy ? null : (v) => _change(enabled:v)),
+      if (!_allowed || !_exact) ListTile(title: Text(!_allowed ? 'اجازهٔ اعلان در گوشی بسته است' : 'زمان اعلان ممکن است کمی جابه‌جا شود'),
+        trailing: TextButton(onPressed: () async {
+          if (!_allowed) await _channel.invokeMethod('permission');
+          await _options();
+          if (!_exact || !_allowed) await _channel.invokeMethod('settings');
+        }, child: const Text('تنظیمات گوشی'))),
+      ListTile(title: const Text('صدای یادآوری'), subtitle: Text(switch (_sound) {
+        'silent' => 'بی‌صدا', 'default' => 'صدای معمول گوشی', _ => 'صدای انتخابی گوشی'}),
+        trailing: IconButton(tooltip: 'پیش‌شنیدن', onPressed: _busy || _sound == 'silent' ? null : () => _change(preview:true),
+          icon: const Icon(Icons.volume_up_outlined))),
+      Wrap(spacing: 8, children: [
+        TextButton(onPressed: _busy ? null : () => _change(pick:true), child: const Text('انتخاب صدا')),
+        TextButton(onPressed: _busy ? null : () => _change(sound:'default'), child: const Text('صدای معمول')),
+        TextButton(onPressed: _busy ? null : () => _change(sound:'silent'), child: const Text('بی‌صدا')),
+      ]),
+      const Text('برای گفتار فارسی، ضبط دلخواهت را از صداهای اعلان گوشی انتخاب کن.'),
+      const Divider(),
+      Text('یادآور جداگانه', style: Theme.of(context).textTheme.titleMedium),
       Text(widget.suggestion.message),
       Wrap(spacing: 8, children: [
         if (widget.suggestion.at != null) ChoiceChip(label: const Text('پیش از جلسه'),
@@ -96,10 +148,8 @@ class _StudyReminderScreenState extends State<StudyReminderScreen> {
         for (final m in [1, 15, 30, 60]) ChoiceChip(label: Text('${fa(m)} دقیقه دیگر'),
           selected: _minutes == m, onSelected: (_) => setState(() => _minutes = m)),
       ]),
-      SwitchListTile(title: const Text('گفتار فارسی'), subtitle: const Text('اعلان، یک یادآوری کوتاه را با صدای دستگاه پخش می‌کند.'),
-        value: _voice, onChanged: _busy ? null : (v) => setState(() => _voice = v)),
       if (_at != null) Text('زمان یادآور: ${fa(TimeOfDay.fromDateTime(_at!).format(context))}'),
-      FilledButton(onPressed: _busy ? null : () => _update(), child: const Text('تنظیم یادآور')),
+      FilledButton(onPressed: _busy || !_enabled ? null : () => _update(), child: const Text('تنظیم یادآور')),
       if (_at != null) TextButton(onPressed: _busy ? null : () => _update(cancel: true), child: const Text('لغو یادآور')),
       if (_notice != null) Text(_notice!),
     ]),

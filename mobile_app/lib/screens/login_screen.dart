@@ -2,13 +2,13 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'advisor_screen.dart';
 import 'conference_screen.dart';
-import '../theme/learning_landmark.dart';
+import '../theme/journey_art.dart';
 import 'package:flutter/material.dart';
 
 import '../services/mobile_auth_service.dart';
 import '../theme/apex_components.dart';
 import 'apex_demo_screen.dart';
-import '../theme/world_scene.dart';
+
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({
@@ -185,12 +185,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 shrinkWrap: true,
                 padding: const EdgeInsets.all(20),
                 children: [
-                  const LearningLandmark(
-                    title: 'Apex360',
-                    minHeight: 224,
-                    world: World.observatory,
-                    subtitle: 'ترنم همدلی · امروز از کجا شروع کنیم؟',
-                  ),
+                  const TaranomBrand(),
                   const SizedBox(height: 10),
                   ApexSection(
                     _local ? 'ورود آزمایشی همایش' : 'ورود به فضای دانش‌آموز',
@@ -275,15 +270,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                   if (_auth.conferenceId != null) const Text('سامانهٔ همایش · فقط کد و رمز ساختگی این جلسه را وارد کن.'),
-                  if (!_local) ExpansionTile(title: const Text('اتصال به سامانه'), children: [
-                    const Text('برای نمایش با کابل USB، گواهی جلسه را از رایانهٔ برگزارکننده انتخاب کن.'),
-                    TextButton(onPressed: _busy ? null : _pairConference, child: const Text('انتخاب گواهی همایش')),
-                    if (_auth.conferenceId != null) TextButton(onPressed: _busy ? null : () => setState(() {
-                      MobileAuthService.leaveConference(); _clearForm(); _connection = null;
-                    }), child: const Text('بازگشت به سامانهٔ مرکز')),
-                    if (_connection != null) Text(_connection!),
-                  ]),
-                  const SelectableText('حساب نمونهٔ آفلاین: DEMO-42  ·  رمز: ApexDemo-42!'),
                   Card(
                     child: ListTile(
                       leading: const Icon(Icons.phone_android_rounded),
@@ -314,6 +300,28 @@ class _LoginScreenState extends State<LoginScreen> {
                     icon: const Icon(Icons.mic_none),
                     label: const Text('مشاور من · ضبط آفلاین'),
                   ),
+                  if (connected) ...[
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() => _changingPassword = !_changingPassword),
+                      child: Text(_changingPassword ? 'بازگشت به ورود' : 'تغییر رمز عبور'),
+                    ),
+                    if (_auth.conferenceId == null) TextButton(
+                      onPressed: _busy ? null : () => _login(telegram: true),
+                      child: const Text('ورود با تلگرام'),
+                    ),
+                  ],
+                  ExpansionTile(title: const Text('ابزارهای مرکز و نمایش آزمایشی'), children: [
+                  if (!_local) ExpansionTile(title: const Text('اتصال به سامانه'), children: [
+                    const Text('برای نمایش با کابل USB، گواهی جلسه را از رایانهٔ برگزارکننده انتخاب کن.'),
+                    TextButton(onPressed: _busy ? null : _pairConference, child: const Text('انتخاب گواهی همایش')),
+                    if (_auth.conferenceId != null) TextButton(onPressed: _busy ? null : () => setState(() {
+                      MobileAuthService.leaveConference(); _clearForm(); _connection = null;
+                    }), child: const Text('بازگشت به سامانهٔ مرکز')),
+                    if (_connection != null) Text(_connection!),
+                  ]),
+                  const SelectableText('حساب نمونهٔ آفلاین: DEMO-42  ·  رمز: ApexDemo-42!'),
                   OutlinedButton.icon(
                     onPressed: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(builder: (_) => const ConferenceScreen()),
@@ -327,18 +335,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       icon: const Icon(Icons.wifi_tethering),
                       label: const Text('بررسی اتصال سامانه'),
                     ),
-                  if (connected) ...[
-                    TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () => setState(() => _changingPassword = !_changingPassword),
-                      child: Text(_changingPassword ? 'بازگشت به ورود' : 'تغییر رمز عبور'),
-                    ),
-                    if (_auth.conferenceId == null) TextButton(
-                      onPressed: _busy ? null : () => _login(telegram: true),
-                      child: const Text('ورود با تلگرام'),
-                    ),
-                  ],
+                  ]),
                   const SizedBox(height: 8),
 
                 ],

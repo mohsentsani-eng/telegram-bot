@@ -29,16 +29,19 @@ test "$(adb shell getconf PAGE_SIZE | tr -d '\r')" = 16384
 adb shell cmd connectivity airplane-mode enable
 adb shell svc wifi disable
 adb shell svc data disable
-code=74
-apk="release43/app-debug.apk"
+code=75
+apk="release44/app-debug.apk"
 adb install "$apk"
 adb shell dumpsys package "$pkg" | grep -E "^[[:space:]]*versionCode=$code([[:space:]]|$)"
 adb shell am start -W -n "$pkg/.MainActivity"
 adb shell am force-stop "$pkg"
 adb shell run-as "$pkg" mkdir -p shared_prefs
 prefs=shared_prefs/FlutterSharedPreferences.xml
+export APEX_DEVICE_NOW="$(adb shell date +%s | tr -d '\r')"
 python3 - <<'PYDATA' | adb shell "run-as $pkg sh -c 'cat > $prefs'"
 import json
+import os
+from datetime import datetime, timedelta, timezone
 from xml.etree import ElementTree as ET
 
 prefs = ET.Element("map")
@@ -58,6 +61,12 @@ data = {
         for i in range(1, 13)
     ],
 }
+# Four separate plan slots have a phase due in the same minute during screen-off.
+due = datetime.fromtimestamp(int(os.environ["APEX_DEVICE_NOW"]), timezone.utc).replace(second=0, microsecond=0) + timedelta(minutes=3)
+for phase, delta, duration in [("before",10,25),("start",0,25),("late",-5,25),("end",-8,8)]:
+    start = due + timedelta(minutes=delta)
+    data["tasks"].append(dict(id=phase, title="Synthetic " + phase, date=start.date().isoformat(),
+                              startMinute=start.hour*60 + start.minute, plannedMinutes=duration, done=False))
 ET.SubElement(prefs, "string", name="flutter.apex360_offline_v1").text = json.dumps(data)
 ET.SubElement(prefs, "string", name="flutter.apex360_focus_v1_personal").text = json.dumps(
     {"total": 300, "paused": 145, "endsAt": None}
@@ -69,14 +78,14 @@ PYDATA
 before=$(adb exec-out run-as "$pkg" cat "$prefs" | sha256sum)
 adb install -r current/app-debug.apk
 package_info=$(adb shell dumpsys package "$pkg")
-grep -E '^[[:space:]]*versionCode=75([[:space:]]|$)' <<< "$package_info"
-grep -E '^[[:space:]]*versionName=0\.44\.0[[:space:]]*$' <<< "$package_info"
+grep -E '^[[:space:]]*versionCode=76([[:space:]]|$)' <<< "$package_info"
+grep -E '^[[:space:]]*versionName=0\.45\.0[[:space:]]*$' <<< "$package_info"
 check_app_started
 after=$(adb exec-out run-as "$pkg" cat "$prefs" | sha256sum)
 test "$before" = "$after"
 echo "Upgrade from code $code preserved the synthetic offline record."
 if downgrade=$(adb install -r "$apk" 2>&1); then
-    echo "Android unexpectedly installed build $code over build 75." >&2
+    echo "Android unexpectedly installed build $code over build 76." >&2
     exit 1
 fi
 printf "%s\n" "$downgrade"

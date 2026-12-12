@@ -1,0 +1,76 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:taranom_hamdeli/screens/apex_demo_screen.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:taranom_hamdeli/services/plan_reminders.dart';
+
+void main() {
+  test('weekly portal minutes and legacy Persian times use local weekdays', () {
+    final slots = counselorSlots({
+      'id': 42,
+      'schedule': [
+        ['سه‌شنبه', 600, 645, 'علوم'],
+        ['سه شنبه', '۱۶:۰۵', '١٦:٣٠', 'زبان'],
+        ['شنبه', '۲۴:۳۰', '۲۵:۰۰', 'نامعتبر']
+      ]
+    });
+    expect(slots.map((s) => s.duration), [45, 25]);
+    final day = DateTime(2026, 12, 15);
+    expect(slots.first.onDay(day), DateTime(2026, 12, 15, 10));
+    expect(slots.first.onDay(day.add(const Duration(days: 7))),
+        DateTime(2026, 12, 22, 10));
+    expect(slots.first.onDay(day.add(const Duration(days: 1))), isNull);
+    expect(slots.first.alarm.containsKey('subject'), false);
+  });
+  test(
+      'a personal edit keeps identity, completion and untimed tasks remove alarms',
+      () {
+    final row = {
+      'id': 'a',
+      'title': 'درس',
+      'date': '2026-12-15',
+      'plannedMinutes': 25,
+      'startMinute': 600
+    };
+    final initial = personalSlots([row]).single;
+    final edited = personalSlots([
+      {...row, 'startMinute': 800}
+    ]).single;
+    expect(edited.id, initial.id);
+    expect(edited.minute, 800);
+    expect(
+        personalSlots([
+          {...row, 'done': true},
+          {...row, 'startMinute': null}
+        ]),
+        isEmpty);
+    expect(unusualStudyPace(15, 60), true);
+    expect(unusualStudyPace(45, 15), false);
+  });
+  testWidgets(
+      'a first-time offline student starts from home and can save an unusual report',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(const MaterialApp(home: ApexDemoScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text('شروع مطالعه'), findsOneWidget);
+    await tester.tap(find.text('ثبت گزارش'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'نام درس'), 'علوم');
+    await tester.enterText(
+        find.widgetWithText(TextFormField, 'دقیقه مطالعه'), '۱۵');
+    await tester.enterText(
+        find.widgetWithText(TextFormField, 'تعداد تست'), '۶۰');
+    await tester.pump();
+    expect(find.textContaining('اگر عددها درست‌اند'), findsOneWidget);
+    final save = find.text('ذخیره گزارش روی گوشی');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    final prefs = await SharedPreferences.getInstance();
+    final report =
+        jsonDecode(prefs.getString('apex360_offline_v1')!)['reports'].single;
+    expect([report['minutes'], report['tests']], [15, 60]);
+  });
+}

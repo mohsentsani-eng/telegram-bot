@@ -1,3 +1,4 @@
+import '../services/plan_reminders.dart';
 import '../theme/apex_motion.dart';
 import 'apex_dashboard.dart' show AvaCompanion, StudyMedalNotice;
 import '../services/study_momentum.dart';
@@ -506,6 +507,8 @@ class _DailyReportScreenState extends State<DailyReportScreen>
     WidgetsBinding.instance.addObserver(this);
     if (widget.timerMinutes != null) _minutes.text = widget.timerMinutes.toString();
     if (widget.timerSubject != null) _subject.text = widget.timerSubject!;
+    _tests.addListener(_paceChanged);
+    _minutes.addListener(_paceChanged);
     unawaited(_retry());
     _startRetryTimer();
   }
@@ -520,6 +523,8 @@ class _DailyReportScreenState extends State<DailyReportScreen>
       if (widget.timerSubject != null) _subject.text = widget.timerSubject!;
     }
   }
+
+  void _paceChanged() { if (mounted) setState(() {}); }
 
   Future<void> _loadFeedback() async {
     final id = _studentId;
@@ -764,6 +769,8 @@ class _DailyReportScreenState extends State<DailyReportScreen>
             ),
           ),
         ),
+        if (unusualStudyPace(int.tryParse(latinDigits(_minutes.text)) ?? -1, int.tryParse(latinDigits(_tests.text)) ?? 0))
+          const Text('تعداد تست نسبت به زمان زیاد است. اگر عددها درست‌اند، گزارشت را ثبت کن.'),
         if (_error != null) ...[
           const SizedBox(height: 8),
           Text(

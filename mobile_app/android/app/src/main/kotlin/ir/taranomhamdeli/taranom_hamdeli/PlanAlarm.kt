@@ -1,0 +1,206 @@
+package ir.taranomhamdeli.taranom_hamdeli
+
+import android.Manifest
+import android.app.*
+import android.content.*
+import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import android.net.Uri
+import android.os.Build
+import org.json.JSONObject
+import java.util.Calendar
+
+/** Only timing and opaque task identifiers enter the private alarm queue. */
+class PlanAlarm : BroadcastReceiver() {
+    companion object {
+        private const val MIN = 60000L
+        private val messages = mapOf("before" to "تا شروع نوبتت ده دقیقه مانده.", "start" to "وقت شروع نوبت مطالعه است.",
+            "late" to "اگر هنوز شروع نکردی، می‌توانی از یک قدم کوچک شروع کنی.", "end" to "نوبت مطالعه تمام شد. اگر خواستی گزارشت را ثبت کن.")
+        private fun prefs(c: Context) = c.getSharedPreferences("apex_plan_alarm", Context.MODE_PRIVATE)
+        private fun events(c: Context) = JSONObject(prefs(c).getString("events", "{}") ?: "{}")
+        fun enabled(c: Context) = prefs(c).getBoolean("enabled", true)
+        fun sound(c: Context) = prefs(c).getString("sound", "default") ?: "default"
+        fun uri(c: Context): Uri? = when (val value = sound(c)) {
+            "silent" -> null
+            "default" -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            else -> Uri.parse(value)
+        }
+        fun setOptions(c: Context, enabled: Boolean, sound: String) {
+            prefs(c).edit().putBoolean("enabled", enabled).putString("sound", sound).apply()
+            val rows = events(c)
+            if (!enabled) for (key in rows.keys()) {
+                rows.getJSONObject(key).remove("snooze")
+                c.getSystemService(NotificationManager::class.java).cancel(key, 45)
+            }
+            if (enabled) refreshPast(rows, System.currentTimeMillis())
+            save(c, rows)
+        }
+        fun channel(c: Context): String {
+            val sound = uri(c)
+            val id = "apex_plan_" + java.util.UUID.nameUUIDFromBytes(sound.toString().toByteArray())
+            if (Build.VERSION.SDK_INT >= 26) {
+                val channel = NotificationChannel(id, "یادآوری برنامه", NotificationManager.IMPORTANCE_DEFAULT)
+                channel.setSound(sound, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
+                c.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+            }
+            return id
+        }
+        private fun first(slot: JSONObject, offset: Int, now: Long): Long {
+            val cal = Calendar.getInstance()
+            cal.timeInMillis = now
+            val minute = slot.getInt("minute")
+            cal.set(Calendar.HOUR_OF_DAY, minute / 60)
+            cal.set(Calendar.MINUTE, minute % 60)
+            cal.set(Calendar.SECOND, 0)
+            cal.set(Calendar.MILLISECOND, 0)
+            if (slot.isNull("weekday")) {
+                val date = slot.getString("date").split("-").map { it.toInt() }
+                cal.set(date[0], date[1]-1, date[2])
+            } else {
+                val day = slot.getInt("weekday") % 7 + 1
+                cal.add(Calendar.DATE, (day - cal.get(Calendar.DAY_OF_WEEK) + 7) % 7 - 7)
+            }
+            cal.add(Calendar.MINUTE, offset)
+            if (!slot.isNull("weekday")) while (cal.timeInMillis <= now) cal.add(Calendar.DATE, 7)
+            return if (cal.timeInMillis > now) cal.timeInMillis else 0
+        }
+
+        fun replace(c: Context, scope: String, source: String, slots: List<Map<String, Any?>>) {
+            val rows = events(c)
+            val prefix = "$scope/$source/"
+            val stale = rows.keys().asSequence().filter { it.startsWith(prefix) }.toMutableSet()
+            val now = System.currentTimeMillis()
+            var changed = false
+            for (fields in slots) {
+                val slot = JSONObject(fields)
+                val duration = slot.getInt("duration")
+                val offsets = mapOf("before" to -10, "start" to 0, "late" to 5, "end" to duration)
+                for ((phase, offset) in offsets) {
+                    if (phase == "late" && duration <= offset) continue
+                    val key = prefix + slot.getString("id") + "/" + phase
+                    stale.remove(key)
+                    val signature = listOf(slot.optString("date"),slot.optInt("weekday"),slot.getInt("minute"),duration).joinToString("|")
+                    if (rows.optJSONObject(key)?.optString("signature") == signature) continue
+                    c.getSystemService(NotificationManager::class.java).cancel(key, 45)
+                    changed = true
+                    rows.put(key, JSONObject().put("signature",signature).put("phase",phase).put("offset",offset)
+                        .put("slot",slot).put("due",first(slot,offset,now)))
+                }
+            }
+            if (!changed && stale.isEmpty()) return
+            for (key in stale) {
+                rows.remove(key)
+                c.getSystemService(NotificationManager::class.java).cancel(key, 45)
+            }
+            save(c, rows)
+        }
+
+        fun focusDeadline(c: Context, scope: String, at: Long?) {
+            val edit = prefs(c).edit()
+            if (at == null) edit.remove("focus:$scope") else edit.putLong("focus:$scope",at)
+            edit.apply()
+        }
+        fun started(c: Context, scope: String, id: String, start: Long, focusScope: String) {
+            val rows = events(c)
+            for (source in listOf("personal","advisor")) {
+                val end = rows.optJSONObject("$scope/$source/$id/end")
+                if (end != null && end.optLong("due") == start + end.getInt("offset") * MIN) {
+                    end.put("focusScope", focusScope)
+                }
+                for (phase in listOf("before","start","late")) {
+                    val key = "$scope/$source/$id/$phase"
+                    val row = rows.optJSONObject(key) ?: continue
+                    val event = start + row.getInt("offset") * MIN
+                    row.put("skip",event)
+                    if (row.optLong("due") == event) advance(row, event)
+                    if (row.optLong("delivered") == event) {
+                        row.remove("snooze")
+                        row.remove("delivered")
+                        c.getSystemService(NotificationManager::class.java).cancel(key, 45)
+                    }
+                }
+            }
+            save(c, rows)
+        }
+        private fun advance(row: JSONObject, now: Long) {
+            val slot = row.getJSONObject("slot")
+            val offset = row.getInt("offset")
+            val at = first(slot,offset,now)
+            row.put("due", if (at > 0 && row.optLong("skip") == at) first(slot,offset,at) else at)
+        }
+        private fun refreshPast(rows: JSONObject, now: Long) {
+            for (key in rows.keys()) {
+                val row = rows.getJSONObject(key)
+                if (row.optLong("due") <= now) advance(row,now)
+                if (row.optLong("snooze") <= now) row.remove("snooze")
+            }
+        }
+        private fun save(c: Context, rows: JSONObject) {
+            prefs(c).edit().putString("events",rows.toString()).apply()
+            val alarm = c.getSystemService(AlarmManager::class.java)
+            val pending = PendingIntent.getBroadcast(c, 45, Intent(c,PlanAlarm::class.java).setAction("tick"),PendingIntent.FLAG_IMMUTABLE)
+            val next = rows.keys().asSequence().flatMap { key ->
+                val row = rows.getJSONObject(key)
+                sequenceOf(row.optLong("due"),row.optLong("snooze"))
+            }.filter { it > 0 }.minOrNull()
+            if (next == null || !enabled(c)) { alarm.cancel(pending); return }
+            if (Build.VERSION.SDK_INT < 31 || alarm.canScheduleExactAlarms()) {
+                try { alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next,pending); return } catch (_: SecurityException) {}
+            }
+            alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next,pending)
+        }
+        private fun notify(c: Context, key: String, row: JSONObject, delivery: Long) {
+            if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+            val open = PendingIntent.getActivity(c, 0, Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE)
+            val snooze = Intent(c,PlanAlarm::class.java).setAction("snooze").setData(Uri.Builder().scheme("apex-plan").authority("later")
+                .appendPath(key).appendPath(delivery.toString()).build())
+            val later = PendingIntent.getBroadcast(c,45,snooze,PendingIntent.FLAG_IMMUTABLE)
+            val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c,channel(c)) else Notification.Builder(c).setSound(uri(c))
+            c.getSystemService(NotificationManager::class.java).notify(key,45,builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setContentTitle("برنامهٔ مطالعه").setContentText(messages[row.getString("phase")])
+                .setVisibility(Notification.VISIBILITY_PRIVATE).setContentIntent(open).setAutoCancel(true)
+                .addAction(android.R.drawable.ic_lock_idle_alarm,"۵ دقیقه دیگر",later).build())
+        }
+    }
+
+    override fun onReceive(c: Context, intent: Intent) {
+        val rows = events(c)
+        val now = System.currentTimeMillis()
+        if (!enabled(c)) return
+        when (intent.action) {
+            "snooze" -> {
+                val paths = intent.data?.pathSegments ?: return
+                val key = paths.firstOrNull() ?: return
+                val row = rows.optJSONObject(key) ?: return
+                if (row.optLong("delivered") != paths.last().toLongOrNull()) return
+                row.put("snooze",now + 5 * MIN)
+                c.getSystemService(NotificationManager::class.java).cancel(key,45)
+            }
+            "tick" -> for (key in rows.keys()) {
+                val row = rows.getJSONObject(key)
+                val due = row.optLong("due")
+                val later = row.optLong("snooze")
+                if (due in 1..now) {
+                    val focus = prefs(c).getLong("focus:" + row.optString("focusScope"),0)
+                    val timerEndsHere = row.getString("phase") == "end" && kotlin.math.abs(focus - due) < MIN
+                    if (now - due < 10 * MIN && !timerEndsHere) {
+                        row.put("delivered",due)
+                        notify(c,key,row,due)
+                    }
+                    row.remove("focusScope")
+                    advance(row,now)
+                }
+                if (later in 1..now) {
+                    row.remove("snooze")
+                    if (now - later < 10 * MIN && due !in 1..now) notify(c,key,row,row.optLong("delivered"))
+                }
+            }
+            Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_TIME_CHANGED -> {
+                for (key in rows.keys()) advance(rows.getJSONObject(key),now)
+            }
+            else -> refreshPast(rows,now)
+        }
+        save(c,rows)
+    }
+}

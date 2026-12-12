@@ -21,13 +21,14 @@ class FocusScreen extends StatefulWidget {
       this.initialMinutes,
       this.transient = false,
       this.autoStart = false,
-      this.intendedTask, this.onSubjectTransferred});
+      this.intendedTask, this.onStarted, this.onSubjectTransferred});
 
   final String scope;
   final bool challenge;
   final int? initialMinutes;
   final bool transient, autoStart;
 
+  final Future<void> Function(String? subject)? onStarted;
   final String? intendedTask;
   final ValueChanged<String>? onSubjectTransferred;
 
@@ -165,6 +166,9 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
           ? await prefs.remove(_key)
           : await prefs.setString(_key, next.encode());
       if (!saved) throw StateError('Focus session could not be saved');
+      if (next?.endsAt != null && _session == null && widget.onStarted != null) {
+        await widget.onStarted!(next?.subject);
+      }
       if (next?.endsAt != _session?.endsAt || next == null) await _updateAlarm(next);
       if (!mounted) return false;
       setState(() => _session = next);

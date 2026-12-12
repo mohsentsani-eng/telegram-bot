@@ -1,3 +1,4 @@
+import '../services/plan_reminders.dart';
 import '../theme/appearance.dart';
 import '../theme/expedition.dart';
 import 'dart:math' as math;
@@ -16,7 +17,7 @@ import '../theme/field_art.dart';
 class ApexDashboard extends StatelessWidget {
   const ApexDashboard({
     super.key,
-    required this.studentName,
+    required this.studentName, this.slots = const [], this.nextSubject, this.centralMinutes = 0,
     required this.dateLabel,
     this.recentMood,
     this.learningStart,
@@ -34,6 +35,9 @@ class ApexDashboard extends StatelessWidget {
     required this.onProgress,
   });
 
+  final List<StudySlot> slots;
+  final String? nextSubject;
+  final int centralMinutes;
   final String studentName, dateLabel;
   final int? recentMood;
   final Widget? learningStart;
@@ -47,8 +51,6 @@ class ApexDashboard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final done = tasks.where((task) => task['done'] == true).length;
-    final allDone = tasks.isNotEmpty && done == tasks.length;
     final next = tasks.where((task) => task['done'] != true).firstOrNull;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -65,56 +67,34 @@ class ApexDashboard extends StatelessWidget {
                 style: Theme.of(context).textTheme.labelMedium),
           ]),
         ),
-        StudyLaunch(
-          detail: (recentMood != null && recentMood! <= 2)
-              ? 'اگر دوست داری، یک مرور کوتاه یا کمی مکث را انتخاب کن.'
-              : allDone
-                  ? 'کارهای امروز ثبت شدند. اگر خواستی یک مرور کوتاه انجام بده.'
-                  : next == null
-                      ? 'یک موضوع آشنا برای نوبت کوتاه تمرکز انتخاب کن.'
-                      : 'برای «${next['title']}» یک بخش کوچک انتخاب کن.',
-          active: allDone || momentum.todayMinutes > 0,
-          mood: recentMood,
-          onStart: onQuickStart ?? onFocus,
-          onChooseMinutes: onStartMission,
-          onCheckIn: onMood,
-        ),
-        const SizedBox(height: 12),
-        StudyShortcuts(actions: [
-          if (onPractice case final open?)
-            (World.learning, 'آزمون و تمرین', open),
-          (World.sanctuary, 'حال امروز', onMood),
-        ]),
-        const SizedBox(height: 12),
-        Wrap(
-          children: [
-            TextButton.icon(
-              onPressed: onFocus,
-              icon: const Icon(Icons.timer_outlined),
-              label: const Text('زمان‌سنج تمرکز'),
-            ),
-            TextButton(
-              onPressed: () => showStudyGuide(
-                context,
-                guidance: 'یک موضوع کوچک انتخاب کن و از حافظه مرورش کن.',
-                onPlan: onPlan,
-                onReport: onReport,
-              ),
-              child: const Text('روش مرور'),
-            ),
+        Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('تکلیف بعدی', style: Theme.of(context).textTheme.labelLarge),
+            Row(children: [Expanded(child: Text(nextSubject ?? 'مطالعهٔ آزاد', style: Theme.of(context).textTheme.titleLarge)),
+              AvaCompanion(celebrating: false, interactive: false, mood: recentMood, size: 44)]),
+            const SizedBox(height: 8),
+            Text('مطالعهٔ ثبت‌شده امروز · ${fa(momentum.todayMinutes + centralMinutes)} دقیقه'),
+            const SizedBox(height: 12),
+            FilledButton.icon(onPressed: onQuickStart ?? onFocus, icon: const Icon(Icons.play_arrow_rounded),
+              label: const Text('شروع مطالعه')),
+            Wrap(alignment: WrapAlignment.spaceAround, children: [
+              TextButton(onPressed: onFocus, child: const Text('زمان‌سنج تمرکز')),
+              TextButton(onPressed: onReport, child: const Text('ثبت گزارش')),
+            ]),
           ],
-        ),
-        ApexSection(
-          'هدف‌های امروز',
-          detail: tasks.isEmpty
-              ? 'برای امروز یک قدم انتخاب کن.'
-              : '${fa(done)} از ${fa(tasks.length)} تکلیف انجام شد',
-        ),
-        if (tasks.isNotEmpty)
+        ))),
+        ListTile(contentPadding: EdgeInsets.zero, title: const Text('برنامهٔ امروز'),
+          trailing: IconButton(tooltip: 'تقویم', icon: const Icon(Icons.calendar_today_outlined), onPressed: onPlan),
+          onTap: onPlan),
+        for (final slot in slots)
+          ListTile(dense: true, contentPadding: EdgeInsets.zero, title: Text(slot.subject),
+            leading: Text(fa(TimeOfDay(hour: slot.minute ~/ 60, minute: slot.minute % 60).format(context))),
+            subtitle: Text(slot.weekday == null ? 'برنامهٔ شخصی' : 'برنامهٔ مشاور')),
+        if (tasks.any((t) => t['startMinute'] == null || t['done'] == true))
           Card(
             child: Column(
               children: [
-                for (final (index, task) in tasks.indexed) ...[
+                for (final (index, task) in tasks.where((t) => t['startMinute'] == null || t['done'] == true).indexed) ...[
                   if (index > 0)
                     const Divider(height: 1, indent: 14, endIndent: 14),
                   CheckboxListTile(
@@ -137,7 +117,7 @@ class ApexDashboard extends StatelessWidget {
               ],
             ),
           ),
-        if (tasks.isEmpty)
+        if (tasks.isEmpty && slots.isEmpty)
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: OutlinedButton.icon(
@@ -147,7 +127,15 @@ class ApexDashboard extends StatelessWidget {
             ),
           ),
         const SizedBox(height: 12),
-        if (learningStart != null) learningStart!,
+        ExpansionTile(title: const Text('ابزارهای مطالعه و حال من'), children: [
+          StudyShortcuts(actions: [
+            if (onPractice case final open?) (World.learning, 'آزمون و تمرین', open),
+            (World.sanctuary, 'حال امروز', onMood),
+          ]),
+          if (learningStart != null) learningStart!,
+          TextButton(onPressed: () => showStudyGuide(context, guidance: 'یک موضوع کوچک انتخاب کن و از حافظه مرورش کن.',
+            onPlan: onPlan, onReport: onReport), child: const Text('روش مرور')),
+        ]),
         const SizedBox(height: 14),
       ],
     );

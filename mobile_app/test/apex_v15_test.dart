@@ -28,7 +28,7 @@ void main() {
     await tester.tap(offline);
     await tester.pumpAndSettle();
     expect(find.text('Apex360 · 0.20.0+48'), findsOneWidget);
-    expect(find.text('ابتدا پروفایل خود را تکمیل کنید'), findsOneWidget);
+    expect(find.text('شروع مطالعه'), findsOneWidget);
   });
 
   test('requires the central workflow before requesting Telegram approval', () async {

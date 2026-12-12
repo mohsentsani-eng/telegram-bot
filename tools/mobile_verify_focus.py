@@ -71,27 +71,23 @@ def main():
             time.sleep(3)
         else:
             raise AssertionError("Android did not deliver the end-of-study notification")
+        # The app's personal plan scheduled these alarms on entering the dashboard.
+        # The phone remains offline and asleep throughout delivery.
+        deadline = time.monotonic() + 180
+        while time.monotonic() < deadline:
+            notifications = shell("dumpsys", "notification", "--noredact")
+            if all(re.search(r"NotificationRecord\(.*pkg=" + re.escape(PACKAGE) + r".*tag=personal/personal/p-" + phase + "/" + phase,
+                             notifications) for phase in ("before","start","late","end")):
+                break
+            time.sleep(3)
+        else:
+            raise AssertionError("Offline scheduled plan phases were not all delivered with the screen off")
+        print("PASS: before, start, not-started and end plan notifications delivered offline while asleep.")
         shell("input", "keyevent", "224")
         shell("wm", "dismiss-keyguard")
         find_label("انتقال ۵ دقیقه به گزارش")
         find_label("ثبت گزارش روزانه", tap=False)
         print("PASS: screen-off system notification and five elapsed minutes transferred to the report draft.")
-        find_label("خانه")
-        find_label("یادآور مطالعه")
-        find_label("۱ دقیقه دیگر")
-        find_label("گفتار فارسی")
-        find_label("تنظیم یادآور")
-        find_label("یادآور روی دستگاه تنظیم شد", tap=False)
-        timeout = time.monotonic() + 150
-        while time.monotonic() < timeout:
-            notes = shell("dumpsys", "notification", "--noredact")
-            if re.search(r"NotificationRecord\(.*pkg=" + re.escape(PACKAGE) + r".*tag=apex-study.*channel=apex_study_voice", notes):
-                assert "android.resource://" + PACKAGE + "/raw/apex_study_voice" in notes
-                break
-            time.sleep(3)
-        else:
-            raise AssertionError("Spoken study reminder not delivered on its selected channel")
-        print("PASS: scheduled study notification delivered with the bundled Persian voice sound.")
     finally:
         shell("input", "keyevent", "224")
         shell("wm", "size", "reset")

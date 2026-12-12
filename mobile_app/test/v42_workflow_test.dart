@@ -63,6 +63,7 @@ void main() {
     await tap('حساب');
     await tap('خانه');
     await back();
+    await tap('ابزارهای مرکز و نمایش آزمایشی');
     await tap('نمایش همایش · دادهٔ ساختگی');
     await tap('برنامهٔ ارسالی مشاور');
     expect(find.text('دریافت برنامه تأیید شد'), findsOneWidget);
@@ -88,6 +89,7 @@ void main() {
       await tester.pumpAndSettle();
     }
     await tester.pumpAndSettle();
+    await tap(find.text('ابزارهای مطالعه و حال من'));
     await tap(find.text('آزمون و تمرین'));
     await tap(find.text('نقشهٔ تمرین معادله'));
     await tap(find.text('رصدخانهٔ پرانتز'));

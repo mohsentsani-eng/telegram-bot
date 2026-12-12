@@ -97,9 +97,7 @@ void main() {
       'apex360_focus_v1_personal': '{"total":900,"paused":780,"endsAt":null}',
     });
     await openApp(tester);
-    await tester.tap(find.text('انتخاب زمان'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('۱۵ دقیقه'));
+    await tester.tap(find.text('شروع مطالعه'));
     await tester.pumpAndSettle();
     expect(find.text('تکلیف این نوبت'), findsOneWidget);
     await tapInList(tester, find.text('انتقال ۲ دقیقه به گزارش'));
@@ -263,9 +261,9 @@ void main() {
     expect(stored['studentTrack'], legacyData['studentTrack']);
     final originalTask = (legacyData['tasks'] as List).single as Map;
     expect((stored['tasks'] as List).single, {...originalTask, 'done': true});
-    await tester.ensureVisible(find.byType(StudyLaunch));
+    await tester.ensureVisible(find.text('مطالعهٔ آزاد'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('کارهای امروز ثبت شدند'), findsOneWidget);
+    expect(find.text('مطالعهٔ آزاد'), findsOneWidget);
   });
 
   testWidgets('weekly charts aggregate minutes and tests from legacy reports', (

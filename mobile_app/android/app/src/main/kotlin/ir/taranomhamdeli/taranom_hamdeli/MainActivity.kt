@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.Ringtone
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -17,12 +19,70 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private var permissionResult: MethodChannel.Result? = null
 
+    private var soundResult: MethodChannel.Result? = null
+    private var preview: Ringtone? = null
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != 451) { super.onActivityResult(requestCode, resultCode, data); return }
+        val uri: Uri? = data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+        if (resultCode == RESULT_OK && uri != null && uri.scheme == "content") {
+            PlanAlarm.setOptions(this, PlanAlarm.enabled(this), uri.toString())
+        }
+        soundResult?.success(PlanAlarm.sound(this))
+        soundResult = null
+    }
+    override fun onStop() {
+        preview?.stop()
+        super.onStop()
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "apex360/focus").setMethodCallHandler { call, result ->
             val alarms = getSystemService(Context.ALARM_SERVICE) as AlarmManager
             val notifications = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             when (call.method) {
+                "planReplace" -> {
+                    PlanAlarm.replace(this, call.argument<String>("scope")!!, call.argument<String>("source")!!,
+                        call.argument<List<Map<String, Any?>>>("slots") ?: emptyList())
+                    val notices = getSharedPreferences("apex_plan_alarm", Context.MODE_PRIVATE)
+                    if (Build.VERSION.SDK_INT >= 33 && PlanAlarm.enabled(this) && !notices.getBoolean("asked",false)
+                        && !call.argument<List<*>>("slots").isNullOrEmpty() && permissionResult == null
+                        && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                        notices.edit().putBoolean("asked",true).apply()
+                        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),452)
+                    }
+                    result.success(null)
+                }
+                "planStarted" -> {
+                    PlanAlarm.started(this, call.argument<String>("scope")!!, call.argument<String>("id")!!,
+                        call.argument<Number>("start")!!.toLong(), call.argument<String>("focusScope")!!)
+                    result.success(null)
+                }
+                "planOptions" -> result.success(mapOf("enabled" to PlanAlarm.enabled(this), "sound" to PlanAlarm.sound(this),
+                    "allowed" to FocusReminder.enabled(this), "exact" to (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms())))
+                "planSet" -> {
+                    PlanAlarm.setOptions(this, call.argument<Boolean>("enabled")!!, call.argument<String>("sound")!!)
+                    result.success(null)
+                }
+                "planSound" -> {
+                    val picker = Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+                        .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)
+                        .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                        .putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, PlanAlarm.uri(this))
+                    try {
+                        if (soundResult != null) throw IllegalStateException()
+                        startActivityForResult(picker,451)
+                        soundResult = result
+                    } catch (_: RuntimeException) { result.error("sound","Sound picker unavailable",null) }
+                }
+                "planPreview" -> {
+                    preview?.stop()
+                    val uri = PlanAlarm.uri(this)
+                    preview = if (uri == null) null else RingtoneManager.getRingtone(this,uri)
+                    preview?.play()
+                    result.success(preview?.isPlaying == true)
+                }
                 "studyStatus", "studyUpdate" -> {
                     val scope = call.argument<String>("scope")
                     if (scope.isNullOrEmpty()) {
@@ -31,7 +91,7 @@ class MainActivity : FlutterActivity() {
                         result.success(StudyReminder.next(this, scope))
                     } else {
                         try {
-                            result.success(StudyReminder.update(this, scope, call.argument<Number>("at")?.toLong(), call.argument<Boolean>("voice") == true))
+                            result.success(StudyReminder.update(this, scope, call.argument<Number>("at")?.toLong()))
                         } catch (e: RuntimeException) {
                             result.error("schedule", "Unable to update reminder", null)
                         }
@@ -70,6 +130,7 @@ class MainActivity : FlutterActivity() {
                     val pending = PendingIntent.getBroadcast(this, 0, intent,
                         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                     val at = call.argument<Number>("at")?.toLong()
+                    PlanAlarm.focusDeadline(this, scope, at)
                     if (at == null) {
                         alarms.cancel(pending)
                         notifications.cancel(intent.dataString, 42)

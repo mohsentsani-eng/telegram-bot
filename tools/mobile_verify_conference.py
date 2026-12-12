@@ -73,9 +73,11 @@ def run():
         done.callback(shell, "wm", "density", "reset")
         done.callback(shell, "wm", "size", "reset")
         shell("am", "start", "-W", "-n", PACKAGE+"/.MainActivity")
+        find_label("ابزارهای مرکز و نمایش آزمایشی")
         find_label("اتصال به سامانه")
         find_label("انتخاب گواهی همایش")
         picker(filename)
+        shell("input", "swipe", "420", "450", "420", "1750", "350")
         # Pairing inserts a banner above the expansion tile; its details can collapse.
         # This banner appears only after the pinned client's capabilities request succeeds.
         find_label("سامانهٔ همایش · فقط کد و رمز ساختگی این جلسه را وارد کن.", tap=False)

@@ -1,3 +1,4 @@
+import 'plan_reminders.dart';
 import 'dart:io';
 import 'package:http/io_client.dart';
 import 'package:cryptography/cryptography.dart';
@@ -198,6 +199,9 @@ class MobileAuthService {
     _sessionGeneration++;
     final id = await cachedStudentId();
     if (id != null) {
+      for (final source in ['personal', 'advisor']) {
+        await PlanReminders.replace('personal_${studyToolScope(id)}', source, []);
+      }
       await _storage.delete(key: _planKey(id));
       if (isConfigured) await _storage.delete(key: _counselorKey(id));
     }
@@ -346,6 +350,10 @@ class MobileAuthService {
       key: _counselorKey(studentId),
       value: jsonEncode(data),
     );
+    if (!_loggingOut && await cachedStudentId() == studentId) {
+      await PlanReminders.replace('personal_${studyToolScope(studentId)}', 'advisor',
+          counselorSlots(data['plan'] as Map?));
+    }
     return data;
   }
 

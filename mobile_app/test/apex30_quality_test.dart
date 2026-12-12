@@ -114,6 +114,9 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(const MaterialApp(home: ConferenceScreen()));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('ابزارهای مطالعه و حال من'));
+    await tester.tap(find.text('ابزارهای مطالعه و حال من'));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('آزمون و تمرین'));
     await tester.tap(find.text('آزمون و تمرین'));
     await tester.pumpAndSettle();
