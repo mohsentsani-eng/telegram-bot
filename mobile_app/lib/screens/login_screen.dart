@@ -149,7 +149,7 @@ class _LoginScreenState extends State<LoginScreen> {
       _status = 'در حال بررسی سامانه…';
     });
     try {
-      await _auth.checkCentralWorkflow();
+      await _auth.checkCentralWorkflow(studentCode: true);
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('سامانه پاسخ داد. می‌توانی وارد شوی.')),
       );

@@ -7,10 +7,27 @@ import 'package:http/testing.dart';
 import 'package:taranom_hamdeli/services/mobile_auth_service.dart';
 
 void main() {
+  test('inactive host or missing code support receives no credentials', () async {
+    for (final status in [404, 200]) {
+      final requests = <http.Request>[];
+      final auth = MobileAuthService(client: MockClient((req) async {
+        requests.add(req);
+        return http.Response('{"api_version":1,"student_workflow_version":17,"counselor_assignment":true,"plan_receipts":true,"report_feedback":true}', status);
+      }));
+      await expectLater(auth.loginWithStudentCode('fixture', 'secret'), throwsStateError);
+      expect(requests.single.url.path, '/api/v1/mobile/capabilities');
+      expect(requests.single.method, 'GET');
+      expect(requests.single.body, isEmpty);
+      expect(requests.single.headers.containsKey('authorization'), isFalse);
+    }
+  }, skip: const String.fromEnvironment('API_BASE_URL').isEmpty);
   test('student code activation creates an offline-restorable account', () async {
     FlutterSecureStorage.setMockInitialValues({});
     var loginRequests = 0;
     final auth = MobileAuthService(client: MockClient((request) async {
+      if (request.url.path.endsWith('/capabilities')) {
+        return http.Response('{"api_version":1,"student_workflow_version":17,"student_code_auth":true,"counselor_assignment":true,"plan_receipts":true,"report_feedback":true}', 200);
+      }
       if (request.url.path.endsWith('/student-code')) {
         final data = jsonDecode(request.body) as Map<String, dynamic>;
         expect(data['code'], 'APX-0000000000000000');

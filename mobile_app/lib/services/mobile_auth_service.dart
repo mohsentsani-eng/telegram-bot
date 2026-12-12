@@ -34,7 +34,7 @@ class MobileAuthService {
     final client = IOClient(HttpClient(context: tls)..findProxy = (_) => 'DIRECT');
     final account = MobileAuthService._(client, conferenceId: id);
     try {
-      await account.checkCentralWorkflow(requireAdvisor: true);
+      await account.checkCentralWorkflow(requireAdvisor: true, studentCode: true);
     } catch (_) {
       client.close();
       rethrow;
@@ -147,6 +147,8 @@ class MobileAuthService {
     if (!isConfigured || isLocalTest) {
       throw StateError('نشانی امن سامانه تنظیم نشده است.');
     }
+    // Probe anonymously before transmitting student credentials to a dormant host.
+    await checkCentralWorkflow(studentCode: true);
     final response = await _post(
       Uri.parse('$_endpoint/api/v1/mobile/auth/student-code'),
       headers: {'Content-Type': 'application/json'},
@@ -723,7 +725,7 @@ class MobileAuthService {
     }
   }
 
-  Future<void> checkCentralWorkflow({bool requireAdvisor = false}) async {
+  Future<void> checkCentralWorkflow({bool requireAdvisor = false, bool studentCode = false}) async {
     if (!isConfigured || isLocalTest) {
       throw StateError(
         'نشانی HTTPS سامانه مرکزی برای این ساخت تنظیم نشده است.',
@@ -732,6 +734,9 @@ class MobileAuthService {
     final response = await _get(
       Uri.parse('$_endpoint/api/v1/mobile/capabilities'),
     ).timeout(const Duration(seconds: 8));
+    if (studentCode && response.statusCode == 404) {
+      throw StateError('سامانهٔ مرکز فعلاً در دسترس نیست. می‌توانی داشبورد آفلاین را باز کنی.');
+    }
     if (response.statusCode == 404) {
       if (response.headers['x-railway-fallback'] == 'true') {
         throw StateError('میزبان آزمایشی سرویس فعالی ندارد (۴۰۴). ضبط محلی و یادگیری آفلاین در دسترس‌اند.');
@@ -748,13 +753,15 @@ class MobileAuthService {
         data['api_version'] != 1 ||
         data['student_workflow_version'] is! int ||
         (data['student_workflow_version'] as int) < 17 ||
-        data['authentication'] != 'telegram-deep-link-approval' ||
-        (conferenceId == null && (data['telegram_bot_username'] ?? _officialBotUsername) != _botUsername) ||
+        (studentCode && data['student_code_auth'] != true) ||
+        (!studentCode && !requireAdvisor &&
+            (data['authentication'] != 'telegram-deep-link-approval' ||
+                (conferenceId == null && (data['telegram_bot_username'] ?? _officialBotUsername) != _botUsername))) ||
         data['counselor_assignment'] != true ||
         data['plan_receipts'] != true ||
         data['report_feedback'] != true) {
       throw StateError(
-        'سامانه هنوز چرخهٔ دانش‌آموز و مشاور نسخهٔ ۱۷ را اعلام نکرده است.',
+        'امکانات لازم برای این روش ورود در مرکز فعال نیست.',
       );
     }
     if (requireAdvisor &&
