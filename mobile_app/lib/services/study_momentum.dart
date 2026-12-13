@@ -1,13 +1,13 @@
 import 'dart:math' as math;
+import 'live_plan.dart';
 
 typedef StudyEntry = ({DateTime day, int minutes, int tests});
 
 List<StudyEntry> studyEntriesFromActivities(
         Iterable<Map<String, dynamic>> rows) =>
     [
-      for (final row in rows)
-        if (DateTime.tryParse(row['created_at'] as String? ?? '')?.toLocal()
-            case final DateTime date)
+      for (final row in uniqueReports(rows))
+        if (DateTime.tryParse(reportDay(row) ?? '') case final DateTime date)
           (
             day: date,
             minutes: row['duration_minutes'] as int,

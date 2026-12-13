@@ -1,7 +1,45 @@
 import 'plan_reminders.dart';
+import 'package:shamsi_date/shamsi_date.dart';
 
 typedef PlanMap = Map<String, dynamic>;
 String dayKey(DateTime date) => date.toIso8601String().substring(0, 10);
+// Calendar keys never depend on the displayed numeral set or the UTC date.
+String localDay(String raw) {
+  final value = raw.trim().replaceAllMapped(
+      RegExp('[۰-۹٠-٩]'), (m) => (m[0]!.codeUnitAt(0) & 15).toString());
+  final match =
+      RegExp(r'^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$').firstMatch(value);
+  if (match == null) return raw;
+  final y = int.parse(match[1]!),
+      m = int.parse(match[2]!),
+      d = int.parse(match[3]!);
+  if (y >= 1300 && y < 1600) {
+    try {
+      return dayKey(Jalali(y, m, d).toDateTime());
+    } catch (_) {
+      return raw;
+    }
+  }
+  final date = DateTime(y, m, d);
+  return date.month == m && date.day == d ? dayKey(date) : raw;
+}
+
+String? reportDay(PlanMap r) {
+  final day = r['live']?['day'] ?? r['date'];
+  if (day is String) return localDay(day);
+  final t = DateTime.tryParse(r['created_at']?.toString() ?? '')?.toLocal();
+  return t == null ? null : dayKey(t);
+}
+
+Iterable<PlanMap> uniqueReports(Iterable<PlanMap> records) sync* {
+  final ids = <String>{};
+  for (final r in records) {
+    final id = r['event_id'];
+    if (id is String && id.isNotEmpty && !ids.add(id)) continue;
+    yield r;
+  }
+}
+
 DateTime shiftDay(DateTime d, int offset) =>
     DateTime(d.year, d.month, d.day + offset);
 DateTime weekStart(DateTime d) => shiftDay(d, -((d.weekday + 1) % 7));
@@ -112,7 +150,7 @@ List<LiveRow> dailyPlan(
   final slots = personalSlots(tasks);
   final rows = <LiveRow>[];
   for (final (index, t) in tasks.indexed) {
-    if (t['date'] != day) continue;
+    if (t['date'] != day && localDay(t['date'].toString()) != day) continue;
     final minute = clockMinute(t['startMinute']);
     final ref = 'p-${t['id'] ?? 'legacy-$day-$minute-$index'}';
     rows.add(LiveRow(day, ref, t['title'].toString(),
@@ -146,16 +184,9 @@ List<LiveRow> dailyPlan(
         day, 'h-${plan?['id']}-${t['index']}', t['title'].toString(),
         checked: t['completed'] == true, minutes: _count(t['plannedMinutes'])));
   }
-  final seen = <String>{};
-  for (final r in reports) {
+  for (final r in uniqueReports(reports)) {
     final meta = r['live'] as Map?;
-    final stamp =
-        DateTime.tryParse(r['created_at']?.toString() ?? '')?.toLocal();
-    final on =
-        meta?['day'] ?? r['date'] ?? (stamp == null ? null : dayKey(stamp));
-    if (on != day) continue;
-    final id = r['event_id'];
-    if (id is String && !seen.add(id)) continue;
+    if (reportDay(r) != day) continue;
     final subject = (r['subject'] ?? 'مطالعه').toString();
     final ref = meta?['ref']?.toString();
     // Never distribute one report across duplicate lessons, or across weeks.
@@ -174,7 +205,10 @@ List<LiveRow> dailyPlan(
     row.answered += _count(meta?['answered'] ?? r['answered']);
     row.pending |= r['sync_state'] == 'pending';
   }
-  rows.sort((a, b) => (a.start ?? 1440).compareTo(b.start ?? 1440));
+  rows.sort((a, b) {
+    final time = (a.start ?? 1440).compareTo(b.start ?? 1440);
+    return time != 0 ? time : (a.position ?? 100).compareTo(b.position ?? 100);
+  });
   return rows;
 }
 
@@ -278,6 +312,12 @@ List<PlanMap> applyWeekChange(
   final source = updating?.task;
   if (updating != null && (source == null || !tasks.contains(source)))
     throw StateError('این نوبت دیگر قابل ویرایش نیست.');
+  if (edit.days.isEmpty) {
+    if (source == null || edit.moving)
+      throw StateError('تکلیف برای حذف انتخاب نشده است.');
+    result.removeAt(tasks.indexOf(source));
+    return result;
+  }
   for (final d in edit.days) {
     final target = grid.at(d, edit.position);
     final day = dayKey(grid.dates[d]);

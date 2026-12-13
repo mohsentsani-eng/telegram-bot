@@ -159,6 +159,37 @@ def dashboard(req: Request, missing_reports: bool = False):
 <div class="warn">جزئیات حساس دانش‌آموز در پیام تلگرام ارسال نمی‌شود؛ اطلاعات پرونده فقط در پنل امن دیده می‌شود.</div>"""
     return _page("داشبورد مشاور", body, co)
 
+def _week_results(c, student_id, saturday):
+    return c.execute("""
+        SELECT json_extract(live_json, '$.ref') ref,json_extract(live_json, '$.day') day,
+               SUM(duration_minutes) minutes,SUM(test_count) tests,
+               SUM(json_extract(live_json, '$.answered')) answered
+        FROM mobile_study_activities WHERE student_id=? AND live_json!=''
+        AND json_extract(live_json, '$.day') BETWEEN ? AND ? GROUP BY ref,day""",
+        (student_id, saturday.isoformat(), (saturday + timedelta(days=6)).isoformat())).fetchall()
+
+
+@router.get("/counselor/student/{student_id}/week-status")
+def week_status(req: Request, student_id: int, saturday: date, assignment: int, response: Response):
+    co = _guard(req)
+    if not co or not 1900 <= saturday.year <= 2200 or saturday.weekday() != 5:
+        raise HTTPException(403)
+    response.headers["Cache-Control"] = "no-store"
+    with closing(db.conn()) as c:
+        c.execute("BEGIN")
+        row = c.execute("""SELECT p.cells FROM student_counselor_assignments a
+            JOIN counselors co ON a.counselor_id=co.id AND co.active=1
+            LEFT JOIN mobile_personal_plan p ON p.assignment_id=a.id
+            WHERE a.student_id=? AND a.counselor_id=? AND a.active=1 AND a.id=?""",
+            (student_id, co["id"], assignment)).fetchone()
+        if not row:
+            raise HTTPException(403)
+        results = _week_results(c, student_id, saturday)
+        days = [(saturday + timedelta(days=i)).isoformat() for i in range(7)]
+        personal = [cell for cell in json.loads(row["cells"] or "[]") if cell["day"] in days]
+        return {"personal":personal,"results":[dict(r) for r in results if r["ref"]]}
+
+
 @router.get("/counselor/student/{student_id}", response_class=HTMLResponse)
 def student_page(req: Request, student_id: int, live_week: date | None = None, before: int | None = Query(None, ge=1, le=2**63 - 1)):
     co = _guard(req)
@@ -179,13 +210,7 @@ def student_page(req: Request, student_id: int, live_week: date | None = None, b
     if not 1900 <= selected.year <= 2200:
         raise HTTPException(422, "invalid_week")
     saturday = selected - timedelta(days=(selected.weekday()+2) % 7)
-    week_results = c.execute("""
-        SELECT json_extract(live_json, '$.ref') ref,json_extract(live_json, '$.day') day,
-               SUM(duration_minutes) minutes,SUM(test_count) tests,
-               SUM(json_extract(live_json, '$.answered')) answered
-        FROM mobile_study_activities WHERE student_id=? AND live_json!=''
-        AND json_extract(live_json, '$.day') BETWEEN ? AND ? GROUP BY ref,day""",
-        (student_id, saturday.isoformat(), (saturday + timedelta(days=6)).isoformat())).fetchall()
+    week_results = _week_results(c, student_id, saturday)
     mobile_reports = c.execute(
         """SELECT r.event_id,r.subject,r.activity_type,r.duration_minutes,r.test_count,
                   r.client_created_at,r.live_json,f.message,q.topic
@@ -289,7 +314,7 @@ def student_page(req: Request, student_id: int, live_week: date | None = None, b
             result = progress.get((f"c-{plan['id']}-{i}", when))
             goals = (end-start, tests, written)
             actual = tuple(result[k] if result else 0 for k in ("minutes", "tests", "answered"))
-            cells.append(dict(day=PLAN_DAYS.index(day), start=start, end=end, subject=subject, topic=topic,
+            cells.append(dict(ref=f"c-{plan['id']}-{i}",date=when,day=PLAN_DAYS.index(day), start=start, end=end, subject=subject, topic=topic,
                               tests=tests, written=written, actual=actual, notes=block[7] if len(block)>7 else "",
                               row=block[8] if len(block)>8 else None))
             status = "انجام شد" if all(a >= b for a,b in zip(actual,goals)) else "در جریان" if result else "در انتظار"
@@ -298,8 +323,10 @@ def student_page(req: Request, student_id: int, live_week: date | None = None, b
                             f"{end//60:02}:{end%60:02}</td><td>{_esc(subject)} · {_esc(topic)}</td>"
                             f"{counts}<td>{status}</td></tr>")
         plan_status += "</table></div></details>"
+    status_url = (f"/counselor/student/{student_id}/week-status?saturday={saturday.isoformat()}"
+                  f"&assignment={s['assignment_id']}")
     planner = Path(__file__).with_name("weekly_planner.html").read_text(encoding="utf-8").replace(
-        "__DATA__", _esc(json.dumps({"cells":cells,"days":PLAN_DAYS,"label":week_label,"historical":historical}, ensure_ascii=False)))
+        "__DATA__", _esc(json.dumps({"status":status_url,"cells":cells,"days":PLAN_DAYS,"label":week_label,"historical":historical}, ensure_ascii=False)))
     old_tasks = "\n".join(f"{v['due']} | {v['title']}" for v in plan["tasks"]) if plan else ""
     equations = {
         "balance-1": "3x + 5 = 20", "brackets-1": "2(x − 4) = 12",

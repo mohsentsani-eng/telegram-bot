@@ -360,6 +360,27 @@ class MobileAuthService {
     return data;
   }
 
+  // The encrypted workspace is the offline queue. Keep only the acknowledged
+  // revision and digest here, scoped to this server, student and assignment.
+  Future<void> shareTargets(int id,int assignment,List<Map<String,dynamic>> cells)async{
+    if(await cachedStudentId()!=id||_loggingOut)return;
+    final key=_key('personal_targets_${studyToolScope(id)}_$assignment');
+    final ack=await _storage.read(key:key);
+    if(ack==null&&cells.isEmpty)return;
+    final hash=base64Encode((await Sha256().hash(utf8.encode(jsonEncode(cells)))).bytes);
+    if(ack?.endsWith(':$hash')==true)return;
+    final revision=ack==null?0:int.parse(ack.split(':').first);
+    final response=await _authenticatedRequest((token)=>_post(
+      Uri.parse('$_endpoint/api/v1/mobile/student/personal-plan'),
+      headers:{'Authorization':'Bearer $token','Content-Type':'application/json; charset=utf-8'},
+      body:jsonEncode({'assignment_id':assignment,'revision':revision,'cells':cells})
+    ).timeout(const Duration(seconds:8)),studentId:id);
+    if(response.statusCode==409)throw StateError('برنامه در دستگاه دیگری تغییر کرده است.');
+    if(response.statusCode!=200)throw const HttpException('Pending plan');
+    final next=jsonDecode(response.body)['revision'] as int;
+    await _storage.write(key:key,value:'$next:$hash');
+  }
+
   Future<Map<String, dynamic>> confirmPlan(int studentId, int planId) async {
     final response = await _authenticatedRequest(
       (token) => _post(

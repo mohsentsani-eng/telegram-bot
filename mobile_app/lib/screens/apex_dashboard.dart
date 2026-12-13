@@ -1,6 +1,6 @@
 import '../theme/day_timeline.dart';
 import '../theme/summit.dart';
-import '../services/plan_reminders.dart';
+import '../services/live_plan.dart';
 import '../theme/appearance.dart';
 import '../theme/expedition.dart';
 import 'dart:math' as math;
@@ -19,57 +19,50 @@ import '../theme/field_art.dart';
 class ApexDashboard extends StatelessWidget {
   const ApexDashboard({
     super.key,
-    this.onGentleStart, this.onAdvisor, this.homework=const [],
-    required this.studentName, this.slots = const [], this.nextSubject, this.centralMinutes = 0, this.samplePlanMinutes = 0,
+    this.onGentleStart, this.onAdvisor,required this.studentName, this.nextRow,this.reason,
     required this.dateLabel,
     this.recentMood,
     this.learningStart,
     required this.onQuickStart,
     required this.nextMinutes,
-    this.nextSlot,
     this.onPractice,
-    required this.tasks,
+    required this.rows,
     required this.momentum,
     required this.onPlan,
     required this.onReport,
-    this.completedRefs=const {},required this.onToggleTask,
+    required this.onToggleTask,
     required this.onFocus,
     required this.onMood,
   });
 
   final VoidCallback? onGentleStart,onAdvisor;
-  final List<Map<String,dynamic>> homework;
-  final Set<String> completedRefs;
-  final List<StudySlot> slots;
-  final String? nextSubject;
-  final int centralMinutes, samplePlanMinutes;
+  final List<LiveRow> rows;
+  final LiveRow? nextRow;
+  final String? reason;
   final String studentName, dateLabel;
   final int? recentMood;
   final Widget? learningStart;
-  final List<Map<String, dynamic>> tasks;
   final StudyMomentum momentum;
   final VoidCallback onPlan, onReport, onFocus, onMood;
   final VoidCallback onQuickStart;
   final int nextMinutes;
-  final StudySlot? nextSlot;
   final VoidCallback? onPractice;
   final void Function(Map<String, dynamic>, bool) onToggleTask;
 
   @override
   Widget build(BuildContext context) {
-    String slotTime(StudySlot slot) => fa(TimeOfDay(hour: slot.minute ~/ 60, minute: slot.minute % 60)
-        .format(context));
-    final planned = samplePlanMinutes + tasks.fold<int>(0, (n,t) => n + ((t['plannedMinutes'] as num?)?.toInt() ?? 0)) +
-        slots.where((s) => s.weekday != null).fold<int>(0,(n,s) => n+s.duration);
+    final planned = PlanTotals(rows).minutes;
+    final nextSubject=nextRow?.title;
     final target = planned > 0 ? planned : math.max(1,nextMinutes);
-    final minutes = momentum.todayMinutes + centralMinutes;
-    final reached = minutes >= target;
+    final minutes = momentum.todayMinutes;
+    final reached = planned>0 && minutes >= target;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final quiet = (recentMood ?? 3) <= 2;
     final scale = MediaQuery.textScalerOf(context).scale(16)/16;
     final hint = quiet ? (reached?'با همین حال هم به هدفت رسیدی. حالا کمی استراحت کن.':'لازم نیست همه‌اش را یک‌جا انجام بدهی. یک قدم کوچک کافی است.')
         : reached ? 'به هدف امروز رسیدی! کمی استراحت کن و از پیشرفتت لذت ببر.'
+        : planned==0?'برای شروع، یک نوبت به برنامهٔ امروز اضافه کن.'
         : minutes > 0 ? 'تا هدفت ${fa(target-minutes)} دقیقه مانده. یک نوبت دیگر را با هم شروع کنیم؟'
         : 'درس امروز را باز کن و از یک بخش کوتاه شروع کن.';
     return Column(
@@ -85,7 +78,7 @@ class ApexDashboard extends StatelessWidget {
                   Text('سلام، $studentName',maxLines:1,overflow:TextOverflow.ellipsis,
                     style: theme.textTheme.headlineSmall?.copyWith(fontSize:21)),
                   const SizedBox(height:4),
-                  Text('${planned>0?"هدف امروز":"هدف پیشنهادی"}  ·  ${fa(minutes)} از ${fa(target)} دقیقه',
+                  Text(planned>0?'هدف امروز  ·  ${fa(minutes)} از ${fa(target)} دقیقه':'مطالعهٔ امروز · ${fa(minutes)} دقیقه',
                     style: theme.textTheme.labelLarge),
                   const SizedBox(height:8),
                   TweenAnimationBuilder<double>(
@@ -102,12 +95,11 @@ class ApexDashboard extends StatelessWidget {
           child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
             Row(children:[
               Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-                Text(nextSlot == null
-                  ? (nextSubject == null ? 'نوبت بعدی' : 'تکلیف بعدی · شخصی')
-                  : '${nextSlot!.weekday == null ? 'شخصی' : 'مشاور'} · شروع ${slotTime(nextSlot!)}',
+                Text(nextRow == null?'نوبت بعدی':'${nextRow!.source}${nextRow!.start==null?'':' · شروع ${clockLabel(nextRow!.start!)}'}',
                   style: theme.textTheme.labelMedium?.copyWith(color:colors.secondary)),
                 Text(nextSubject ?? 'مطالعهٔ آزاد',style:theme.textTheme.titleLarge,
                   maxLines:2,overflow:TextOverflow.ellipsis),
+                if(reason!=null)Text(reason!,style:theme.textTheme.bodySmall),
               ])),
               const SizedBox(width:8),
               AvaCompanion(celebrating: reached && !quiet, mood: recentMood, size: 52,
@@ -161,9 +153,8 @@ class ApexDashboard extends StatelessWidget {
           Text(fa(dateLabel),style:theme.textTheme.labelMedium),
           IconButton(tooltip:'تقویم',icon:const Icon(Icons.calendar_today_outlined,size:20),onPressed:onPlan),
         ]),
-        DayTimeline(completedRefs:completedRefs,personal:tasks,slots:slots,homework:homework,onToggle:onToggleTask,
-          now:DateTime.now(),onAdvisor:onAdvisor??onPlan),
-        if (tasks.isEmpty && slots.isEmpty && homework.isEmpty)
+        DayTimeline(rows:rows,onToggle:onToggleTask,now:DateTime.now(),onAdvisor:onAdvisor??onPlan),
+        if (rows.isEmpty)
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: OutlinedButton.icon(

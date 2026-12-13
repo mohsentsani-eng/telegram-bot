@@ -10,7 +10,7 @@ import 'student_sections.dart';
 import 'study_companion_screen.dart';
 import 'advisor_screen.dart';
 import 'equation_screen.dart';
-import 'learning_start.dart';
+import '../services/live_plan.dart';
 import 'learning_lab.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -55,8 +55,12 @@ class _SignedInDashboardState extends State<SignedInDashboard> {
       return ApexDemoScreen(
         key: ValueKey(id), studentId: id, accountScope: MobileAuthService().studyToolScope(id),
         onThemeChanged: widget.onThemeChanged,
-        onServices: () => Navigator.of(context).push(MaterialPageRoute<void>(
-          builder: (route) => StudentHomeScreen(onThemeChanged: widget.onThemeChanged, onLoggedOut: () {
+        onServices: () => Navigator.of(context).push(MaterialPageRoute<int>(
+          builder: (route) => StudentHomeScreen(onWorkspace:(index){
+            final nav=Navigator.of(route);
+            nav.popUntil((r)=>r==ModalRoute.of(route));
+            nav.pop(index);
+          },onThemeChanged: widget.onThemeChanged, onLoggedOut: () {
             Navigator.of(route).popUntil((page) => page.isFirst);
             widget.onLoggedOut();
           }),
@@ -67,7 +71,8 @@ class _SignedInDashboardState extends State<SignedInDashboard> {
 }
 
 class StudentHomeScreen extends StatefulWidget {
-  const StudentHomeScreen({
+  final ValueChanged<int>? onWorkspace;
+  const StudentHomeScreen({this.onWorkspace,
     super.key,
     required this.onLoggedOut,
     this.onThemeChanged,
@@ -125,7 +130,6 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
   List<String> _plannedSubjects = [];
   bool _lowEnergy = false;
   bool _newPlan = false;
-  int _learningRevision = 0;
 
   @override
   void initState() {
@@ -142,24 +146,9 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
       final profile = await auth.cachedLearningProfile(id);
       final counselor = await auth.cachedCounselor(id);
       final plan = counselor?['plan'] as Map<String, dynamic>?;
-      final day = const [
-        'دوشنبه',
-        'سهشنبه',
-        'چهارشنبه',
-        'پنجشنبه',
-        'جمعه',
-        'شنبه',
-        'یکشنبه',
-      ][DateTime.now().weekday - 1];
-      final subjects = (plan?['schedule'] as List? ?? [])
-          .whereType<List>()
-          .where(
-            (block) =>
-                block.length > 3 &&
-                block[0].toString().replaceAll(RegExp(r'[‌ ]'), '') == day,
-          )
-          .map((block) => block[3].toString())
-          .toList();
+      final now=DateTime.now();
+      final subjects=dailyPlan(now,[],publishedForWeek(plan,now),_activities)
+          .where((r)=>r.advisor&&!r.complete).map((r)=>r.subject).toList();
       final mood = await WellbeingScreen.savedMood(
         MobileAuthService().wellbeingScope(id),
       );
@@ -194,7 +183,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
         ),
       ),
     );
-    if (mounted) setState(() => _learningRevision++);
+    if(mounted)await _loadLearningContext();
   }
 
   Future<void> _openTool({
@@ -372,6 +361,10 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
   }
 
   Future<void> _openPersonal({bool plan = false}) async {
+    if(widget.onWorkspace!=null){
+      widget.onWorkspace!(plan?1:0);
+      return;
+    }
     final auth = MobileAuthService();
     final id = await auth.cachedStudentId();
     if (!mounted || id == null) return;
@@ -526,28 +519,10 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
             if (_advisorPlan != null) ListTile(title: Text(_advisorPlan!['title'].toString()),
               subtitle: Text(_plannedSubjects.isEmpty ? 'برنامهٔ مشاور' : 'امروز · ${_plannedSubjects.join('، ')}'),
               onTap: () => _goToTab(1)),
-            if (_learningScope case final String scope)
-              LearningStart(
-                key: ValueKey(_learningRevision),
-                scope: scope,
-                studentId: _studentId,
-                grade: _grade,
-                track: _track,
-                plannedSubjects: _plannedSubjects,
-                history: _activities,
-                lowEnergy: _lowEnergy,
-                onFocus: (minutes) => _openTool(
-                  wellbeing: false,
-                  challenge: minutes == 5,
-                  initialMinutes: minutes,
-                  autoStart: minutes == 5,
-                ),
-              ),
-            if (_learningScope == null)
-              FilledButton.tonal(
-                onPressed: _openPersonal,
-                child: const Text('شروع یادگیری آفلاین'),
-              ),
+            FilledButton.tonal(
+              onPressed:_openPersonal,
+              child:Text(_learningScope==null?'شروع یادگیری آفلاین':'پیشنهاد مطالعه از برنامهٔ امروز'),
+            ),
             Card(
               child: ListTile(
                 leading: const WorldMark(World.learning, size: 38),

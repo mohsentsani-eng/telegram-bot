@@ -388,6 +388,56 @@ def sync_study_activities(
         c.close()
 
 
+class PersonalCell(BaseModel):
+    model_config = {"extra": "forbid"}
+    ref: str = Field(pattern=r"^p-[a-zA-Z0-9_-]{1,90}$")
+    day: date
+    subject: str = Field(min_length=1, max_length=100)
+    topic: str = Field(default="", max_length=100)
+    start: int | None = Field(default=None, ge=0, lt=1440)
+    minutes: int = Field(ge=0, le=600)
+    tests: int = Field(ge=0, le=1000)
+    written: int = Field(ge=0, le=1000)
+    checked: bool
+    position: int | None = Field(default=None, ge=0, lt=100)
+
+
+class PersonalPlan(BaseModel):
+    model_config = {"extra": "forbid"}
+    assignment_id: int = Field(gt=0, le=2**63-1)
+    revision: int = Field(ge=0, le=2**63-2)
+    cells: list[PersonalCell] = Field(max_length=3000)
+
+
+@router.post("/student/personal-plan")
+def sync_personal_plan(body: PersonalPlan, authorization: str | None = Header(default=None)):
+    student = _authenticated_student(authorization)
+    if len({x.ref for x in body.cells}) != len(body.cells):
+        raise HTTPException(422, "duplicate_plan_ref")
+    # Reports stay in the event store. Only academic targets and the manual
+    # check are mirrored here, never a second copy of the student's results.
+    cells = json.dumps([x.model_dump(mode="json") for x in body.cells], ensure_ascii=False)
+    with closing(db.conn()) as c, c:
+        c.execute("BEGIN IMMEDIATE")
+        current = c.execute("""SELECT a.id FROM student_counselor_assignments a
+            JOIN counselors co ON a.counselor_id=co.id AND co.active=1
+            WHERE a.student_id=? AND a.active=1 ORDER BY a.id DESC LIMIT 1""",
+            (student["id"],)).fetchone()
+        if not current or body.assignment_id != current["id"]:
+            raise HTTPException(403, "inactive_assignment")
+        old = c.execute("SELECT revision,cells FROM mobile_personal_plan WHERE assignment_id=?",
+                        (body.assignment_id,)).fetchone()
+        if old and old["cells"] == cells:
+            return {"revision": old["revision"]}
+        if body.revision != (old["revision"] if old else 0):
+            raise HTTPException(409, "plan_revision_conflict")
+        c.execute("""INSERT INTO mobile_personal_plan (assignment_id,revision,cells)
+            VALUES(?,?,?) ON CONFLICT(assignment_id) DO UPDATE SET
+            revision=excluded.revision,cells=excluded.cells""",
+            (body.assignment_id, body.revision+1, cells))
+        return {"revision": body.revision+1}
+
+
 @router.get("/student/counselor")
 def mobile_counselor(authorization: str | None = Header(default=None)):
     student = _authenticated_student(authorization)

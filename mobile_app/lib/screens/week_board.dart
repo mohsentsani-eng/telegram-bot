@@ -728,6 +728,19 @@ class _LessonEditorState extends State<_LessonEditor> {
                         child: Text(widget.moving
                             ? 'انتقال به این خانه'
                             : 'ذخیره در جدول')),
+                  if(r?.task!=null)
+                    TextButton.icon(icon:const Icon(Icons.delete_outline),label:const Text('حذف از برنامه'),
+                      onPressed:()async{
+                        final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>Directionality(
+                          textDirection:TextDirection.rtl,child:AlertDialog(
+                            title:const Text('این نوبت حذف شود؟'),content:const Text('گزارش‌های مطالعه باقی می‌مانند.'),
+                            actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('لغو')),
+                             FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حذف'))])));
+                        if(confirmed==true&&context.mounted){
+                          final WeekChange deletion=(original:r,values:<String,dynamic>{},days:<int>{},position:widget.position,moving:false);
+                          Navigator.pop(context,deletion);
+                        }
+                      }),
                   TextButton(
                       onPressed: () => Navigator.pop(context),
                       child: const Text('بستن'))

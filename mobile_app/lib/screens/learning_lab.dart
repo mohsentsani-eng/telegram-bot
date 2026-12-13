@@ -27,6 +27,7 @@ class LearningLab extends StatefulWidget {
 class _LearningLabState extends State<LearningLab> {
   static const _storage = FlutterSecureStorage();
   final _due = <String, DateTime>{};
+  final _needsReview=<String>{};
   String _subject = 'ریاضی';
   bool _sample = true;
   String? _chapter, _topic, _level;
@@ -90,6 +91,7 @@ class _LearningLabState extends State<LearningLab> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.scope != widget.scope) {
       _due.clear();
+      _needsReview.clear();
       _loading = false;
       _storageFailed = false;
       _applyProfile();
@@ -111,10 +113,12 @@ class _LearningLabState extends State<LearningLab> {
     final scope = widget.scope;
     final key = _key;
     final deadlines = <String, DateTime>{};
+    final missed=<String>{};
     try {
       final raw = await _storage.read(key: key);
       if (raw != null) {
         final saved = jsonDecode(raw) as Map<String, dynamic>;
+        missed.addAll((saved['missed'] as List? ?? const []).whereType<String>());
         for (final card in reviewCards) {
           final due = DateTime.tryParse(saved[card.id]?.toString() ?? '');
           if (due != null) deadlines[card.id] = due;
@@ -135,6 +139,7 @@ class _LearningLabState extends State<LearningLab> {
     if (mounted && widget.scope == scope)
       setState(() {
         _loading = false;
+        _needsReview.addAll(missed);
         for (final deadline in deadlines.entries) {
           _due.putIfAbsent(deadline.key, () => deadline.value);
         }
@@ -171,6 +176,8 @@ class _LearningLabState extends State<LearningLab> {
     final due = DateTime.now().add(Duration(days: known ? 4 : 1));
     setState(() => _writing = true);
     try {
+      final pending={..._needsReview};
+      if(known){pending.remove(card.id);}else if(!card.sample){pending.add(card.id);}
       if (scope != null && !_storageFailed) {
         await _storage.write(
           key: _key,
@@ -178,11 +185,13 @@ class _LearningLabState extends State<LearningLab> {
             for (final entry in _due.entries)
               entry.key: entry.value.toIso8601String(),
             card.id: due.toIso8601String(),
+            'missed':pending.toList(),
           }),
         );
       }
       if (!mounted || widget.scope != scope) return;
       setState(() {
+        _needsReview..clear()..addAll(pending);
         _due[card.id] = due;
         if (_quiz && !known) _missed.add(card);
         if (_index == _deck.length - 1) {

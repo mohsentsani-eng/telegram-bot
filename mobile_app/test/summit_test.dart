@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taranom_hamdeli/screens/apex_dashboard.dart';
 import 'package:taranom_hamdeli/screens/focus_screen.dart';
-import 'package:taranom_hamdeli/services/plan_reminders.dart';
+import 'package:taranom_hamdeli/services/live_plan.dart';
 import 'package:taranom_hamdeli/services/study_momentum.dart';
 import 'package:taranom_hamdeli/theme/apex_components.dart';
 import 'package:taranom_hamdeli/theme/appearance.dart';
@@ -19,23 +19,37 @@ void main() {
         home: Scaffold(
             body: DayTimeline(
       now: DateTime(2026, 12, 12, 23, 55),
-      personal: const [
-        {'title': 'ادبیات', 'startMinute': '۲۳:۵۰', 'plannedMinutes': 25},
+      rows: dailyPlan(DateTime(2026, 12, 12), [
+        {
+          'title': 'ادبیات',
+          'date': '2026-12-12',
+          'startMinute': '۲۳:۵۰',
+          'plannedMinutes': 25
+        },
         {
           'title': 'علوم',
+          'date': '2026-12-12',
           'startMinute': 540,
           'plannedMinutes': 20,
-          'done': true
+          'done': true,
+          'id': '1'
         },
-      ],
-      slots: const [
-        StudySlot('p-1', 'ادبیات', 1430, 25),
-        StudySlot('a-2', 'جبر', 600, 40, weekday: 6),
-      ],
-      homework: const [
-        {'title': 'زبان'}
-      ],
-      onToggle: (task, value) => toggled = task['title'] == 'علوم' && !value,
+      ], {
+        'id': 2,
+        'schedule': [
+          ['شنبه', 600, 640, 'جبر']
+        ],
+        'tasks': [
+          {'title': 'زبان', 'due': '2026-12-12', 'index': 0}
+        ]
+      }, [
+        {
+          'date': '2026-12-12',
+          'live': {'ref': 'p-1'},
+          'minutes': 20
+        }
+      ]),
+      onToggle: (task, value) => toggled = task['title'] == 'ادبیات' && value,
       onAdvisor: () => opened = true,
     ))));
     expect(find.text('ادبیات'), findsOneWidget);
@@ -49,7 +63,7 @@ void main() {
         .toList();
     expect(positions, orderedEquals(positions.toList()..sort()));
     await tester.tap(find.text('جبر'));
-    await tester.tap(find.text('علوم'));
+    await tester.tap(find.text('ادبیات'));
     expect(opened && toggled, isTrue);
   });
   test('lesson identity follows the subject and display numerals are Persian',
@@ -68,7 +82,9 @@ void main() {
         (style: ApexStyle.energetic, guide: ApexGuide.arman));
     addTearDown(guide.dispose);
     final now = DateTime(2026, 12, 12);
-    final entries = StudyMomentum([(day: now, minutes: 12, tests: 0)], now);
+    final entries = StudyMomentum(
+        [(day: now, minutes: 12, tests: 0), (day: now, minutes: 8, tests: 0)],
+        now);
     var opened = false;
     await tester.pumpWidget(MaterialApp(
         theme: ThemeData(extensions: [ScopedAppearance(guide)]),
@@ -78,15 +94,20 @@ void main() {
             studentName: 'رها',
             dateLabel: '۱۴۰۵/۰۹/۲۱',
             recentMood: 2,
-            tasks: const [
-              {'title': 'علوم', 'startMinute': 540, 'plannedMinutes': 25}
-            ],
-            slots: const [
-              StudySlot('p-1', 'علوم', 540, 25),
-              StudySlot('c-1', 'فارسی', 670, 15, weekday: 6)
-            ],
+            rows: dailyPlan(now, [
+              {
+                'title': 'علوم',
+                'date': '2026-12-12',
+                'startMinute': 540,
+                'plannedMinutes': 25
+              }
+            ], {
+              'id': 1,
+              'schedule': [
+                ['شنبه', 670, 685, 'فارسی']
+              ]
+            }, []),
             nextMinutes: 25,
-            centralMinutes: 8,
             momentum: entries,
             onQuickStart: () {},
             onPlan: () {},

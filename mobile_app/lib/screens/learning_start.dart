@@ -18,9 +18,11 @@ class LearningStart extends StatefulWidget {
     required this.plannedSubjects,
     required this.history,
     required this.lowEnergy,
-    required this.onFocus,
+    required this.onFocus,this.fromBoard=false,this.boardReason,
   });
 
+  final bool fromBoard;
+  final String? boardReason;
   final String scope;
   final int? studentId;
   final String grade, track;
@@ -111,7 +113,9 @@ class _LearningStartState extends State<LearningStart> {
               );
           final gentle = _gentle || widget.lowEnergy || returning;
           final overdue = progress?.overdue(now) ?? const <EquationSkill>[];
-          final plan = recommendLearning(
+          final plan = widget.fromBoard
+            ? (subject:widget.plannedSubjects.firstOrNull??'',gentle:gentle,equation:false)
+            : recommendLearning(
             now: now,
             grade: widget.grade,
             track: widget.track,
@@ -136,12 +140,13 @@ class _LearningStartState extends State<LearningStart> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'پیشنهاد مطالعه: ${plan.subject}',
+                            plan.subject.isEmpty?'مطالعهٔ آزاد':'پیشنهاد مطالعه: ${plan.subject}',
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
                         ),
                       ],
                     ),
+                    if(widget.fromBoard)Text(widget.boardReason??'برای پیشنهاد یک درس، نوبت امروز را در جدول ثبت کن.'),
                     if (gentle)
                       const Text(
                           'همین یک قدم کافی است. پس از آن می‌توانی توقف کنی.'),

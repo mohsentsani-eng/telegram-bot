@@ -232,6 +232,27 @@ def test_local_api_login_plan_and_report_retry(tmp_path, monkeypatch):
     }, follow_redirects=False).status_code == 303
     page = client.get(f"/counselor/student/{STUDENT_ID}")
     assert "گزارش‌های Apex360" in page.text and "تمرین" in page.text
+    assignment = plan.json()["assignment"]["id"]
+    snapshot = "/api/v1/mobile/student/personal-plan"
+    personal = {"ref":"p-33","subject":"زبان","day":"2026-12-12","start":475,
+                "minutes":25,"tests":3,"written":2,"checked":False}
+    payload = {"assignment_id":assignment,"cells":[personal],"revision":0}
+    assert client.post(snapshot,json=payload).status_code==401
+    assert client.post(snapshot,json={**payload,"assignment_id":assignment+1},headers=headers).status_code==403
+    for invalid in [[personal,personal],[{**personal,"note":"private"}],[{**personal,"ref":"c-1-0"}]]:
+        assert client.post(snapshot,json={**payload,"cells":invalid},headers=headers).status_code==422
+    for _ in range(2):
+        assert client.post(snapshot,json=payload,headers=headers).json()=={"revision":1}
+    url=f"/counselor/student/{STUDENT_ID}/week-status?saturday=2026-12-12&assignment={assignment}"
+    assert client.get(url).json()["personal"][0]["subject"]=="زبان"
+    assert client.get(url.replace(f"/{STUDENT_ID}/",f"/{other}/")).status_code==403
+    assert client.post(snapshot,json={**payload,"cells":[]},headers=headers).status_code==409
+    updated={**personal,"day":"2026-12-13","subject":"عربی","checked":True}
+    assert client.post(snapshot,json={**payload,"cells":[updated],"revision":1},headers=headers).json()=={"revision":2}
+    cells=client.get(url).json()["personal"]
+    assert len(cells)==1 and cells[0]["day"]=="2026-12-13" and cells[0]["checked"]
+    assert client.post(snapshot,json={**payload,"revision":2,"cells":[]},headers=headers).json()=={"revision":3}
+    assert not client.get(url).json()["personal"]
     csrf = re.search(r'name="csrf" value="([^"]+)"', page.text)[1]
     form = {"csrf": csrf, "title": "برنامه تازه", "schedule": "شنبه | 18:00 | 18:45 | علوم"}
     publish_url = f"/counselor/student/{STUDENT_ID}/plan"

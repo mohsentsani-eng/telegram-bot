@@ -68,7 +68,7 @@ void main() {
       expect(find.text(label), findsOneWidget);
     }
     await waitWidget(find.text('برنامهٔ امروز'));
-    await waitWidget(find.text('ریاضی'));
+    await waitWidget(find.text('ریاضی · معادله'));
     await click('ثبت گزارش');
     await waitWidget(find.byType(DailyReportScreen));
     final current = DateTime.now();
@@ -169,6 +169,8 @@ void main() {
     await waitFor('feedback-issued');
     await tester.pumpWidget(MaterialApp(home: AdvisorScreen(auth: auth, studentId: id, onPlan: () {})));
     await waitWidget(find.text('Synthetic student reply'));
+    // The local thread can render before the server's receipt arrives.
+    await waitWidget(find.text('خوانده شد').at(1));
     expect(find.text('خوانده شد'), findsNWidgets(2));
     await click('بازخوردهای مشاور');
     await waitWidget(find.text('Fixture teacher feedback'));

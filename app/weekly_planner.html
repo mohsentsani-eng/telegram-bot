@@ -34,6 +34,7 @@
 <span id="weekTip">هر خانه را برای تنظیم نوبت انتخاب کنید. این برنامه هر هفته تکرار می‌شود.</span>
 <button type="button" id="cancelPaste" hidden>لغو</button></div>
 <div class="paper"><table id="weekMatrix"><thead></thead><tbody></tbody><tfoot></tfoot></table></div>
+<div id="personalPlan" aria-live="polite"></div>
 </section>
 <dialog id="weekEdit" dir="rtl"><form id="editLesson">
 <h3 id="lessonHeading"></h3>
@@ -47,7 +48,7 @@
 <label>مدت (دقیقه)<input name="lengthMinutes" inputmode="numeric" maxlength="4" required></label>
 <label>تعداد تست<input name="tests" inputmode="numeric" maxlength="4" required></label>
 <label>تشریحی<input name="written" inputmode="numeric" maxlength="4" required></label>
-<label>توضیحات<input name="notes" maxlength="240"></label></div>
+<label>توضیحات<input name="notes" maxlength="240" placeholder="اولویت: مرور فصل"></label></div>
 <div class="bar" id="repeats"></div>
 <div id="weekError" role="alert"></div>
 <div class="bar"><button>ذخیره در جدول</button>
@@ -208,6 +209,53 @@ addEventListener('DOMContentLoaded',()=>{
   el('printWeek').onclick=()=>window.print();
   el('weekLabel').textContent=data.label;
   root.hidden=false;sync();
+  // Refresh only results, never replace an open editor or unpublished work.
+  let reading=false;
+  async function refresh(){
+    if(document.hidden||reading)return;
+    const panel=el('personalPlan');
+    reading=true;
+    try{
+      const response=await fetch(data.status,{cache:'no-store',redirect:'error'});
+      if(!response.ok)throw Error();
+      const {personal,results}=await response.json();
+      const byRef=new Map(results.map(x=>[x.day+'/'+x.ref,[x.minutes,x.tests,x.answered]]));
+      const actual=x=>byRef.get((x.date??x.day)+'/'+x.ref)??[0,0,0];
+      let changed=false;
+      for(const x of grid.values()){
+        if(!x.ref)continue;
+        const values=actual(x);
+        if(String(x.actual)!==String(values)){x.actual=values;changed=true;}
+      }
+      if(changed)paint();
+      const fragment=document.createDocumentFragment();
+      if(personal.length){
+        const heading=document.createElement('h4');
+        heading.textContent='برنامهٔ شخصی دانش‌آموز · عملکرد از هدف';
+        fragment.append(heading);
+        const box=document.createElement('div'),table=document.createElement('table');
+        box.className='paper';box.append(table);fragment.append(box);
+        const head=table.insertRow();
+        for(const text of ['روز','نوبت','شروع','درس','دقیقه','تست','تشریحی','وضعیت'])head.insertCell().textContent=text;
+        personal.sort((a,b)=>a.day.localeCompare(b.day)||(a.start??1440)-(b.start??1440));
+        for(const x of personal){
+          const a=actual(x),target=[x.minutes,x.tests,x.written];
+          const complete=target.some(Boolean)?a.every((v,k)=>v>=target[k]):x.checked;
+          const state=complete?'انجام شد':x.checked&&x.minutes&&!a[0]?'زمان ثبت نشده':a.some(Boolean)?'در جریان':'در انتظار';
+          const tr=table.insertRow();
+          for(const text of [x.day,x.position==null?'—':x.position+1,x.start==null?'بدون ساعت':clock(x.start),
+            [x.subject,x.topic].filter(Boolean).join(' · '),...a.map((v,k)=>v+' از '+target[k]),state]){
+            tr.insertCell().textContent=fa(text);
+          }
+        }
+      }
+      panel.replaceChildren(fragment);
+    }catch(_){panel.textContent='دریافت وضعیت تازهٔ برنامه ممکن نشد.';}
+    finally{reading=false;}
+  }
+  refresh();
+  setInterval(refresh,5000);
+  document.addEventListener('visibilitychange',refresh);
   if(data.historical){
     template.form.hidden=true;
     el('moreRows').hidden=true;

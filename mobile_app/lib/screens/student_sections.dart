@@ -245,16 +245,11 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
     final today = DateUtils.dateOnly(now);
     final selectedDate = _dateFilter;
     final compareDay = selectedDate ?? today;
-    final dayKey = _dateKey(compareDay);
-    final advisorMinutes = schedule.cast<List<dynamic>>().where((b) =>
-        b[0].toString().replaceAll('سه شنبه', 'سه‌شنبه') == _dayName(compareDay))
-        .fold<int>(0, (n, b) => n + (b[2] as int) - (b[1] as int));
-    int minutes(Iterable<Map<String, dynamic>> rows, String key) =>
-        rows.fold(0, (n, r) => n + ((r[key] as num?)?.toInt() ?? 0));
-    final mine = minutes(_personalTasks.where((r) => r['date'] == dayKey), 'plannedMinutes');
-    final local = minutes(_personalReports.where((r) => r['date'] == dayKey), 'minutes');
-    final central = minutes(_centralReports.where((r) =>
-      DateUtils.isSameDay(DateTime.tryParse(r['created_at'].toString())?.toLocal(), compareDay)), 'duration_minutes');
+    final rows=dailyPlan(compareDay,_personalTasks,publishedForWeek(plan,compareDay),[..._personalReports,..._centralReports]);
+    final advisorMinutes=PlanTotals(rows.where((r)=>r.advisor)).minutes;
+    final mine=PlanTotals(rows.where((r)=>r.task!=null)).minutes;
+    final local=PlanTotals(dailyPlan(compareDay,[],null,_personalReports)).studied;
+    final central=PlanTotals(rows).studied-local;
     final urgent = tasks.where((task) {
       final due = DateTime.tryParse(task['due'] as String);
       return due != null && !due.isAfter(today) && task['completed'] != true && !queued(task);
@@ -351,7 +346,7 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
           if (assignment != null && plan == null)
             const Text('مشاور هنوز برنامه‌ای منتشر نکرده است.'),
           if (!_personalReadFailed)
-            ListTile(title: Text('مقایسهٔ برنامه و عملکرد · ${_taskDate(dayKey)}'),
+            ListTile(title: Text('مقایسهٔ برنامه و عملکرد · ${_taskDate(_dateKey(compareDay))}'),
               subtitle: Text('برنامهٔ مشاور: ${fa(advisorMinutes)} · برنامهٔ شخصی: ${fa(mine)} دقیقه\n'
                 'گزارش روزانه: ${fa(central)} · گزارش فضای شخصی: ${fa(local)} دقیقه')),
           if (_personalTasks.isNotEmpty || schedule.isNotEmpty || tasks.isNotEmpty || _centralReports.isNotEmpty || _personalReports.isNotEmpty) ...[
@@ -389,7 +384,7 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
           ],
           const ApexSection('برنامهٔ شخصی دانش‌آموز'),
           if (_personalReadFailed) const Text('خواندن برنامهٔ شخصی از گوشی ممکن نشد.'),
-          for (final task in _personalTasks.where((task) => selectedDate == null || task['date'] == _dateKey(selectedDate)))
+          for (final task in _personalTasks.where((task) => selectedDate == null || localDay(task['date'].toString()) == _dateKey(selectedDate)))
             Card(color: Lesson.of(task['title'].toString()).paper(context),child: ListTile(
               leading: SubjectMark(task['title'].toString()),
               trailing: Icon(task['done'] == true ? Icons.check_circle_outline : Icons.person_outline),
@@ -397,7 +392,7 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
               subtitle: Text('شخصی · ${_taskDate(task['date']?.toString() ?? '')}'),
             )),
           const ApexSection('برنامهٔ ارسالی مشاور'),
-          for (final block in schedule.cast<List<dynamic>>().where(
+          for (final block in ((publishedForWeek(plan,compareDay)?['schedule'] as List?)??const []).cast<List<dynamic>>().where(
             (block) => selectedDate == null ||
                 block[0].toString().replaceAll('سه شنبه', 'سه‌شنبه') == _dayName(selectedDate),
           ))
@@ -470,13 +465,13 @@ class DailyReportScreen extends StatefulWidget {
   const DailyReportScreen({
     super.key,
     this.active = true,
-    this.timerMinutes, this.timerSubject, this.liveRows=const [], this.initialRef,
+    this.timerMinutes, this.timerSubject, this.liveRows=const [], this.initialRef,this.initialDay,
     this.timerRevision = 0,
     this.onActivitiesChanged,
   });
 
   final bool active;
-  final String? timerSubject,initialRef;
+  final String? timerSubject,initialRef,initialDay;
   final List<LiveRow> liveRows;
   final int? timerMinutes;
   final int timerRevision;
@@ -515,6 +510,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
     if (widget.timerMinutes != null) _minutes.text = fa(widget.timerMinutes);
     if (widget.timerSubject != null) _subject.text = widget.timerSubject!;
     _ref=widget.initialRef;
+    _draftDay=widget.initialDay;
     _subject.addListener(_paceChanged);
     _tests.addListener(_paceChanged);
     _minutes.addListener(_paceChanged);
@@ -606,6 +602,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
     }
   }
 
+  String? _draftDay;
   Future<void> _save() async {
     if (_studentId == null || _saving) return;
     setState(() => _saving = true);
@@ -614,7 +611,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
       final before = StudyMomentum(studyEntriesFromActivities(_activities), now);
       final written=int.tryParse(latinDigits(_written.text.trim()))??-1;
       if(written<0||written>1000)throw ArgumentError('تعداد تشریحی باید بین ۰ تا ۱۰۰۰ باشد.');
-      final day=dayKey(now);
+      final day=_draftDay??dayKey(now);
       final matches=widget.liveRows.where((r)=>r.day==day && subjectKey(r.reportSubject)==subjectKey(_subject.text)).toList();
       final row=matchLive(matches,_subject.text,ref:_ref)??matchLive(matches,_subject.text);
       if(matches.length>1 && row==null) throw ArgumentError('نوبت این درس را از برنامه انتخاب کن.');
@@ -633,7 +630,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
         _error = null;
       });
       widget.onActivitiesChanged?.call(updated);
-      _ref=null;
+      _ref=null;_draftDay=null;
       _written.text='۰';
       _subject.clear();
       final medal = StudyMedal.unlocked(
@@ -728,7 +725,18 @@ class _DailyReportScreenState extends State<DailyReportScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-              if (widget.timerSubject == null) Wrap(
+              if (widget.liveRows.isNotEmpty)
+                SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
+                  for(final (i,row) in widget.liveRows.where((r)=>r.day==(_draftDay??dayKey(DateTime.now()))).indexed)
+                    Padding(padding:const EdgeInsetsDirectional.only(end:6),child:ChoiceChip(
+                      selected:row.ref==_ref && subjectKey(row.reportSubject)==subjectKey(_subject.text),
+                      label:Text('${fa(i+1)} · ${row.title} · ${row.status}'),
+                      onSelected:(_)=>setState((){
+                        _ref=row.ref;
+                        _subject.text=row.reportSubject;
+                      }))),
+                ])),
+              if (widget.timerSubject == null && widget.liveRows.isEmpty) Wrap(
                 spacing: 8,
                 children: [
                   for (final subject in <String>{
@@ -787,7 +795,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
               _numberField(_written, 'تعداد تشریحی'),
               if(widget.liveRows.isNotEmpty)
                 Builder(builder:(context) {
-                  final matches=widget.liveRows.where((r)=>!r.free && subjectKey(r.reportSubject)==subjectKey(_subject.text)).toList();
+                  final matches=widget.liveRows.where((r)=>r.day==(_draftDay??dayKey(DateTime.now()))&&!r.free && subjectKey(r.reportSubject)==subjectKey(_subject.text)).toList();
                   if(matches.isEmpty) return const SizedBox.shrink();
                   final current=matchLive(matches,_subject.text,ref:_ref)??matchLive(matches,_subject.text);
                   if(matches.length==1)return Text('ارسال به مشاور · ${current!.source} · ${current.title}');
