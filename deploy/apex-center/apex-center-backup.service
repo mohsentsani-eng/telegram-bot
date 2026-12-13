@@ -1,0 +1,22 @@
+[Unit]
+Description=Apex360 authenticated SQLite snapshot
+RequiresMountsFor=/var/lib/apex-center /var/backups/apex-center
+
+[Service]
+Type=oneshot
+User=apex-center
+Group=apex-center
+WorkingDirectory=/opt/apex360
+EnvironmentFile=/etc/apex-center/storage.env
+EnvironmentFile=/etc/apex-center/backup.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/apex360/.venv/bin/python -m tools.apex_center backup --archive /var/backups/apex-center
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/apex-center /var/backups/apex-center
+PrivateNetwork=true
+LimitCORE=0

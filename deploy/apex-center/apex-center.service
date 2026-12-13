@@ -1,0 +1,29 @@
+[Unit]
+Description=Apex360 center API and portals
+After=network.target
+RequiresMountsFor=/var/lib/apex-center
+
+[Service]
+User=apex-center
+Group=apex-center
+WorkingDirectory=/opt/apex360
+EnvironmentFile=/etc/apex-center/storage.env
+EnvironmentFile=/etc/apex-center/web.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/apex360/.venv/bin/python -m tools.apex_center serve
+Restart=on-failure
+RestartSec=10s
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/apex-center
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

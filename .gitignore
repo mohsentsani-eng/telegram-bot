@@ -6,3 +6,13 @@ __pycache__/
 .venv/
 venv/
 .git/
+
+# Private center storage, keys and snapshots must never be published.
+*.apex
+*.sqlite3
+*.sqlite3-*
+*.pre_migration_*.bak
+*.key
+storage.env
+web.env
+backup.env

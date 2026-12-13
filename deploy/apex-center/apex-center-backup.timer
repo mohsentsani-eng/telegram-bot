@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily encrypted Apex360 center backup
+
+[Timer]
+OnCalendar=*-*-* 02:15:00 UTC
+Persistent=true
+Unit=apex-center-backup.service
+
+[Install]
+WantedBy=timers.target

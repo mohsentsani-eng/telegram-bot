@@ -1,0 +1,161 @@
+"""A local HTTPS rehearsal using only generated credentials and a disposable center."""
+from contextlib import contextmanager, closing
+from datetime import datetime, timezone
+from pathlib import Path
+import re
+import secrets
+import socket
+import sqlite3
+import ssl
+import subprocess
+import sys
+import time
+import uuid
+
+import httpx
+import pytest
+
+from tools.mobile_conference import certificate
+
+ROOT = Path(__file__).resolve().parents[1]
+ORIGIN = "https://127.0.0.1"
+API = "/api/v1/mobile"
+
+
+def cli(env, *args, failure=False):
+    result = subprocess.run([sys.executable, "-m", "tools.apex_center", *args], env=env,
+                            cwd=ROOT, timeout=100, capture_output=True, text=True)
+    assert (result.returncode != 0) == failure, result.stderr[-350:]
+    return result.stderr
+
+
+@contextmanager
+def center(env, folder):
+    cert, key = certificate(folder)
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    command = """
+import os, sys, uvicorn
+from tools.apex_center import settings, secure_app
+os.umask(0o077)
+uvicorn.run(secure_app(*settings()), host="127.0.0.1", port=int(sys.argv[1]),
+            ssl_certfile=sys.argv[2], ssl_keyfile=sys.argv[3], access_log=False)
+"""
+    proc = subprocess.Popen([sys.executable, "-c", command, str(port), str(cert), str(key)],
+                            cwd=ROOT, env=env)
+    try:
+        for _ in range(250):
+            assert proc.poll() is None
+            with socket.socket() as probe:
+                if probe.connect_ex(("127.0.0.1", port)) == 0:
+                    break
+            time.sleep(.1)
+        else:
+            pytest.fail("No HTTPS listener")
+        tls = ssl.create_default_context(cafile=str(cert))
+
+        def client():
+            return httpx.Client(base_url=f"{ORIGIN}:{port}", verify=tls, trust_env=False,
+                                headers={"Host": "127.0.0.1", "Origin": ORIGIN}, timeout=10)
+        yield client
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=8)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+
+
+def csrf(page):
+    return re.search(r'name="csrf" value="([^"]+)"', page.text)[1]
+
+
+def test_empty_center_persists_after_restart_and_encrypted_restore(tmp_path):
+    folder, restored = tmp_path / "center", tmp_path / "restored"
+    for path in (folder, restored):
+        path.mkdir(mode=0o700)
+    env = dict(APEX_CENTER_DATA=str(folder), APEX_CENTER_ID=str(uuid.uuid4()),
+               APEX_CENTER_ORIGIN=ORIGIN, ADMIN_USERNAME="fixture",
+               ADMIN_PASSWORD=secrets.token_urlsafe(32), ADMIN_SECRET=secrets.token_urlsafe(48))
+    cli({**env, "APEX_STAGING_EPHEMERAL": "1"}, "init", failure=True)
+    cli({**env, "DATABASE_PATH": str(tmp_path / "unrelated")}, "init", failure=True)
+    assert "No automatic initialization" in cli(env, "serve", failure=True)
+    cli(env, "init")
+    assert "empty directory" in cli(env, "init", failure=True)
+    assert "Wrong center" in cli({**env, "APEX_CENTER_ID": str(uuid.uuid4())}, "serve", failure=True)
+    archive = tmp_path / "center.apex"
+    backup_env = {"APEX_CENTER_DATA": str(folder), "APEX_CENTER_ID": env["APEX_CENTER_ID"],
+                  "APEX_BACKUP_KEY": secrets.token_hex(32)}
+    with center(env, tmp_path) as client, client() as manager, client() as advisor, client() as phone:
+        assert phone.get(API + "/health").json()["ok"]
+        assert phone.get(API + "/capabilities").json()["authentication"] == "student-code"
+        assert phone.get("/docs").status_code == 404
+        assert phone.get(API + "/health", headers={"Host": "other.invalid"}).status_code == 400
+        assert phone.get(API + "/student/counselor").status_code == 401
+        auth = {"username": "fixture", "password": env["ADMIN_PASSWORD"]}
+        assert manager.post("/admin/login", data=auth, headers={"Origin": "https://outside.invalid"}).status_code == 403
+        response = manager.post("/admin/login", data=auth)
+        assert response.status_code == 303
+        assert all(v in response.headers["set-cookie"].lower() for v in ("secure", "httponly", "samesite=strict"))
+        assert manager.post("/admin/counselors/add", data={"name": "Fixture advisor"}).status_code == 303
+        advisor_login = {"username": "fixture-advisor", "password": secrets.token_hex(24)}
+        with closing(sqlite3.connect(folder / "center.sqlite3")) as conn:
+            counselor = conn.execute("SELECT id FROM counselors WHERE name='Fixture advisor'").fetchone()[0]
+            assert conn.execute("SELECT COUNT(*) FROM students").fetchone()[0] == 0
+        assert manager.post("/admin/counselors/account", data={**advisor_login, "counselor_id": counselor}).status_code == 303
+        assert advisor.post("/counselor/login", data=advisor_login).status_code == 303
+        enrollment = "/admin/student-accounts"
+        issued = manager.post(enrollment, data={"csrf": csrf(manager.get(enrollment)),
+                              "first_name": "Test", "last_name": "Fixture", "grade": "9"})
+        code, password = re.findall(r"<bdi>([^<]+)</bdi>", issued.text)
+        sid = int(re.search(r"/admin/student/(\d+)/reports", issued.text)[1])
+        reports = f"/admin/student/{sid}/reports"
+        assigned = manager.post(f"/admin/student/{sid}/assign-counselor", data={
+            "counselor_id": counselor, "csrf": csrf(manager.get(reports))})
+        assert assigned.status_code == 303
+        portal = f"/counselor/student/{sid}"
+        token = csrf(advisor.get(portal))
+        assert advisor.post(portal + "/plan", data={"csrf": token, "title": "Synthetic plan",
+                            "schedule": "شنبه | 16:00 | 16:45 | ریاضی"}).status_code == 303
+        permanent = secrets.token_hex(20)
+        activation = phone.post(API + "/auth/student-code", json={
+            "code": code, "password": password, "new_password": permanent})
+        headers = {"Authorization": "Bearer " + activation.json()["access_token"]}
+        context = API + "/student/counselor"
+        plan = phone.get(context, headers=headers).json()["plan"]
+        assert plan["title"] == "Synthetic plan"
+        assert phone.post(f"{context}/plans/{plan['id']}/receipt", headers=headers).status_code == 200
+        event = {"event_id": "center-test-event-1001", "subject": "ریاضی پذیرش مستقل",
+                 "activity_type": "study", "duration_minutes": 29, "test_count": 4,
+                 "created_at": datetime.now(timezone.utc).isoformat()}
+        sync = API + "/student/study-activities/sync"
+        assert phone.post(sync, headers=headers, json={"activities": [event]}).status_code == 200
+        assert event["subject"] in advisor.get(portal).text
+        assert manager.get(reports).text.count(event["subject"]) == 1
+        assert advisor.post(portal + "/feedback", data={"csrf": token, "event_id": event["event_id"],
+                            "message": "Synthetic feedback"}).status_code == 303
+        cli(backup_env, "backup", "--archive", str(archive))
+        assert b"Synthetic feedback" not in archive.read_bytes()
+    feedback = API + "/student/study-activities/feedback"
+    with center(env, tmp_path) as client, client() as phone, client() as manager:
+        assert phone.post(sync, headers=headers, json={"activities": [event]}).status_code == 200
+        assert phone.get(feedback, headers=headers).json()["feedback"][0]["message"] == "Synthetic feedback"
+        assert manager.post("/admin/login", data=auth).status_code == 303
+        assert manager.get(reports).text.count(event["subject"]) == 1
+    recovery = {**backup_env, "APEX_CENTER_DATA": str(restored)}
+    damaged = tmp_path / "damaged.apex"
+    data = bytearray(archive.read_bytes())
+    data[-1] ^= 1
+    damaged.write_bytes(data)
+    assert "authentication failed" in cli(recovery, "restore", "--archive", str(damaged), failure=True)
+    assert not list(restored.iterdir())
+    cli(recovery, "restore", "--archive", str(archive))
+    cli(recovery, "restore", "--archive", str(archive), failure=True)
+    with center({**env, "APEX_CENTER_DATA": str(restored)}, tmp_path) as client, client() as phone:
+        assert phone.get(feedback, headers=headers).status_code == 401
+        fresh = phone.post(API + "/auth/student-code", json={"code": code, "password": permanent})
+        new_headers = {"Authorization": "Bearer " + fresh.json()["access_token"]}
+        assert phone.get(feedback, headers=new_headers).json()["feedback"][0]["message"] == "Synthetic feedback"
