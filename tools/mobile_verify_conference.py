@@ -80,6 +80,9 @@ def fill_student_form(log_text):
               if "/advisor/c-" in key and row["due"] > 0]
     assert sorted(phases) == sorted((day, phase) for day in (6, 7)
                                     for phase in ("before", "start", "late", "end")), phases
+    for phase, offset in (("before", -10), ("late", 5)):
+        assert all(row["offset"] == offset for key, row in events.items()
+                   if "/advisor/c-" in key and row["phase"] == phase)
     print("PASS: both weekly counselor sessions scheduled four phases each without duplicates.")
     print("PASS: APK signed in by independent student code and received the assigned plan and counselor message.")
 

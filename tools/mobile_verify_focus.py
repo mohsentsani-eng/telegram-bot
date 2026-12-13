@@ -65,6 +65,10 @@ def main():
         events = json.loads(ElementTree.fromstring(xml).find("string[@name='events']").text)
         reviews = [row for key, row in events.items() if key.startswith("personal/review/")]
         assert len(reviews) == 1 and reviews[0]["due"] > 0 and reviews[0]["personal"]
+        assert reviews[0]["slot"]["minute"] == 19*60
+        for phase, offset in (("before", -15), ("late", 3)):
+            assert events[f"personal/personal/p-{phase}/{phase}"]["offset"] == offset
+        print("PASS: custom lead, delay and review time applied to the offline agenda.")
         assert "Untimed" not in xml
         print("PASS: two untimed tasks scheduled a single private day reminder.")
         shell("input", "keyevent", "223")

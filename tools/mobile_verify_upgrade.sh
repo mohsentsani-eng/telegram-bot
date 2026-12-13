@@ -29,8 +29,8 @@ test "$(adb shell getconf PAGE_SIZE | tr -d '\r')" = 16384
 adb shell cmd connectivity airplane-mode enable
 adb shell svc wifi disable
 adb shell svc data disable
-code=82
-apk="release51/app-debug.apk"
+code=83
+apk="release52/app-debug.apk"
 adb install "$apk"
 adb shell dumpsys package "$pkg" | grep -E "^[[:space:]]*versionCode=$code([[:space:]]|$)"
 adb shell am start -W -n "$pkg/.MainActivity"
@@ -66,7 +66,7 @@ due = datetime.fromtimestamp(int(os.environ["APEX_DEVICE_NOW"]), timezone.utc).r
 for name in ('A','B'):
     data['tasks'].append(dict(title='Untimed '+name, date=(due+timedelta(days=2)).date().isoformat(),
                               plannedMinutes=15, done=False))
-for phase, delta, duration in [("before",10,25),("start",0,25),("late",-5,25),("end",-8,8)]:
+for phase, delta, duration in [("before",15,25),("start",0,25),("late",-3,25),("end",-8,8)]:
     start = due + timedelta(minutes=delta)
     data["tasks"].append(dict(id=phase, title="Synthetic " + phase, date=start.date().isoformat(),
                               startMinute=start.hour*60 + start.minute, plannedMinutes=duration, done=False))
@@ -78,19 +78,19 @@ ET.SubElement(prefs, "boolean", name="flutter.apex360_dark_mode", value="false")
 print('<?xml version="1.0" encoding="utf-8"?>')
 print(ET.tostring(prefs, encoding="unicode"))
 PYDATA
-# Synthetic prior sound preference, checked on the actual Android channel after upgrade.
-printf '%s' '<map><string name="sound">persian</string></map>' | adb shell "run-as $pkg sh -c 'cat > shared_prefs/apex_plan_alarm.xml'"
+# Synthetic sound and non-default lead, delay and review time, checked after upgrade.
+printf '%s' '<map><string name="sound">persian</string><int name="before" value="15"/><int name="late" value="3"/><int name="reviewHour" value="19"/></map>' | adb shell "run-as $pkg sh -c 'cat > shared_prefs/apex_plan_alarm.xml'"
 before=$(adb exec-out run-as "$pkg" cat "$prefs" | sha256sum)
 adb install -r current/app-debug.apk
 package_info=$(adb shell dumpsys package "$pkg")
-grep -E '^[[:space:]]*versionCode=83([[:space:]]|$)' <<< "$package_info"
-grep -E '^[[:space:]]*versionName=0\.52\.0[[:space:]]*$' <<< "$package_info"
+grep -E '^[[:space:]]*versionCode=84([[:space:]]|$)' <<< "$package_info"
+grep -E '^[[:space:]]*versionName=0\.53\.0[[:space:]]*$' <<< "$package_info"
 check_app_started
 after=$(adb exec-out run-as "$pkg" cat "$prefs" | sha256sum)
 test "$before" = "$after"
 echo "Upgrade from code $code preserved the synthetic offline record."
 if downgrade=$(adb install -r "$apk" 2>&1); then
-    echo "Android unexpectedly installed build $code over build 83." >&2
+    echo "Android unexpectedly installed build $code over build 84." >&2
     exit 1
 fi
 printf "%s\n" "$downgrade"
