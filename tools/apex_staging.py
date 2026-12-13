@@ -30,12 +30,19 @@ def settings():
         raise RuntimeError("The short-lived staging service must have no volume.")
     if os.getenv("APEX_STAGING_EPHEMERAL") != "1":
         raise RuntimeError("Enable ephemeral staging explicitly.")
-    expected_bot = os.environ["APEX_TELEGRAM_BOT_USERNAME"]
-    if expected_bot.lower() == PRODUCTION_BOT:
-        raise RuntimeError("Use a dedicated staging bot.")
-    tester_id = int(os.environ["APEX_STAGING_TELEGRAM_ID"])
-    if tester_id <= 0:
-        raise ValueError("Expected the numeric ID of a dedicated Telegram test account.")
+    mode = os.getenv("APEX_STAGING_CODE_ONLY", "0")
+    if mode not in ("0", "1"):
+        raise ValueError("APEX_STAGING_CODE_ONLY must be 0 or 1.")
+    if mode == "1":
+        # Negative IDs are reserved for students without a Telegram identity.
+        expected_bot, tester_id = None, -21
+    else:
+        expected_bot = os.environ["APEX_TELEGRAM_BOT_USERNAME"]
+        if expected_bot.lower() == PRODUCTION_BOT:
+            raise RuntimeError("Use a dedicated staging bot.")
+        tester_id = int(os.environ["APEX_STAGING_TELEGRAM_ID"])
+        if tester_id <= 0:
+            raise ValueError("Expected the numeric ID of a dedicated Telegram test account.")
     for name in ("ADMIN_PASSWORD", "ADMIN_SECRET", "APEX_STAGING_COUNSELOR_PASSWORD"):
         if len(os.environ[name]) < 24:
             raise ValueError(f"{name} must contain at least 24 characters.")
@@ -153,20 +160,33 @@ def main():
 
 def serve(path, expected_bot, tester_id, cutoff):
     os.environ["DATABASE_PATH"] = str(path)
-    from app import admin, db, migrations
+    from app import db
+    # Site customization or a preload must never redirect staging writes.
+    if db.DB.resolve() != path.resolve():
+        raise RuntimeError("Staging database was bound before isolation.")
+    from app import admin, migrations
     from app.counselor_portal import _hash_password
     from app.mobile_api import approve_mobile_challenge
 
+    admin.app.state.student_code_only = expected_bot is None
+
+    def initialize():
+        initialize_db(path, tester_id)
+        db.init_db()
+        migrations.migrate()
+        seed_test_accounts(
+            db, tester_id, os.environ["APEX_STAGING_COUNSELOR_PASSWORD"], _hash_password
+        )
+
     @asynccontextmanager
     async def lifespan(_app):
+        if expected_bot is None:
+            initialize()
+            yield
+            return
         async with Bot(os.environ["APEX_STAGING_BOT_TOKEN"]) as bot:
             verify_bot_identity(await bot.get_me(), expected_bot)
-            initialize_db(path, tester_id)
-            db.init_db()
-            migrations.migrate()
-            seed_test_accounts(
-                db, tester_id, os.environ["APEX_STAGING_COUNSELOR_PASSWORD"], _hash_password
-            )
+            initialize()
             dispatcher = Dispatcher()
             dispatcher.include_router(telegram_router(tester_id, approve_mobile_challenge))
             polling = asyncio.create_task(dispatcher.start_polling(

@@ -86,7 +86,8 @@ def mobile_health():
 
 
 @router.get("/capabilities")
-def mobile_capabilities():
+def mobile_capabilities(request: Request):
+    code_only = getattr(request.app.state, "student_code_only", False)
     return {
         "api_version": 1,
         "minimum_client_version": "0.1.0",
@@ -100,9 +101,10 @@ def mobile_capabilities():
         "advisor_messages": True,
         "advisor_aac": True,
         "plan_tasks": True,
-        "authentication": "telegram-deep-link-approval",
+        "authentication": "student-code" if code_only else "telegram-deep-link-approval",
         "student_code_auth": True,
-        "telegram_bot_username": BOT_USERNAME,
+        "telegram_bot_username": None if code_only else BOT_USERNAME,
+        "personal_plan_sync": True,
         "offline": {
             "downloadable_study_plans": True,
             "downloadable_assessments": False,
@@ -183,7 +185,12 @@ def _verify_student_code(code, payload):
                 **_new_session(c, row["telegram_id"], independent=True)}
 
 
-@router.post("/auth/challenge")
+def _require_telegram(request: Request):
+    if getattr(request.app.state, "student_code_only", False):
+        raise HTTPException(status_code=503, detail="telegram_disabled")
+
+
+@router.post("/auth/challenge", dependencies=[Depends(_require_telegram)])
 def create_auth_challenge(payload: ChallengeRequest):
     challenge_id = secrets.token_hex(6)
     secret = secrets.token_hex(16)
@@ -206,7 +213,7 @@ def create_auth_challenge(payload: ChallengeRequest):
     }
 
 
-@router.post("/auth/challenge/{challenge_id}")
+@router.post("/auth/challenge/{challenge_id}", dependencies=[Depends(_require_telegram)])
 def poll_auth_challenge(challenge_id: str, payload: ChallengePollRequest):
     secret = payload.secret
     c = db.conn()

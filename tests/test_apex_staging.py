@@ -164,3 +164,69 @@ apex_staging.main()
     )
     assert result.returncode == 0, result.stderr
     assert "synthetic startup blocked" in result.stdout
+
+
+def test_code_only_staging_without_telegram():
+    """Import the DB and application in a fresh process, never the developer's environment."""
+    import secrets
+    import subprocess
+    import sys
+    from datetime import datetime, timedelta, timezone
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    env = {
+        "RAILWAY_ENVIRONMENT_NAME": "staging",
+        "APEX_STAGING_EPHEMERAL": "1",
+        "APEX_STAGING_CODE_ONLY": "1",
+        "APEX_STAGING_STOP_AT": (datetime.now(timezone.utc) + timedelta(minutes=1)).isoformat(),
+        "ADMIN_USERNAME": "synthetic",
+        "ADMIN_PASSWORD": secrets.token_hex(24),
+        "ADMIN_SECRET": secrets.token_hex(24),
+        "APEX_STAGING_COUNSELOR_PASSWORD": secrets.token_hex(24),
+    }
+    subprocess.run([sys.executable, "-c", """
+from unittest.mock import patch
+import httpx
+from tools import apex_staging
+
+async def check(server):
+    app = server.config.app
+    async with app.router.lifespan_context(app):
+        from app.student_credentials import issue
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                     base_url="https://test.invalid") as client:
+            api = "/api/v1/mobile"
+            assert (await client.get(api + "/health")).json()["ok"]
+            caps = (await client.get(api + "/capabilities")).json()
+            assert caps["authentication"] == "student-code" and caps["student_code_auth"]
+            assert caps["personal_plan_sync"] and caps["telegram_bot_username"] is None
+            for suffix in ("", "/fake"):
+                assert (await client.post(api + "/auth/challenge" + suffix, json={"secret":"x"})).status_code == 503
+            _, code, password = issue(-21)
+            login = await client.post(api + "/auth/student-code", json={
+                "code": code, "password": password, "new_password": "synthetic-pilot-only",
+            })
+            assert login.status_code == 200, login.status_code
+            headers = {"Authorization": "Bearer " + login.json()["access_token"]}
+            context = api + "/student/counselor"
+            assert (await client.get(context)).status_code == 401
+            assert (await client.get(context, headers=headers)).json()["assignment"]["id"]
+
+with patch.object(apex_staging.uvicorn.Server, "serve", check), patch.object(
+    apex_staging, "Bot", side_effect=AssertionError("unexpected Telegram connection")
+):
+    apex_staging.main()
+"""], cwd=root, env=env, check=True, timeout=40)
+
+
+def test_staging_refuses_preloaded_database(tmp_path, monkeypatch):
+    from app import db
+
+    other = tmp_path / "other.sqlite3"
+    monkeypatch.setattr(db, "DB", other)
+    target = tmp_path / "temp.sqlite3"
+    monkeypatch.setenv("DATABASE_PATH", str(target))
+    with pytest.raises(RuntimeError, match="before isolation"):
+        apex_staging.serve(target, None, -21, "unused")
+    assert not other.exists() and not target.exists()
