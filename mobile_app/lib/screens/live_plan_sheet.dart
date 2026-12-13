@@ -2,7 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
-import 'package:shamsi_date/shamsi_date.dart';
+import 'week_board.dart';
 import '../services/live_plan.dart';
 import '../services/live_pdf.dart';
 import '../theme/apex_components.dart';
@@ -13,6 +13,9 @@ class LivePlanSheet extends StatefulWidget {
       required this.days,
       required this.anchor,
       required this.weekly,
+      required this.minimum,
+      required this.onAdd,
+      required this.change,
       required this.onChange,
       required this.onNew,
       required this.onReport,
@@ -22,6 +25,9 @@ class LivePlanSheet extends StatefulWidget {
   final Map<DateTime, List<LiveRow>> days;
   final DateTime anchor;
   final bool weekly;
+  final int minimum;
+  final CommitWeek change;
+  final Future<void> Function(int) onAdd;
   final void Function(DateTime, bool) onChange;
   final VoidCallback onNew, onAdvisor;
   final ValueChanged<LiveRow> onFocus, onReport, onEdit;
@@ -37,7 +43,7 @@ class _LivePlanSheetState extends State<LivePlanSheet> {
     try {
       final name =
           'Apex360-${dayKey(widget.days.keys.first)}${widget.weekly ? "-week" : ""}.pdf';
-      final bytes = await planPdf(widget.days);
+      final bytes = await planPdf(widget.days, minimum: widget.minimum);
       if (!mounted) return;
       if (preview) {
         await Navigator.of(context).push(MaterialPageRoute<void>(
@@ -51,7 +57,9 @@ class _LivePlanSheetState extends State<LivePlanSheet> {
                         allowSharing: false,
                         allowPrinting: false,
                         dpi: 144,
-                        initialPageFormat: PdfPageFormat.a4,
+                        initialPageFormat: widget.weekly
+                            ? PdfPageFormat.a4.landscape
+                            : PdfPageFormat.a4,
                         canChangePageFormat: false,
                         canChangeOrientation: false,
                         onError: (_, error) => const Center(
@@ -78,7 +86,8 @@ class _LivePlanSheetState extends State<LivePlanSheet> {
         await Printing.layoutPdf(
             onLayout: (_) => bytes,
             name: name,
-            format: PdfPageFormat.a4,
+            format:
+                widget.weekly ? PdfPageFormat.a4.landscape : PdfPageFormat.a4,
             dynamicLayout: false);
       } else {
         final file = await FilePicker.platform.saveFile(
@@ -105,6 +114,17 @@ class _LivePlanSheetState extends State<LivePlanSheet> {
   @override
   Widget build(BuildContext context) {
     final days = widget.days;
+    if (widget.weekly)
+      return WeekBoard(
+          grid: WeekMatrix(days, minimum: widget.minimum),
+          change: widget.change,
+          onAdd: widget.onAdd,
+          focus: widget.onFocus,
+          report: widget.onReport,
+          exporting: exporting,
+          onExport: (i) => export(i == 2, preview: i == 0),
+          onDay: (date) => widget.onChange(date, false),
+          onWeek: (n) => widget.onChange(shiftDay(widget.anchor, 7 * n), true));
     final all = days.values.expand((d) => d);
     final theme = Theme.of(context), c = theme.colorScheme;
     final first = days.keys.first, last = days.keys.last, now = DateTime.now();
@@ -217,69 +237,9 @@ class _LivePlanSheetState extends State<LivePlanSheet> {
                   style: theme.textTheme.bodySmall),
           ]),
       for (final entry in days.entries) ...[
-        if (weekly)
-          ListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              leading: CircleAvatar(
-                  radius: 17,
-                  backgroundColor: dayKey(now) == dayKey(entry.key)
-                      ? c.primary
-                      : c.surfaceContainerHighest,
-                  foregroundColor: dayKey(now) == dayKey(entry.key)
-                      ? c.onPrimary
-                      : c.onSurface,
-                  child: Text(fa(Jalali.fromDateTime(entry.key).day))),
-              title: Text(dayNames[entry.key.weekday - 1],
-                  style: theme.textTheme.titleSmall),
-              trailing: const Icon(Icons.chevron_left_rounded),
-              subtitle: entry.value.isEmpty ? const Text('بدون فعالیت') : null,
-              onTap: () => widget.onChange(entry.key, false)),
-        if (!weekly && entry.value.isEmpty)
-          Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Text('برای این روز یک درس و یک هدف کوچک انتخاب کن.',
-                  style: theme.textTheme.bodyMedium)),
-        for (final row in entry.value)
-          if (!weekly)
-            _row(row, dayKey(now) == row.day)
-          else
-            Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Material(
-                    color: Lesson.of(row.subject).paper(context),
-                    borderRadius: BorderRadius.circular(14),
-                    child: ListTile(
-                        dense: true,
-                        contentPadding:
-                            const EdgeInsets.symmetric(horizontal: 10),
-                        leading: Icon(
-                            row.complete
-                                ? Icons.check_circle_rounded
-                                : row.active
-                                    ? Icons.timelapse_rounded
-                                    : Icons.circle_outlined,
-                            color: row.complete
-                                ? c.secondary
-                                : Lesson.of(row.subject).ink(context)),
-                        title: Text(fa(row.title),
-                            style: theme.textTheme.titleSmall),
-                        subtitle: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Wrap(spacing: 6, children: [
-                                if (!row.free)
-                                  Text(liveTime(row),
-                                      textDirection: row.start == null
-                                          ? null
-                                          : TextDirection.ltr),
-                                Text(row.source),
-                                Text(row.status)
-                              ]),
-                              Text(fa(
-                                  '${row.studied} از ${row.minutes} دقیقه · ${row.solved} از ${row.tests} تست · ${row.answered} از ${row.written} تشریحی')),
-                            ]),
-                        onTap: () => widget.onChange(entry.key, false))))
+        if (entry.value.isEmpty)
+          const Text('برای این روز یک درس و یک هدف کوچک انتخاب کن.'),
+        for (final row in entry.value) _row(row, dayKey(now) == row.day)
       ]
     ]);
   }

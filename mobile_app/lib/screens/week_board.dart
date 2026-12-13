@@ -1,0 +1,674 @@
+import 'dart:math' as math;
+import 'package:flutter/material.dart';
+import 'package:shamsi_date/shamsi_date.dart';
+import '../services/live_plan.dart';
+import '../services/live_pdf.dart';
+import '../services/plan_reminders.dart';
+import '../theme/apex_components.dart';
+import '../theme/day_timeline.dart' show clockLabel;
+
+typedef CommitWeek = Future<bool> Function(WeekChange);
+
+class WeekBoard extends StatefulWidget {
+  const WeekBoard(
+      {super.key,
+      required this.grid,
+      required this.change,
+      required this.onDay,
+      required this.onWeek,
+      required this.onAdd,
+      required this.report,
+      required this.focus,
+      required this.onExport,
+      required this.exporting});
+  final WeekMatrix grid;
+  final CommitWeek change;
+  final ValueChanged<DateTime> onDay;
+  final ValueChanged<int> onWeek;
+  final ValueChanged<LiveRow> report, focus;
+  final Future<void> Function(int) onAdd;
+  final ValueChanged<int> onExport;
+  final bool exporting;
+  @override
+  State<WeekBoard> createState() => _WeekBoardState();
+}
+
+class _WeekBoardState extends State<WeekBoard> {
+  final vertical = ScrollController();
+  LiveRow? clipboard;
+  bool moving = false, busy = false, overview = false;
+  WeekMatrix get grid => widget.grid;
+  @override
+  void dispose() {
+    vertical.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(WeekBoard old) {
+    super.didUpdateWidget(old);
+    if (old.grid.dates.first != grid.dates.first) {
+      if (moving) clipboard = null;
+      if (vertical.hasClients) vertical.jumpTo(0);
+    }
+  }
+
+  Future<void> tap(int d, int i) async {
+    if (busy) return;
+    final row = grid.at(d, i);
+    final copy = clipboard;
+    final date = grid.dates[d];
+    if (copy != null && row != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('یک خانهٔ خالی را انتخاب کن.')));
+      return;
+    }
+    final result = await showModalBottomSheet<Object>(
+        context: context,
+        useSafeArea: true,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (ctx) => Directionality(
+            textDirection: TextDirection.rtl,
+            child: _LessonEditor(
+                grid: grid,
+                day: d,
+                position: i,
+                original: row,
+                copy: copy,
+                moving: moving)));
+    if (result == null || !mounted) return;
+    if (result == 'copy' || result == 'move') {
+      setState(() {
+        clipboard = row;
+        moving = result == 'move';
+      });
+    } else if (result == 'report') {
+      widget.report(row!);
+    } else if (result == 'focus') {
+      widget.focus(row!);
+    } else if (result == 'day') {
+      widget.onDay(date);
+    } else if (result is WeekChange) {
+      setState(() => busy = true);
+      try {
+        if (await widget.change(result) && mounted)
+          setState(() => clipboard = null);
+      } finally {
+        if (mounted) setState(() => busy = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context), c = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final today = dayKey(DateTime.now());
+    final first = grid.dates.first, last = grid.dates.last;
+    final a = Jalali.fromDateTime(first), b = Jalali.fromDateTime(last);
+    final dates = fa(
+        '${a.day}${a.month != b.month ? ' ${a.formatter.mN}' : ''} تا ${b.day} ${b.formatter.mN} ${b.year}');
+    final items = grid.columns.expand((col) => col.values);
+    final time = items.fold(0, (n, r) => n + r.studied);
+    final goal = items.fold(0, (n, r) => n + r.minutes);
+    final completed = items.where((r) => r.complete).length;
+    final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
+    final wide = MediaQuery.sizeOf(context).width >= 720;
+    final line = dark ? const Color(0xff315061) : const Color(0xffd5e5ee);
+    final accent = dark ? const Color(0xff76ebca) : const Color(0xff00786c);
+    return Column(children: [
+      Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+          decoration: BoxDecoration(
+              gradient: LinearGradient(
+                  colors: dark
+                      ? [const Color(0xff113246), const Color(0xff124345)]
+                      : [const Color(0xffe6f4ff), const Color(0xffe3faf0)])),
+          child: Row(children: [
+            IconButton(
+                tooltip: 'نمای روز',
+                onPressed: () => widget.onDay(first.isAfter(DateTime.now()) ||
+                        dayKey(last).compareTo(today) < 0
+                    ? first
+                    : DateTime.now()),
+                icon: const Icon(Icons.arrow_back_rounded)),
+            Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                  Text('برنامهٔ هفتگی',
+                      style: theme.textTheme.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w700)),
+                  Text(dates, style: theme.textTheme.bodySmall)
+                ])),
+            if (wide && scale < 1.3) ...[
+              Icon(Icons.timelapse_rounded, size: 18, color: accent),
+              const SizedBox(width: 5),
+              Text(fa('$time از $goal دقیقه'),
+                  style: theme.textTheme.titleSmall),
+              const SizedBox(width: 16),
+              Icon(Icons.check_circle_outline_rounded, size: 18, color: accent),
+              const SizedBox(width: 5),
+              Text(fa('$completed نوبت کامل'),
+                  style: theme.textTheme.titleSmall),
+              const SizedBox(width: 16)
+            ],
+            IconButton(
+                tooltip: 'هفتهٔ قبل',
+                onPressed: () => widget.onWeek(-1),
+                icon: const Icon(Icons.chevron_left_rounded)),
+            IconButton(
+                tooltip: 'هفتهٔ بعد',
+                onPressed: () => widget.onWeek(1),
+                icon: const Icon(Icons.chevron_right_rounded)),
+            if (widget.exporting)
+              const CircularProgressIndicator()
+            else
+              PopupMenuButton<int>(
+                  tooltip: 'برگه و چاپ',
+                  icon: const Icon(Icons.print_outlined),
+                  onSelected: widget.onExport,
+                  itemBuilder: (_) => const [
+                        PopupMenuItem(value: 0, child: Text('پیش‌نمایش A4')),
+                        PopupMenuItem(value: 1, child: Text('ذخیرهٔ PDF')),
+                        PopupMenuItem(value: 2, child: Text('چاپ برنامه'))
+                      ])
+          ])),
+      if (clipboard != null)
+        Material(
+            color: c.primaryContainer,
+            child: ListTile(
+                dense: true,
+                title: Text(
+                    '${moving ? 'انتقال' : 'کپی'} ${clipboard!.subject} · خانهٔ مقصد را لمس کن'),
+                trailing: TextButton(
+                    onPressed: () => setState(() => clipboard = null),
+                    child: const Text('لغو')))),
+      Expanded(child: LayoutBuilder(builder: (_, box) {
+        final mini = overview;
+        final gutter = mini ? 20.0 : 32.0;
+        final width = mini
+            ? box.maxWidth
+            : math.max(box.maxWidth, gutter + 7 * math.max(111.0, 111 * scale));
+        final cellWidth = (width - gutter) / 7;
+        final cellHeight = mini
+            ? (wide ? 60.0 : 78.0) * math.max(1.0, scale)
+            : 119.0 * math.max(1.0, scale);
+        final datesRow = Row(children: [
+          SizedBox(
+              width: gutter,
+              child: Icon(Icons.schedule_rounded,
+                  size: mini ? 14 : 18, color: c.onSurfaceVariant)),
+          for (final (day, date) in grid.dates.indexed)
+            SizedBox(
+                width: cellWidth,
+                child: Material(
+                    color: dayKey(date) == today
+                        ? accent.withValues(alpha: .14)
+                        : Colors.transparent,
+                    child: InkWell(
+                        onTap: () => widget.onDay(date),
+                        child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 9),
+                            child: Wrap(
+                                alignment: WrapAlignment.center,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 6,
+                                children: [
+                                  Text(
+                                      mini && !wide
+                                          ? [
+                                              'ش',
+                                              'ی',
+                                              'د',
+                                              'س',
+                                              'چ',
+                                              'پ',
+                                              'ج'
+                                            ][day]
+                                          : dayNames[date.weekday - 1],
+                                      style: theme.textTheme.titleSmall),
+                                  Text(fa(Jalali.fromDateTime(date).day),
+                                      style: theme.textTheme.titleSmall
+                                          ?.copyWith(
+                                              color: accent,
+                                              fontWeight: FontWeight.bold))
+                                ])))))
+        ]);
+        return SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SizedBox(
+                width: width,
+                height: box.maxHeight,
+                child: Column(children: [
+                  datesRow,
+                  Expanded(
+                      child: Scrollbar(
+                          controller: vertical,
+                          child: ListView.builder(
+                              controller: vertical,
+                              itemCount: grid.count,
+                              itemBuilder: (_, i) => SizedBox(
+                                  height: cellHeight,
+                                  child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        Container(
+                                            width: gutter,
+                                            decoration: BoxDecoration(
+                                                border: Border(
+                                                    top: BorderSide(
+                                                        color: line))),
+                                            alignment: Alignment.center,
+                                            child: Text(fa(i + 1),
+                                                style: theme
+                                                    .textTheme.titleSmall)),
+                                        for (int d = 0; d < 7; d++)
+                                          Container(
+                                              width: cellWidth,
+                                              decoration: BoxDecoration(
+                                                  color: dayKey(grid.dates[d]) ==
+                                                          today
+                                                      ? accent.withValues(
+                                                          alpha: .035)
+                                                      : c.surface,
+                                                  border: BorderDirectional(
+                                                      top: BorderSide(
+                                                          color: line),
+                                                      start: BorderSide(
+                                                          color: line))),
+                                              padding:
+                                                  EdgeInsets.all(mini ? 1 : 3),
+                                              child: Semantics(
+                                                  label:
+                                                      '${dayNames[grid.dates[d].weekday - 1]}، نوبت ${fa(i + 1)}',
+                                                  button: true,
+                                                  child: InkWell(
+                                                      key: ValueKey(
+                                                          'cell-$d-$i'),
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                              10),
+                                                      onTap: () => tap(d, i),
+                                                      child: grid.at(d, i) ==
+                                                              null
+                                                          ? Center(child: Icon(Icons.add_rounded, size: mini ? 17 : 21, color: clipboard == null ? c.outline.withValues(alpha: .55) : accent))
+                                                          : _Tile(row: grid.at(d, i)!, mini: mini))))
+                                      ]))))),
+                ])));
+      })),
+      Container(
+          decoration: BoxDecoration(
+              color: c.surface, border: Border(top: BorderSide(color: line))),
+          child: Row(children: [
+            TextButton.icon(
+                onPressed: busy || grid.count >= 100
+                    ? null
+                    : () async {
+                        await widget.onAdd(grid.count + 1);
+                        if (mounted)
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (vertical.hasClients)
+                              vertical.animateTo(
+                                  vertical.position.maxScrollExtent,
+                                  duration: const Duration(milliseconds: 300),
+                                  curve: Curves.easeOut);
+                          });
+                      },
+                icon: const Icon(Icons.add),
+                label: const Text('نوبت جدید')),
+            const Spacer(),
+            if (wide && scale < 1.4)
+              Text('عملکرد / هدف', style: theme.textTheme.bodySmall),
+            if (wide && scale < 1.4)
+              for (final item in [
+                (Colors.blue, 'برنامه'),
+                (Colors.orange, 'در جریان'),
+                (accent, 'کامل')
+              ]) ...[
+                const SizedBox(width: 14),
+                Icon(Icons.circle, size: 9, color: item.$1),
+                const SizedBox(width: 4),
+                Text(item.$2)
+              ],
+            IconButton(
+                tooltip: 'نمای کامل هفته',
+                icon: Icon(overview ? Icons.zoom_in : Icons.zoom_out_map),
+                onPressed: () => setState(() => overview = !overview)),
+            TextButton(
+                onPressed: () => widget.onDay(DateTime.now()),
+                child: const Text('امروز'))
+          ])),
+    ]);
+  }
+}
+
+class _Tile extends StatelessWidget {
+  const _Tile({required this.row, required this.mini});
+  final LiveRow row;
+  final bool mini;
+  @override
+  Widget build(BuildContext context) {
+    final r = row, theme = Theme.of(context), c = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final running = r.active || r.missingTime;
+    final accent = r.complete
+        ? (dark ? const Color(0xff6debc9) : const Color(0xff007766))
+        : running
+            ? (dark ? const Color(0xffffbf78) : const Color(0xffa65304))
+            : c.primary;
+    final bg = r.complete
+        ? const Color(0xffe0f7ef)
+        : running
+            ? const Color(0xfffff1dc)
+            : const Color(0xffeaf3ff);
+    Widget label(String value, double size,
+            {bool bold = false, Color? color, TextDirection? dir}) =>
+        Text(fa(value),
+            maxLines: 1,
+            textDirection: dir,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+                height: 1.26,
+                fontSize: size,
+                fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
+                color: color ?? c.onSurface));
+    String pair(int done, int planned) => fa('$done/$planned');
+    return DecoratedBox(
+        decoration: BoxDecoration(
+            color: dark
+                ? Color.alphaBlend(accent.withValues(alpha: .13), c.surface)
+                : bg,
+            borderRadius: BorderRadius.circular(9),
+            border: BorderDirectional(
+                start: BorderSide(color: accent, width: 2.5))),
+        child: Padding(
+            padding:
+                EdgeInsets.symmetric(vertical: 5, horizontal: mini ? 2 : 6),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  if (!mini)
+                    Row(children: [
+                      Expanded(
+                          child: label(r.free ? 'آزاد' : liveTime(r), 11.5,
+                              color: accent,
+                              dir: r.start == null ? null : TextDirection.ltr)),
+                      if (r.advisor)
+                        Icon(Icons.support_agent, size: 14, color: accent)
+                    ]),
+                  label(r.subject, mini ? 10 : 13.5, bold: true),
+                  if (!mini && r.topic.isNotEmpty)
+                    label(r.topic, 12, color: c.onSurfaceVariant),
+                  if (!mini)
+                    label(
+                        r.missingTime
+                            ? 'زمان ثبت نشده'
+                            : '${r.studied} از ${r.minutes} دقیقه',
+                        11.5,
+                        bold: true,
+                        color: accent),
+                  if (!mini)
+                    FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Row(children: [
+                          label('تست ', 11.5),
+                          label(pair(r.solved, r.tests), 11.5,
+                              dir: TextDirection.ltr),
+                          label('  تشریحی ', 11.5),
+                          label(pair(r.answered, r.written), 11.5,
+                              dir: TextDirection.ltr)
+                        ])),
+                  if (mini && MediaQuery.sizeOf(context).width >= 720)
+                    label(
+                        r.missingTime
+                            ? 'زمان ثبت نشده'
+                            : '${r.studied} از ${r.minutes} دقیقه',
+                        11,
+                        color: accent)
+                  else if (mini)
+                    Icon(
+                        r.complete
+                            ? Icons.check_circle
+                            : running
+                                ? Icons.timelapse
+                                : Icons.circle_outlined,
+                        color: accent,
+                        size: 14),
+                  LinearProgressIndicator(
+                      minHeight: 3,
+                      value: r.fraction,
+                      borderRadius: BorderRadius.circular(4),
+                      color: accent,
+                      backgroundColor: accent.withValues(alpha: .13))
+                ])));
+  }
+}
+
+class _LessonEditor extends StatefulWidget {
+  const _LessonEditor(
+      {required this.grid,
+      required this.day,
+      required this.position,
+      required this.original,
+      required this.copy,
+      required this.moving});
+  final int day, position;
+  final WeekMatrix grid;
+  final LiveRow? original, copy;
+  final bool moving;
+  @override
+  State<_LessonEditor> createState() => _LessonEditorState();
+}
+
+class _LessonEditorState extends State<_LessonEditor> {
+  late final LiveRow? seed = widget.original ?? widget.copy;
+  late final subject = TextEditingController(text: seed?.subject ?? '');
+  late final topic = TextEditingController(text: seed?.topic ?? '');
+  late final notes = TextEditingController(text: seed?.description ?? '');
+  late final duration = TextEditingController(text: fa(seed?.minutes ?? 45));
+  late final tests = TextEditingController(text: fa(seed?.tests ?? 0));
+  late final written = TextEditingController(text: fa(seed?.written ?? 0));
+  late final start = TextEditingController(
+      text: seed?.start == null ? '' : clockLabel(seed!.start!));
+  late final end = TextEditingController(
+      text:
+          seed?.start == null ? '' : clockLabel(seed!.start! + seed!.minutes));
+  late final repeats = <int>{widget.day};
+  String? error;
+  int parse(TextEditingController t) =>
+      int.tryParse(latinDigits(t.text.trim())) ?? -1;
+  int? get from => clockMinute(start.text);
+  @override
+  void dispose() {
+    for (final t in [
+      subject,
+      topic,
+      notes,
+      duration,
+      tests,
+      written,
+      start,
+      end
+    ]) {
+      t.dispose();
+    }
+    super.dispose();
+  }
+
+  void adjust(TextEditingController changed) {
+    if (from == null) {
+      if (changed == start && start.text.isEmpty) end.clear();
+      return;
+    }
+    if (changed == end) {
+      final until = clockMinute(end.text);
+      if (until != null) duration.text = fa((until - from!) % 1440);
+    } else if (parse(duration) > 0) {
+      end.text = clockLabel(from! + parse(duration));
+    }
+  }
+
+  void submit() {
+    final length = parse(duration);
+    final test = parse(tests), count = parse(written);
+    final until = clockMinute(end.text);
+    String? warning;
+    if (subject.text.trim().isEmpty)
+      warning = 'نام درس را وارد کن.';
+    else if (length < 1 || length > 600)
+      warning = 'مدت را بین ۱ تا ۶۰۰ دقیقه وارد کن.';
+    else if ((start.text.isNotEmpty || end.text.isNotEmpty) &&
+        (from == null || until != (from! + length) % 1440)) {
+      warning =
+          'ساعت شروع و پایان را به شکل ۱۶:۳۰ وارد کن یا هر دو را خالی بگذار.';
+    } else if (test < 0 || test > 1000 || count < 0 || count > 1000)
+      warning = 'تعداد را بین ۰ تا ۱۰۰۰ وارد کن.';
+    if (warning != null) {
+      setState(() => error = warning);
+      return;
+    }
+    final WeekChange result = (
+      original: widget.moving ? widget.copy : widget.original,
+      values: <String, dynamic>{
+        'title': subject.text.trim(),
+        'topic': topic.text.trim(),
+        'description': notes.text.trim(),
+        'startMinute': from,
+        'plannedMinutes': length,
+        'plannedTests': test,
+        'plannedWritten': count
+      },
+      days: repeats,
+      position: widget.position,
+      moving: widget.moving
+    );
+    Navigator.pop(context, result);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final r = widget.original;
+    final canEdit = r == null || r.task != null;
+    final today = r?.day == dayKey(DateTime.now());
+    final date = widget.grid.dates[widget.day];
+    Widget field(String name, TextEditingController t,
+            {bool number = false, bool time = false, int max = 100}) =>
+        TextField(
+            key: ValueKey(name),
+            controller: t,
+            readOnly: !canEdit,
+            keyboardType: number
+                ? TextInputType.number
+                : time
+                    ? TextInputType.datetime
+                    : TextInputType.text,
+            textDirection: time ? TextDirection.ltr : null,
+            maxLength: number
+                ? 4
+                : time
+                    ? 5
+                    : max,
+            decoration: InputDecoration(
+                labelText: name,
+                hintText: time ? '۱۶:۳۰' : null,
+                counterText: '',
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 14)),
+            onChanged: (v) => adjust(t));
+    Widget line(List<Widget> children) => Padding(
+        padding: const EdgeInsets.only(bottom: 13),
+        child: Row(children: [
+          for (final (i, child) in children.indexed) ...[
+            if (i > 0) const SizedBox(width: 9),
+            Expanded(child: child)
+          ]
+        ]));
+    return SafeArea(
+        child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+                17, 0, 17, MediaQuery.viewInsetsOf(context).bottom + 14),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                      '${dayNames[date.weekday - 1]} · ${planDate(date)} · نوبت ${fa(widget.position + 1)}',
+                      style: Theme.of(context).textTheme.titleMedium),
+                  if (r != null) ...[
+                    Text(fa(
+                        '${r.source} · ${r.status} · ${r.studied} از ${r.minutes} دقیقه، ${r.solved} از ${r.tests} تست، ${r.answered} از ${r.written} تشریحی')),
+                    Wrap(spacing: 6, children: [
+                      if (today && !r.free) ...[
+                        if (!r.complete)
+                          FilledButton.tonal(
+                              onPressed: () => Navigator.pop(context, 'focus'),
+                              child: const Text('شروع مطالعه')),
+                        FilledButton(
+                            onPressed: () => Navigator.pop(context, 'report'),
+                            child: const Text('ثبت مطالعه'))
+                      ],
+                      TextButton.icon(
+                          icon: const Icon(Icons.copy_rounded),
+                          onPressed: () => Navigator.pop(context, 'copy'),
+                          label: const Text('کپی')),
+                      if (canEdit)
+                        TextButton.icon(
+                            icon: const Icon(Icons.open_with_rounded),
+                            onPressed: () => Navigator.pop(context, 'move'),
+                            label: const Text('جابه‌جایی')),
+                    ])
+                  ],
+                  const SizedBox(height: 14),
+                  line([field('درس', subject, max: 80), field('مبحث', topic)]),
+                  line([
+                    field('شروع', start, time: true),
+                    field('پایان', end, time: true),
+                    field('دقیقه', duration, number: true)
+                  ]),
+                  line([
+                    field('تعداد تست', tests, number: true),
+                    field('تشریحی', written, number: true)
+                  ]),
+                  field('توضیحات', notes, max: 240),
+                  if (canEdit && !widget.moving) ...[
+                    const SizedBox(height: 8),
+                    const Text('تکرار در همین نوبت'),
+                    Wrap(spacing: 4, children: [
+                      for (final (d, day) in widget.grid.dates.indexed)
+                        FilterChip(
+                            label: Text(dayNames[day.weekday - 1]),
+                            showCheckmark: false,
+                            selected: repeats.contains(d),
+                            onSelected: d == widget.day ||
+                                    widget.grid.at(d, widget.position) != null
+                                ? null
+                                : (v) => setState(() {
+                                      if (v) {
+                                        repeats.add(d);
+                                      } else {
+                                        repeats.remove(d);
+                                      }
+                                    }))
+                    ])
+                  ],
+                  if (error != null)
+                    Text(error!,
+                        style: TextStyle(
+                            color: Theme.of(context).colorScheme.error)),
+                  const SizedBox(height: 8),
+                  if (canEdit)
+                    FilledButton(
+                        onPressed: submit,
+                        child: Text(widget.moving
+                            ? 'انتقال به این خانه'
+                            : 'ذخیره در جدول')),
+                  TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('بستن'))
+                ])));
+  }
+}

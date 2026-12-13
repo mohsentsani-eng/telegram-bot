@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 import hashlib
 import hmac
 import html
@@ -258,6 +259,8 @@ def student_page(req: Request, student_id: int, live_week: date | None = None, b
     if not context["assignment"] or context["assignment"]["id"] != s["assignment_id"]:
         plan = None
     plan_status = "هنوز برنامه‌ای منتشر نشده است."
+    cells = []
+    week_label = " تا ".join(v.strftime("%Y/%m/%d") for v in (saturday, saturday + timedelta(days=6)))
     if plan:
         receipt = plan["received_at"]
         state = "دریافت توسط دانش‌آموز تأیید شده" if receipt else "در انتظار تأیید دریافت"
@@ -270,7 +273,7 @@ def student_page(req: Request, student_id: int, live_week: date | None = None, b
         progress = {(r["ref"], r["day"]): r for r in week_results}
         plan_status += (f'<form method="get"><label>هفتهٔ برنامه زنده <input type="date" name="live_week" '
                         f'value="{selected.isoformat()}"></label><button>نمایش هفته</button></form>'
-                        '<div style="overflow:auto"><table id="live-plan"><tr><th>روز</th><th>بازه</th>'
+                        '<details><summary>جزئیات عملکرد منتشرشده</summary><div style="overflow:auto"><table id="live-plan"><tr><th>روز</th><th>بازه</th>'
                         '<th>درس و مبحث</th><th>دقیقه</th><th>تست</th><th>تشریحی</th><th>وضعیت</th></tr>')
         for i, block in enumerate(plan["schedule"]):
             day, start, end, subject = block[:4]
@@ -281,12 +284,18 @@ def student_page(req: Request, student_id: int, live_week: date | None = None, b
             result = progress.get((f"c-{plan['id']}-{i}", when))
             goals = (end-start, tests, written)
             actual = tuple(result[k] if result else 0 for k in ("minutes", "tests", "answered"))
+            cells.append(dict(day=PLAN_DAYS.index(day), start=start, end=end, subject=subject, topic=topic,
+                              tests=tests, written=written, actual=actual, notes=block[7] if len(block)>7 else "",
+                              row=block[8] if len(block)>8 else None))
             status = "انجام شد" if all(a >= b for a,b in zip(actual,goals)) else "در جریان" if result else "در انتظار"
             counts = "".join(f"<td>{a} از {b}</td>" for a,b in zip(actual,goals))
             plan_status += (f"<tr><td>{day}<br>{when}</td><td dir='ltr'>{start//60:02}:{start%60:02} – "
                             f"{end//60:02}:{end%60:02}</td><td>{_esc(subject)} · {_esc(topic)}</td>"
                             f"{counts}<td>{status}</td></tr>")
-        plan_status += "</table></div>"
+        plan_status += "</table></div></details>"
+    planner = Path(__file__).with_name("weekly_planner.html").read_text(encoding="utf-8").replace(
+        "__DATA__", _esc(json.dumps({"cells":cells,"days":PLAN_DAYS,"label":week_label}, ensure_ascii=False)))
+    old_tasks = "\n".join(f"{v['due']} | {v['title']}" for v in plan["tasks"]) if plan else ""
     equations = {
         "balance-1": "3x + 5 = 20", "brackets-1": "2(x − 4) = 12",
         "balance-2": "4x − 7 = 17", "brackets-2": "3(x + 2) = 21",
@@ -354,16 +363,16 @@ def student_page(req: Request, student_id: int, live_week: date | None = None, b
 <input type="datetime-local" name="starts" required></label><button name="action" value="schedule">ثبت جلسه</button></form></div>
 <div class="card"><h3>ثبت یادداشت مشاور</h3><form method="post" action="/counselor/student/{student_id}/note"><textarea name="note" required maxlength="4000" placeholder="خلاصه جلسه، نکته مهم، اقدام بعدی..."></textarea><button>ثبت یادداشت</button></form></div>
 <div class="card"><h3>ثبت پیگیری جدید</h3><form method="post" action="/counselor/student/{student_id}/followup"><label>نوع پیگیری</label><select name="followup_type"><option value="general">عمومی</option><option value="study_plan">برنامه درسی</option><option value="parent_contact">تماس با والدین</option><option value="daily_report_followup">گزارش روزانه</option></select><label>اولویت</label><select name="priority"><option value="normal">عادی</option><option value="high">بالا</option><option value="urgent">فوری</option></select><label>زمان پیگیری (اختیاری)</label><input name="due_at" placeholder="2026-10-12 16:00"><label>یادداشت</label><textarea name="note" maxlength="2000"></textarea><button>ثبت پیگیری</button></form></div>
-<div class="card"><h3>انتشار برنامه مشاور در Apex360</h3><p>{plan_status}</p>{suggestion}
+<div class="card"><h3>انتشار برنامه مشاور در Apex360</h3><div>{plan_status}</div>{suggestion}{planner}
 <form method="post" action="/counselor/student/{student_id}/plan">
 <input type="hidden" name="csrf" value="{_esc(plan_token)}">
-<label>عنوان برنامه<input name="title" maxlength="100" required></label>
+<label>عنوان برنامه<input name="title" maxlength="100" required value="{_esc(plan['title'] if plan else '')}"></label>
 <label>هر فعالیت در یک خط با قالب روز | شروع | پایان | درس و در صورت نیاز سه ستون مبحث | تست | تشریحی
-<textarea name="schedule" maxlength="4000" required placeholder="شنبه | ۱۶:۰۰ | ۱۶:۴۵ | ریاضی | معادله | ۱۲ | ۳"></textarea></label>
+<textarea name="schedule" maxlength="36000" required placeholder="شنبه | ۱۶:۰۰ | ۱۶:۴۵ | ریاضی | معادله | ۱۲ | ۳"></textarea></label>
 <p class="muted">بازه‌ها به ترتیب هفته مرتب می‌شوند. بازه‌های یک روز نباید هم‌پوشانی داشته باشند.</p>
 <label>تکلیف‌ها (اختیاری)، هر خط: تاریخ میلادی | شرح
-<textarea name="tasks" maxlength="4000" placeholder="2026-12-09 | حل تمرین‌های معادله"></textarea></label>
-<label>پیشنهاد قابل اشتراک با خانواده (اختیاری)<textarea name="family_advice" maxlength="500"></textarea></label>
+<textarea name="tasks" maxlength="4000" placeholder="2026-12-09 | حل تمرین‌های معادله">{_esc(old_tasks)}</textarea></label>
+<label>پیشنهاد قابل اشتراک با خانواده (اختیاری)<textarea name="family_advice" maxlength="500">{_esc(plan.get('family_advice') if plan else '')}</textarea></label>
 <button>انتشار برنامه</button></form></div>
 <h3 id="apex-reports">گزارش‌های Apex360</h3><table><tr><th>زمان (UTC)</th><th>درس</th><th>فعالیت</th><th>دقیقه</th><th>تست</th><th>برنامه و تشریحی</th><th>بازخورد دانش‌آموز</th></tr>{mrows or '<tr><td colspan="7">هنوز گزارشی دریافت نشده است.</td></tr>'}</table>
 <h3>یادداشت‌های اخیر</h3><ul>{nrows or '<li>یادداشتی ثبت نشده است.</li>'}</ul>
@@ -491,7 +500,7 @@ def change_meeting(req: Request, student_id: int, starts: str = Form(..., max_le
 
 @router.post("/counselor/student/{student_id}/plan")
 def publish_plan(req: Request, student_id: int, title: str = Form(..., max_length=100),
-                 schedule: str = Form(..., max_length=4000), csrf: str = Form(...),
+                 schedule: str = Form(..., max_length=36000), csrf: str = Form(...),
                  tasks: str = Form("", max_length=4000), family_advice: str = Form("", max_length=500)):
     counselor = _guard(req)
     if not counselor:
@@ -500,20 +509,27 @@ def publish_plan(req: Request, student_id: int, title: str = Form(..., max_lengt
     if not token or not secrets.compare_digest(token.encode(), csrf.encode()):
         raise HTTPException(403, "invalid_form_token")
     blocks = []
+    positions = set()
     for line in schedule.splitlines():
         if not line.strip():
             continue
         fields = [value.strip() for value in line.split("|")]
-        if len(fields) not in (4, 7):
+        if len(fields) not in (4, 7, 9):
             raise HTTPException(422, "invalid_plan_row")
         day, start, end, subject = fields[:4]
         extra = []
-        if len(fields) == 7:
-            counts = [v.translate(PLAN_DIGITS) or "0" for v in fields[5:]]
+        if len(fields) >= 7:
+            counts = [v.translate(PLAN_DIGITS) or "0" for v in fields[5:7]]
             if len(fields[4]) > 100 or any(not re.fullmatch(r"[0-9]{1,4}", v) or int(v)>1000 for v in counts):
                 raise HTTPException(422, "invalid_plan_goals")
             extra = [fields[4], *map(int, counts)]
         day = "سه‌شنبه" if day == "سه شنبه" else day
+        if len(fields) == 9:
+            position = fields[8].translate(PLAN_DIGITS)
+            if len(fields[7]) > 240 or not re.fullmatch(r"[0-9]{1,2}", position) or (day, int(position)) in positions:
+                raise HTTPException(422, "invalid_week_cell")
+            positions.add((day, int(position)))
+            extra.extend([fields[7], int(position)])
         start, end = start.translate(PLAN_DIGITS), end.translate(PLAN_DIGITS)
         if (day not in PLAN_DAYS or not 1 <= len(subject) <= 80
                 or not all(re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", t) for t in (start, end))

@@ -103,7 +103,7 @@ class DayTimeline extends StatelessWidget {
                 [
                   task == null ? 'مشاور' : 'شخصی',
                   if (item.duration > 0) '${fa(item.duration)} دقیقه',
-                  status
+                  task?['done']==true && task?['_reportStatus']!=null?task!['_reportStatus'].toString():status
                 ].join(' · '),
                 style: theme.textTheme.bodySmall?.copyWith(
                     color: current || item.done

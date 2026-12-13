@@ -284,6 +284,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
         nameController.text = studentName;
         gradeController.text = studentGrade;
         trackController.text = studentTrack;
+        _weekRows=_storedWeeks(data);
         tasks = (data['tasks'] as List<dynamic>)
             .map((v) => Map<String, dynamic>.from(v as Map))
             .toList();
@@ -365,7 +366,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
       storageKey,
       jsonEncode({
         if (widget.simulation) ...{'demoDay': _samplePlanDay, 'demoReceipt': _demoReceipt, 'demoTaskDone': _demoTaskDone},
-        'tasks': tasks,
+        if(_weekRows.isNotEmpty)'weekRows':_weekRows,'tasks': tasks,
         'reports': reports,
         'studentName': studentName,
         'studentGrade': studentGrade,
@@ -772,7 +773,9 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
           : _firstName.isNotEmpty ? _firstName : 'دوست من',
       recentMood: _privateMood == null ? null : _privateMood! + 1,
       dateLabel: persianDate(today),
-      tasks: todayTasks,
+      tasks: [for(final task in todayTasks)
+        if(task['done']==true){...task,'_original':task,'_reportStatus':todayRows.where((r)=>identical(r.task,task)).firstOrNull?.status}
+        else task],
       momentum: momentum,
       homework:[
         ..._advisorHomework.where((t)=>t['due']==today),
@@ -817,7 +820,8 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
         }
       },
       onToggleTask: (task, value) async {
-        setState(() => task['done'] = value);
+        final original=task['_original'] as PlanMap? ?? task;
+        setState(() => original['done'] = value);
         await save();
       },
     );
@@ -1038,6 +1042,19 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
         ],
       );
 
+  Set<PlanMap> _completedPersonal(Iterable<PlanMap> items){
+    final grouped=<String,List<PlanMap>>{};
+    final results=<String,List<PlanMap>>{};
+    for(final t in items){(grouped[t['date'].toString()]??=[]).add(t);}
+    for(final r in [...reports,..._activities]){
+      final date=r['live']?['day']??r['date'];
+      if(grouped.containsKey(date))(results[date]??=[]).add(r);
+    }
+    return {for(final e in grouped.entries)if(DateTime.tryParse(e.key)!=null)
+      for(final row in dailyPlan(DateTime.parse(e.key),e.value,null,results[e.key]??[]))
+        if(row.task!=null && row.complete)row.task!};
+  }
+
   Widget weekCalendar() {
     final now = DateTime.now();
     const weekdays = [
@@ -1072,7 +1089,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
                         (task) => task['date'] == key,
                       );
                       final done =
-                          entries.where((task) => task['done'] == true).length;
+                          _completedPersonal(entries).length;
                       return Semantics(
                         button: true,
                         selected: selected,
@@ -1312,6 +1329,40 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
     setState(() { tab = 1; _planPart = 0; });
   }
 
+  Map<String,int> _weekRows={};
+  String get _weekKey=>dayKey(weekStart(_anchor));
+  Map<String,int> _storedWeeks(Map data){
+    final raw=data['weekRows'];
+    if(raw is! Map)return {};
+    return {for(final e in raw.entries)if(e.key is String && e.value is int && e.value>=4 && e.value<=100)e.key as String:e.value as int};
+  }
+
+  Future<bool> _writeCell(WeekChange change)async{
+    final before=tasks;
+    try{
+      final revised=applyWeekChange(tasks,WeekMatrix(_sheet(),minimum:_weekRows[_weekKey]??4),
+        change,DateTime.now().microsecondsSinceEpoch);
+      setState(()=>tasks=revised);
+      if(await save())return true;
+      if(mounted)setState(()=>tasks=before);
+    }on StateError catch(e){
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.message)));
+    }
+    return false;
+  }
+
+  Widget _livePlan()=>LivePlanSheet(days:_sheet(),minimum:_weekRows[_weekKey]??4,change:_writeCell,
+        onAdd:(n)async{
+          final key=_weekKey;
+          final old=_weekRows[key];
+          setState(()=>_weekRows[key]=n);
+          if(!await save() && mounted)setState(()=>_weekRows[key]=old??4);
+        },anchor:_anchor,weekly:_weekly,
+        onChange:(d,w)=>setState((){_anchor=d;_weekly=w;}),onNew:()=>_editLive(),
+        onEdit:_editLive,onAdvisor:_viewAdvisorPlan,onReport:_recordLive,
+        onFocus:(r)=>openFocus(initialMinutes:r.minutes>r.studied?(r.minutes-r.studied).clamp(1,720):25,
+          autoStart:true,slot:r.slot,task:r.task,live:r));
+
   Widget _planPage() {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Wrap(spacing: 6, children: [
@@ -1319,11 +1370,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
           ChoiceChip(label: Text(label), selected: _planPart == index,
             onSelected: (_) => setState(() => _planPart = index)),
       ]),
-      if(_planPart==3) LivePlanSheet(days:_sheet(),anchor:_anchor,weekly:_weekly,
-        onChange:(d,w)=>setState((){_anchor=d;_weekly=w;}),onNew:()=>_editLive(),
-        onEdit:_editLive,onAdvisor:_viewAdvisorPlan,onReport:_recordLive,
-        onFocus:(r)=>openFocus(initialMinutes:r.minutes>r.studied?(r.minutes-r.studied).clamp(1,720):25,
-          autoStart:true,slot:r.slot,task:r.task,live:r)),
+      if(_planPart==3)_livePlan(),
       if (_planPart == 1) if(composingTask&&_fromLive) planComposer() else plan(),
       if (_planPart == 0 && widget.simulation) ...[
         ListTile(title: const Text('مرور ریاضی و تمرین معادله'), subtitle: Text('${persianDate(_samplePlanDay)} · ۲۰ دقیقه')),
@@ -1400,7 +1447,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
     });
     Navigator.push(context, MaterialPageRoute<void>(builder: (_) => FamilySummaryScreen(
       minutes: recent.fold(0, (n,r) => n + r.minutes), tests: recent.fold(0,(n,r) => n + r.tests),
-      completed: weekTasks.where((t) => t['done'] == true).length, planned: weekTasks.length,
+      completed: _completedPersonal(weekTasks).length, planned: weekTasks.length,
       planLabel: 'تکلیف‌های شخصی هفته', demo: widget.simulation,
       advice: widget.simulation ? 'پیشنهاد نمونهٔ مشاور: پایان هفته دربارهٔ زمان مناسب مرور گفت‌وگو کنید.' : familyAdvice,
     )));
@@ -1412,15 +1459,15 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
         .entries
         .where((entry) => filterDay == null || entry.value['date'] == filterDay)
         .toList();
-    final completed =
-        dayTasks.where((entry) => entry.value['done'] == true).length;
+    final finished=_completedPersonal(dayTasks.map((entry)=>entry.value));
+    final completed=finished.length;
     final visible = dayTasks
         .where((entry) =>
             completedTaskFilter == null ||
-            (entry.value['done'] == true) == completedTaskFilter)
+            finished.contains(entry.value) == completedTaskFilter)
         .toList();
     final remaining = dayTasks
-        .where((entry) => entry.value['done'] != true)
+        .where((entry) => !finished.contains(entry.value))
         .fold<int>(
             0,
             (total, entry) =>
@@ -1570,6 +1617,8 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
                       fa(TimeOfDay(hour: minute ~/ 60, minute: minute % 60).format(context)),
                     if (entry.value['topic']?.toString().isNotEmpty == true) entry.value['topic'],
                     '${fa(entry.value['plannedMinutes'] ?? 'نامشخص')} دقیقه',
+                    if(entry.value['done']==true && !finished.contains(entry.value))'عملکرد ناقص',
+                    if(finished.contains(entry.value))'هدف کامل شد',
                   ].join(' · ')),
                   value: entry.value['done'] == true,
                   onChanged: (value) async {
@@ -1720,15 +1769,6 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
           Padding(padding:const EdgeInsets.symmetric(vertical:6),child:
             _counter('تعداد تشریحی',_answered,reportFormVersion,(v)=>_answered=v)),
           if (unusualStudyPace(minutes,tests)) const Text('تعداد تست نسبت به زمان زیاد است. اگر عددها درست‌اند، گزارشت را ثبت کن.'),
-          FilledButton.icon(
-            icon: const Icon(Icons.check_rounded),
-            onPressed: addReport,
-            label: Text(
-              editingReportIndex == null
-                  ? 'ذخیره گزارش روی گوشی'
-                  : 'ذخیره اصلاحات گزارش',
-            ),
-          ),
           Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Column(
@@ -1863,6 +1903,15 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
               ),
             ],
           ),
+          FilledButton.icon(
+            icon: const Icon(Icons.check_rounded),
+            onPressed: addReport,
+            label: Text(
+              editingReportIndex == null
+                  ? 'ذخیره گزارش روی گوشی'
+                  : 'ذخیره اصلاحات گزارش',
+            ),
+          ),
           if (editingReportIndex != null)
             TextButton(
               onPressed: () => setState(resetReport),
@@ -1971,7 +2020,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
     final recentDates = days.map((d) => d.date).toSet();
     final recentTasks =
         tasks.where((t) => recentDates.contains(t['date'])).toList();
-    final completed = recentTasks.where((t) => t['done'] == true).length;
+    final completed = _completedPersonal(recentTasks).length;
     final planned = recentTasks.fold<int>(
       0,
       (n, t) => n + ((t['plannedMinutes'] as num?)?.toInt() ?? 0),
@@ -2184,7 +2233,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
     try {
       final payload = jsonEncode({
         'format': 'apex360-backup-v1',
-        'tasks': tasks,
+        if(_weekRows.isNotEmpty)'weekRows':_weekRows,'tasks': tasks,
         'reports': reports,
         'studentName': studentName,
         'studentGrade': studentGrade,
@@ -2262,7 +2311,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
     if (confirmed != true || !mounted) return;
     final payload = jsonEncode({
       'format': 'apex360-backup-v1',
-      'tasks': tasks,
+      if(_weekRows.isNotEmpty)'weekRows':_weekRows,'tasks': tasks,
       'reports': reports,
       'studentName': studentName,
       'studentGrade': studentGrade,
@@ -2379,7 +2428,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
           !await _writeWorkspace('${storageKey}_before_restore', previousRaw))
         throw const FormatException();
       final payload = jsonEncode({
-        'tasks': newTasks,
+        if(_storedWeeks(data).isNotEmpty)'weekRows':_storedWeeks(data),'tasks': newTasks,
         'reports': newReports,
         'studentName': data['studentName']?.toString() ?? '',
         'studentGrade': data['studentGrade']?.toString() ?? '',
@@ -2393,6 +2442,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
         taskController.clear();
         topicController.clear();
         filterDay = null;
+        _weekRows=_storedWeeks(data);
         tasks = newTasks;
         reports = newReports;
         studentName = data['studentName']?.toString() ?? '';
@@ -2670,6 +2720,12 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
   Widget build(BuildContext context) {
     final dark = isDark;
     final theme = offlineTheme;
+    if(ready && !loadFailed && tab==1 && _planPart==3 && _weekly){
+      return Theme(data:theme,child:Directionality(textDirection:TextDirection.rtl,child:PopScope(
+        canPop:false,onPopInvokedWithResult:(popped,result){if(!popped)setState(()=>_weekly=false);},
+        child:Scaffold(body:SafeArea(child:_livePlan()),
+          bottomNavigationBar:MediaQuery.orientationOf(context)==Orientation.landscape?null:offlineNavigation()))));
+    }
     return Theme(
       data: theme,
       child: Directionality(

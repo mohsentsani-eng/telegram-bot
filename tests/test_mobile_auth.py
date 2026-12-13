@@ -247,12 +247,15 @@ def test_local_api_login_plan_and_report_retry(tmp_path, monkeypatch):
     }, follow_redirects=False).status_code == 303
     assert client.get(route, headers=headers).json()["plan"]["schedule"] == [["شنبه", 1080, 1125, "علوم"]]
 
+    for invalid in ("شنبه | 18:00 | 18:45 | علوم | فصل | ۱ | ۲ | توضیح | 100",
+                    "شنبه | 18:00 | 18:45 | علوم | فصل | ۱ | ۲ | توضیح | 3\nشنبه | 19:00 | 19:30 | ریاضی | فصل | ۱ | ۲ | توضیح | ۳"):
+        assert client.post(publish_url, data={**form, "schedule":invalid}).status_code==422
     for counts in ("-۱ | ۰", "۱ | ۱۰۰۱"):
         assert client.post(publish_url, data={**form, "schedule": form["schedule"]+" | فصل | "+counts}).status_code == 422
-    assert client.post(publish_url, data={**form, "schedule": form["schedule"]+" | انرژی | ۵ | ۲"},
+    assert client.post(publish_url, data={**form, "schedule": form["schedule"]+" | انرژی | ۵ | ۲ | مرور هفته | ۳"},
                        follow_redirects=False).status_code == 303
     weekly = client.get(route, headers=headers).json()["plan"]
-    assert weekly["schedule"][0][4:] == ["انرژی", 5, 2]
+    assert weekly["schedule"][0][4:] == ["انرژی", 5, 2, "مرور هفته", 3]
     link = {"day":"2026-11-28","ref":f"c-{weekly['id']}-0","answered":2,
             "topic":"انرژی", "minutes":45, "tests":5, "written":2}
     result = {**activity,"subject":"علوم","event_id":"apex-live-plan-0002","live":link}

@@ -1,0 +1,169 @@
+<style>
+#planner{color:#14354e;line-height:1.55}
+#planner .paper{overflow:auto;border-radius:12px;border:1px solid #d5e5ee}
+#planner table{table-layout:fixed;min-width:800px}
+#planner td,#planner th{border:1px solid #d5e5ee;padding:3px;text-align:center;vertical-align:middle}
+#planner th{background:#e5f6f7;color:#12545e;padding:10px 0}
+#planner td button{width:100%;height:100%;min-height:110px;padding:6px 2px;background:#fff;color:#8495a5;white-space:pre-line;overflow-wrap:anywhere;line-height:1.55}
+#planner td button:hover{outline:2px solid #1684c6}
+#planner td button[data-state=wait]{background:#eaf3ff;color:#154892}
+#planner td button[data-state=partial]{background:#fff0d9;color:#904405}
+#planner td button[data-state=done]{background:#d7f6ec;color:#006652}
+#planner .bar,#weekEdit .bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
+#weekEdit{max-width:min(490px,87vw);padding:20px;border:0;border-radius:16px;color:#14354e}
+#weekEdit::backdrop{background:#14354e65}
+#weekEdit .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px}
+#weekEdit input[type=checkbox]{width:auto;margin-left:4px}
+#weekEdit .soft,#planner .soft{background:#e5f1ff;color:#1557b0}
+#weekEdit input{margin-bottom:5px}
+#weekError{color:#aa3714}
+@media print{
+ @page{size:A4 landscape;margin:10mm}
+ body > :not(:has(#planner)), body *:not(:has(#planner)):not(#planner):not(#planner *){display:none!important}
+ #planner .bar{display:none} #planner table{min-width:0} #planner .paper{overflow:visible}
+ #planner tr{break-inside:avoid} #planner td button{print-color-adjust:exact}
+}
+</style>
+<section id="planner" data-grid="__DATA__" hidden>
+<h3>برگهٔ هفتگی · <span id="weekLabel"></span></h3>
+<div class="bar"><button type="button" id="moreRows">＋ نوبت جدید</button>
+<button type="button" class="soft" id="printWeek">چاپ یا ذخیرهٔ PDF</button>
+<span id="weekTip">هر خانه را برای تنظیم نوبت انتخاب کنید. این برنامه هر هفته تکرار می‌شود.</span>
+<button type="button" id="cancelPaste" hidden>لغو</button></div>
+<div class="paper"><table id="weekMatrix"><thead></thead><tbody></tbody></table></div>
+</section>
+<dialog id="weekEdit" dir="rtl"><form id="editLesson">
+<h3 id="lessonHeading"></h3>
+<div class="fields">
+<label>درس<input name="subject" required maxlength="80"></label>
+<label>مبحث<input name="topic" maxlength="100"></label>
+<label>شروع<input name="start" type="time" required></label>
+<label>پایان<input name="end" type="time" required></label>
+<label>مدت (دقیقه)<input name="lengthMinutes" type="number" min="1" max="1439" required></label>
+<label>تعداد تست<input name="tests" type="number" min="0" max="1000" required></label>
+<label>تشریحی<input name="written" type="number" min="0" max="1000" required></label>
+<label>توضیحات<input name="notes" maxlength="240"></label></div>
+<div class="bar" id="repeats"></div>
+<div id="weekError" role="alert"></div>
+<div class="bar"><button>ذخیره در جدول</button>
+<button type="button" class="soft" id="copyLesson">کپی</button>
+<button type="button" class="soft" id="moveLesson">جابه‌جایی</button>
+<button type="button" class="soft" id="removeLesson">حذف از پیش‌نویس</button>
+<button type="button" class="soft" id="closeLesson">بستن</button></div>
+</form></dialog>
+<script>
+addEventListener('DOMContentLoaded',()=>{
+  const el=id=>document.getElementById(id);
+  const root=el('planner'), data=JSON.parse(root.dataset.grid);
+  const days=data.days, form=el('editLesson'), modal=el('weekEdit');
+  const field=name=>form.elements.namedItem(name);
+  const template=document.querySelector('textarea[name=schedule]');
+  const clock=m=>[Math.floor(m/60),m%60].map(v=>String(v).padStart(2,'0')).join(':');
+  const minutes=v=>v?Number(v.split(':')[0])*60+Number(v.split(':')[1]):NaN;
+  const fa=v=>String(v).replace(/\d/g,x=>'۰۱۲۳۴۵۶۷۸۹'[+x]);
+  const key=(d,i)=>d+'-'+i, grid=new Map();
+  let total=4,d,i,paste=null;
+  for(const item of data.cells){
+    let pos=item.row??0;
+    while(grid.has(key(item.day,pos)))pos++;
+    grid.set(key(item.day,pos),{...item,row:pos});
+    total=Math.max(total,pos+1);
+  }
+  const header=el('weekMatrix').tHead.insertRow();
+  for(const day of days){
+    const th=document.createElement('th');th.textContent=day;header.append(th);
+  }
+  const tip=el('weekTip').textContent;
+  function paint(){
+    const body=el('weekMatrix').tBodies[0];
+    body.replaceChildren();
+    for(let n=0;n<total;n++){
+      const row=body.insertRow();
+      for(let j=0;j<7;j++){
+        const cell=row.insertCell(), b=document.createElement('button'), item=grid.get(key(j,n));
+        b.type='button'; b.dataset.cell=key(j,n);b.textContent='＋';
+        b.title=days[j]+' · نوبت '+fa(n+1);
+        if(item){
+          const a=item.actual??[0,0,0];
+          const target=[item.end-item.start,item.tests,item.written];
+          b.dataset.state=a.every((v,k)=>v>=target[k])?'done':a.some(Boolean)?'partial':'wait';
+          b.textContent=fa([clock(item.start)+' – '+clock(item.end),[item.subject,item.topic].filter(Boolean).join(' · '),
+            ...['دقیقه','تست','تشریحی'].map((u,k)=>a[k]+' از '+target[k]+' '+u)].join('\n'));
+        }
+        b.onclick=()=>open(j,n);
+        cell.append(b);
+      }
+    }
+    el('moreRows').disabled=total>=100;
+    el('cancelPaste').hidden=!paste;
+    el('weekTip').textContent=paste?'یک خانهٔ خالی را انتخاب کنید.':tip;
+  }
+  function sync(){
+    template.value=[...grid.values()].map(x=>[days[x.day],clock(x.start),clock(x.end),x.subject,x.topic,
+      x.tests,x.written,x.notes,x.row].join(' | ')).join('\n');
+    paint();
+  }
+  function open(j,n){
+    d=j;i=n;
+    const existing=grid.get(key(d,i));
+    if(paste&&existing)return;
+    const x=existing??paste?.item??{subject:'',topic:'',start:480,end:525,tests:0,written:0,notes:''};
+    el('lessonHeading').textContent=days[d]+' · نوبت '+fa(n+1);
+    for(const k of ['subject','topic','notes','written','tests'])field(k).value=x[k];
+    field('start').value=clock(x.start);field('end').value=clock(x.end);
+    field('lengthMinutes').value=x.end-x.start;
+    for(const action of ['copyLesson','moveLesson','removeLesson'])el(action).hidden=!existing;
+    el('repeats').replaceChildren('تکرار');
+    for(let day=0;day<7;day++){
+      const label=document.createElement('label'),box=document.createElement('input');
+      box.type='checkbox';box.value=day;box.checked=day===d;
+      box.disabled=day===d||grid.has(key(day,n))||!!paste?.move;
+      label.append(box,days[day]);el('repeats').append(label);
+    }
+    el('weekError').textContent='';
+    modal.showModal();
+  }
+  field('start').oninput=field('lengthMinutes').oninput=()=>{
+    const end=minutes(field('start').value)+Number(field('lengthMinutes').value);
+    field('end').value=end<1440?clock(end):'';
+  };
+  field('end').oninput=()=>field('lengthMinutes').value=minutes(field('end').value)-minutes(field('start').value);
+  form.onsubmit=e=>{
+    e.preventDefault();
+    const x={start:minutes(field('start').value),end:minutes(field('end').value),
+      tests:Number(field('tests').value),written:Number(field('written').value)};
+    for(const k of ['subject','topic','notes'])x[k]=field(k).value.trim();
+    const error=v=>el('weekError').textContent=v;
+    if(!x.subject||[x.subject,x.topic,x.notes].some(v=>v.includes('|')))return error('درس را وارد کنید و از نویسهٔ | استفاده نکنید.');
+    if(x.end<=x.start)return error('پایان باید پس از شروع باشد.');
+    const chosen=[...el('repeats').querySelectorAll('input:checked')].map(v=>Number(v.value));
+    const draft=new Map(grid);
+    if(paste?.move)draft.delete(key(paste.item.day,paste.item.row));
+    for(const day of chosen){
+      const k=key(day,i);
+      for(const [at,y] of draft){
+        if(at!==k&&day===y.day&&x.start<y.end&&y.start<x.end)return error('تداخل ساعت در '+days[day]);
+      }
+      draft.set(k,{...x,day,row:i,actual:grid.get(k)?.actual});
+    }
+    if(draft.size>60)return error('حداکثر ۶۰ نوبت در هر برنامه مجاز است.');
+    grid.clear();draft.forEach((v,k)=>grid.set(k,v));paste=null;
+    sync();modal.close();
+  };
+  for(const move of [true,false])el(move?'moveLesson':'copyLesson').onclick=()=>{
+    paste={item:grid.get(key(d,i)),move};modal.close();paint();
+  };
+  el('removeLesson').onclick=()=>{grid.delete(key(d,i));sync();modal.close();};
+  el('cancelPaste').onclick=()=>{paste=null;paint();};
+  el('closeLesson').onclick=()=>modal.close();
+  el('moreRows').onclick=()=>{total++;paint();};
+  el('printWeek').onclick=()=>window.print();
+  el('weekLabel').textContent=data.label;
+  root.hidden=false;sync();
+  template.closest('label').hidden=true;
+  template.form.addEventListener('submit',e=>{
+    if(!grid.size){e.preventDefault();el('weekTip').textContent='ابتدا یک نوبت در جدول ثبت کنید.';root.scrollIntoView();}
+  });
+  template.required=false;
+});
+</script>

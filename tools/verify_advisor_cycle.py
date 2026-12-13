@@ -90,7 +90,31 @@ def run():
         now = datetime.now()
         day = ['دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه', 'شنبه', 'یکشنبه'][now.weekday()]
         end = f'{now.hour+1:02}:15' if now.hour < 23 else '23:59'
-        plan.locator('[name=schedule]').fill(f'{day} | {now.hour:02}:00 | {end} | ریاضی | معادله | ۱۲ | ۴')
+        matrix = advisor.locator('#weekMatrix')
+        assert matrix.locator('thead th').count()==7 and matrix.locator('tbody button').count()==28
+        advisor.locator('#moreRows').click()
+        assert matrix.locator('tbody button').count()==35
+        column=(now.weekday()+2)%7
+        matrix.locator(f'[data-cell="{column}-1"]').click()
+        editor=advisor.locator('#editLesson')
+        for field_name,value in dict(subject='ریاضی',topic='معادله',tests='12',written='4',notes='Fixture notes',
+                              start=f'{now.hour:02}:00',end=end).items():
+            editor.locator(f'[name={field_name}]').fill(value)
+        editor.get_by_text('ذخیره در جدول').click()
+        assert 'معادله' in matrix.inner_text()
+        # Copy and move the draft across days, then publish only the original.
+        matrix.locator(f'[data-cell="{column}-1"]').click()
+        advisor.locator('#copyLesson').click()
+        matrix.locator(f'[data-cell="{(column+1)%7}-2"]').click()
+        editor.get_by_text('ذخیره در جدول').click()
+        assert matrix.locator('button[data-state]').count()==2
+        matrix.locator(f'[data-cell="{(column+1)%7}-2"]').click()
+        advisor.locator('#moveLesson').click()
+        matrix.locator(f'[data-cell="{(column+2)%7}-3"]').click()
+        editor.get_by_text('ذخیره در جدول').click()
+        matrix.locator(f'[data-cell="{(column+2)%7}-3"]').click()
+        advisor.locator('#removeLesson').click()
+        assert matrix.locator('button[data-state]').count()==1
         plan.locator('button').click()
         meeting=advisor.locator("form[action$='/meetings']").last
         meeting.locator('[name=starts]').fill('2099-12-05T16:30')
@@ -130,8 +154,9 @@ def run():
             wait('report-synced')
             advisor.goto(portal)
             result = advisor.locator("tr").filter(has=advisor.locator("form[action$='/feedback']"))
-            sheet = advisor.locator('#live-plan')
-            assert '31 از' in sheet.inner_text() and '6 از 12' in sheet.inner_text() and '3 از 4' in sheet.inner_text()
+            sheet = advisor.locator('#weekMatrix')
+            assert sheet.locator('button[data-state="partial"]').count()==1
+            assert '۳۱ از' in sheet.inner_text() and '۶ از ۱۲' in sheet.inner_text() and '۳ از ۴' in sheet.inner_text()
             assert result.count() == 1
             assert result.locator('td').nth(3).inner_text() == '31'
             form=advisor.locator("form[action$='/feedback']")

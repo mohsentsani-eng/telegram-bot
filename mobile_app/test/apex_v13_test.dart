@@ -141,13 +141,69 @@ void main() {
     await tap('برنامه من');
     expect(find.text('انجام شد'), findsOneWidget);
     await tap('هفته');
-    expect(find.textContaining('۳ از ۳ تشریحی'),findsOneWidget);
+    expect(find.text('۳/۳'),findsOneWidget);
     final prefs=await SharedPreferences.getInstance();
     final data=jsonDecode(prefs.getString(legacyKey)!);
     expect(data['reports'].single['live']['ref'],'p-${data['tasks'].single['id']}');
-    await tester.tap(find.byTooltip('بازهٔ بعد'));
+    await tester.tap(find.byTooltip('هفتهٔ بعد'));
     await tester.pumpAndSettle();
     expect(find.text('شیمی · پیوند'),findsNothing);
+  });
+
+  testWidgets('blank matrix persists edit, repeat, move and copy without overwriting a neighbor', (tester) async {
+    tester.view.physicalSize=const Size(1024,840);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    await openApp(tester);
+    Future<void> tap(Finder f)async{
+      await tester.ensureVisible(f.first);
+      await tester.pumpAndSettle();
+      await tester.tap(f.first);
+      await tester.pumpAndSettle();
+    }
+    Future<void> field(String key,String text)async{
+      await tester.enterText(find.byKey(ValueKey(key)),text);
+      await tester.pumpAndSettle();
+    }
+    Future<void> cell(int d,int i)=>tap(find.byKey(ValueKey('cell-$d-$i')));
+    await tap(find.text('برنامه من'));
+    await tap(find.text('هفته'));
+    await tap(find.text('نوبت جدید'));
+    await cell(0,0);
+    await field('درس','شیمی');
+    await field('مبحث','پیوند');
+    await field('شروع','۱۶:۱۰');
+    await field('پایان','۱۶:۵۰');
+    await field('تعداد تست','۱۲');
+    await field('تشریحی','۳');
+    await field('توضیحات','مرور فصل');
+    await tap(find.widgetWithText(FilterChip,'یکشنبه'));
+    await tap(find.text('ذخیره در جدول'));
+    expect(find.text('شیمی'),findsNWidgets(2));
+    await cell(1,0);
+    await tap(find.text('کپی'));
+    await cell(2,1);
+    await tap(find.text('ذخیره در جدول'));
+    await cell(0,0);
+    await tap(find.text('جابه‌جایی'));
+    await cell(3,2);
+    await tap(find.text('انتقال به این خانه'));
+    final prefs=await SharedPreferences.getInstance();
+    final data=jsonDecode(prefs.getString(legacyKey)!);
+    final tasks=data['tasks'] as List;
+    expect(data['weekRows'].values.single,5);
+    expect(tasks.length,3);
+    expect(tasks.map((t)=>t['id']).toSet().length,3);
+    expect(tasks.map((t)=>t['weekRow']),unorderedEquals([2,0,1]));
+    for(final t in tasks){
+      expect(t['description'],'مرور فصل');
+      expect(t['startMinute'],970);
+      expect(t['plannedMinutes'],40);
+      expect(t['plannedTests'],12);
+      expect(t['plannedWritten'],3);
+    }
   });
 
   testWidgets('invalid task minutes cannot save the previous duration',

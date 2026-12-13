@@ -27,6 +27,8 @@ int _count(Object? n) => n is int && n >= 0 ? n : 0;
 class LiveRow {
   LiveRow(this.day, this.ref, this.subject,
       {this.topic = '',
+      this.description = '',
+      this.position,
       this.start,
       this.minutes = 0,
       this.tests = 0,
@@ -34,7 +36,8 @@ class LiveRow {
       this.checked = false,
       this.task,
       this.slot});
-  final String day, ref, subject, topic;
+  final String day, ref, subject, topic, description;
+  final int? position;
   final int? start;
   final int minutes, tests, written;
   final bool checked;
@@ -50,18 +53,24 @@ class LiveRow {
           ? 'مشاور'
           : 'شخصی';
   bool get active => studied + solved + answered > 0;
+  bool get missingTime => !free && minutes > 0 && studied == 0 && checked;
   bool get complete =>
-      checked ||
-      (active &&
-          minutes + tests + written > 0 &&
-          studied >= minutes &&
-          solved >= tests &&
-          answered >= written);
-  String get status => complete
-      ? 'انجام شد'
-      : active
-          ? 'در جریان'
-          : 'در انتظار';
+      !missingTime &&
+      ((checked && minutes + tests + written == 0) ||
+          (active &&
+              minutes + tests + written > 0 &&
+              studied >= minutes &&
+              solved >= tests &&
+              answered >= written));
+  String get status => missingTime
+      ? 'زمان ثبت نشده'
+      : free
+          ? 'ثبت آزاد'
+          : complete
+              ? 'انجام شد'
+              : active
+                  ? 'در جریان'
+                  : 'در انتظار';
   double get fraction {
     if (complete) return 1;
     final parts = [
@@ -109,6 +118,8 @@ List<LiveRow> dailyPlan(
     rows.add(LiveRow(day, ref, t['title'].toString(),
         start: minute,
         topic: t['topic']?.toString() ?? '',
+        description: t['description']?.toString() ?? '',
+        position: t['weekRow'] is int ? t['weekRow'] : null,
         minutes: _count(t['plannedMinutes']),
         tests: _count(t['plannedTests']),
         written: _count(t['plannedWritten']),
@@ -122,6 +133,8 @@ List<LiveRow> dailyPlan(
     rows.add(LiveRow(day, slot.id, slot.subject,
         slot: slot,
         start: slot.minute,
+        description: block.length > 7 ? block[7].toString() : '',
+        position: block.length > 8 && block[8] is int ? block[8] : null,
         minutes: slot.duration,
         topic: block.length > 4 ? block[4].toString() : '',
         tests: block.length > 5 ? _count(block[5]) : 0,
@@ -163,4 +176,95 @@ List<LiveRow> dailyPlan(
   }
   rows.sort((a, b) => (a.start ?? 1440).compareTo(b.start ?? 1440));
   return rows;
+}
+
+/// Shared placement for the interactive sheet and its printable version.
+/// A new counselor slot must never obscure a personal task at the same address.
+class WeekMatrix {
+  WeekMatrix(Map<DateTime, List<LiveRow>> days, {int minimum = 4})
+      : dates = days.keys.toList() {
+    count = minimum.clamp(4, 100);
+    for (final entries in days.values) {
+      final column = <int, LiveRow>{};
+      for (final row in [
+        ...entries.where((r) => r.advisor),
+        ...entries.where((r) => !r.advisor)
+      ]) {
+        final pos = row.position;
+        if (pos != null && pos >= 0 && pos < 100 && !column.containsKey(pos))
+          column[pos] = row;
+      }
+      var index = 0;
+      final placed = column.values.toSet();
+      for (final r in entries) {
+        if (placed.contains(r)) continue;
+        while (column.containsKey(index)) {
+          index++;
+        }
+        column[index++] = r;
+      }
+      for (final key in column.keys) {
+        if (key >= count) count = key + 1;
+      }
+      columns.add(column);
+    }
+  }
+  final List<DateTime> dates;
+  late int count;
+  final columns = <Map<int, LiveRow>>[];
+  LiveRow? at(int d, int i) => columns[d][i];
+}
+
+typedef WeekChange = ({
+  LiveRow? original,
+  PlanMap values,
+  Set<int> days,
+  int position,
+  bool moving
+});
+
+List<PlanMap> applyWeekChange(
+    List<PlanMap> tasks, WeekMatrix grid, WeekChange edit, int nonce) {
+  final updating = edit.original;
+  final positions = <PlanMap, int>{
+    for (final col in grid.columns)
+      for (final e in col.entries)
+        if (e.value.task != null) e.value.task!: e.key
+  };
+  final result = <PlanMap>[
+    for (final task in tasks)
+      if (positions.containsKey(task) && task['weekRow'] != positions[task])
+        {...task, 'weekRow': positions[task]}
+      else
+        task
+  ];
+  final source = updating?.task;
+  if (updating != null && (source == null || !tasks.contains(source)))
+    throw StateError('این نوبت دیگر قابل ویرایش نیست.');
+  for (final d in edit.days) {
+    final target = grid.at(d, edit.position);
+    final day = dayKey(grid.dates[d]);
+    final same = updating?.day == day;
+    if (target != null && (source == null || !identical(source, target.task))) {
+      throw StateError('خانهٔ انتخابی پر است. یک نوبت خالی انتخاب کن.');
+    }
+    final reuse = source != null && (same || edit.moving);
+    if (reuse && !same && (updating!.active || updating.checked))
+      throw StateError('این درس سابقه دارد. به‌جای انتقال از کپی استفاده کن.');
+    final t = <String, dynamic>{
+      if (reuse) ...source,
+      ...edit.values,
+      'date': day,
+      'weekRow': edit.position,
+      'id': reuse ? (source['id'] ?? updating!.ref.substring(2)) : '$nonce-$d',
+      'done': reuse && source['done'] == true,
+      'priority': reuse ? source['priority'] ?? 2 : 2
+    };
+    if (reuse) {
+      result[tasks.indexOf(source)] = t;
+    } else {
+      result.add(t);
+    }
+  }
+  return result;
 }

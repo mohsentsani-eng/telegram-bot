@@ -1039,13 +1039,15 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                   if (_refreshing)
                     const LinearProgressIndicator(
                         semanticsLabel: 'دریافت پیام و برنامه'),
-                  Expanded(
-                      child: SingleChildScrollView(
+                  Expanded(child: LayoutBuilder(builder:(_,space)=>
+                      SingleChildScrollView(
                           reverse: chat,
                           keyboardDismissBehavior:
                               ScrollViewKeyboardDismissBehavior.onDrag,
-                          padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
-                          child: Column(
+                          padding: const EdgeInsets.symmetric(horizontal:14),
+                          child: ConstrainedBox(constraints:BoxConstraints(minHeight:space.maxHeight),
+                            child:Column(
+                              mainAxisAlignment:chat?MainAxisAlignment.center:MainAxisAlignment.start,
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 if (_local && widget.onSignIn != null)
@@ -1068,6 +1070,12 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                                       onPressed: () =>
                                           setState(() => _shownMessages += 15),
                                       child: const Text('پیام‌های قبلی')),
+                                if(chat && shown.isNotEmpty)
+                                  Padding(padding:const EdgeInsets.symmetric(vertical:12),child:Row(children:[
+                                    const Expanded(child:Divider()),Padding(padding:const EdgeInsets.symmetric(horizontal:12),
+                                    child:Text('گفت‌وگو · ${fa(messages.length)} پیام',style:theme.textTheme.labelMedium?.copyWith(color:c.onSurfaceVariant))),
+                                    const Expanded(child:Divider())
+                                  ])),
                                 for (final item in shown)
                                   _AdvisorBubble(
                                     item: item,
@@ -1145,7 +1153,8 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                                 if (_notice != null)
                                   Semantics(
                                       liveRegion: true, child: Text(_notice!)),
-                              ]))),
+                                const SizedBox(height:8),
+                              ]))))),
                   if (_ready)
                     ConstrainedBox(
                         constraints: BoxConstraints(
@@ -1427,7 +1436,7 @@ class _AdvisorBubble extends StatelessWidget {
             ? AlignmentDirectional.centerStart
             : AlignmentDirectional.centerEnd,
         child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
+            padding: const EdgeInsets.symmetric(vertical: 8),
             child: ConstrainedBox(
                 constraints: BoxConstraints(
                     maxWidth: MediaQuery.sizeOf(context).width * .81),
@@ -1440,7 +1449,7 @@ class _AdvisorBubble extends StatelessWidget {
                     child: InkWell(
                         onTap: onRead,
                         child: Padding(
-                            padding: const EdgeInsets.fromLTRB(13, 10, 13, 7),
+                            padding: const EdgeInsets.fromLTRB(15, 14, 15, 11),
                             child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 crossAxisAlignment: CrossAxisAlignment.start,

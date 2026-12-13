@@ -19,7 +19,8 @@ String liveTime(LiveRow r) {
 }
 
 /// Include only academic fields. Deliberately omit names, private notes and wellness data.
-Future<Uint8List> planPdf(Map<DateTime, List<LiveRow>> days) async {
+Future<Uint8List> planPdf(Map<DateTime, List<LiveRow>> days,
+    {int minimum = 4}) async {
   final regular =
       pw.Font.ttf(await rootBundle.load('assets/fonts/Vazirmatn-Regular.ttf'));
   final bold =
@@ -51,6 +52,87 @@ Future<Uint8List> planPdf(Map<DateTime, List<LiveRow>> days) async {
                   ltr: ltr,
                   ink: ink ?? (header ? PdfColors.white : navy))));
   String pair(int actual, int goal) => fa('$actual / $goal');
+  if (days.length == 7) {
+    final week = WeekMatrix(days, minimum: minimum);
+    final dates = week.dates;
+    final page = PdfPageFormat.a4.landscape;
+    const orange = PdfColor.fromInt(0xff9f4b00);
+    final table = <pw.TableRow>[
+      pw.TableRow(
+          repeat: true,
+          decoration: const pw.BoxDecoration(color: navy),
+          children: [
+            for (final d in dates.reversed)
+              cell(
+                  '${dayNames[d.weekday - 1]}  ${fa(Jalali.fromDateTime(d).day)}',
+                  header: true)
+          ])
+    ];
+    pw.Widget block(LiveRow? r) {
+      if (r == null) return pw.SizedBox(height: 91);
+      final active = r.active || r.missingTime;
+      final ink = r.complete
+          ? teal
+          : active
+              ? orange
+              : blue;
+      final bg = r.complete
+          ? const PdfColor.fromInt(0xffe6f9f2)
+          : active
+              ? const PdfColor.fromInt(0xfffff2e3)
+              : frost;
+      return pw.Container(
+          padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 5),
+          color: bg,
+          child: pw.Column(children: [
+            label(liveTime(r),
+                size: 9, ltr: r.start != null, strong: true, ink: ink),
+            label(fa(r.title), strong: true, size: 9),
+            label(fa('${r.studied} از ${r.minutes} دقیقه'), size: 9),
+            label(fa('${r.solved} از ${r.tests} تست'), size: 9),
+            label(fa('${r.answered} از ${r.written} تشریحی'), size: 9),
+            label('${r.source} · ${r.status}', size: 8, strong: true, ink: ink)
+          ]));
+    }
+
+    for (var i = 0; i < week.count; i++) {
+      table.add(pw.TableRow(
+          children: [for (int d = 6; d >= 0; d--) block(week.at(d, i))]));
+    }
+    doc.addPage(pw.MultiPage(
+        pageFormat: page,
+        margin: const pw.EdgeInsets.all(24),
+        maxPages: week.count + 5,
+        header: (_) => pw.Padding(
+            padding: const pw.EdgeInsets.only(bottom: 10),
+            child: pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  label('Apex360',
+                      size: 18, ltr: true, strong: true, ink: teal),
+                  label(
+                      fa('${sum((r) => r.studied)} از ${sum((r) => r.minutes)} دقیقه   ·   ${sum((r) => r.solved)} از ${sum((r) => r.tests)} تست   ·   ${sum((r) => r.answered)} از ${sum((r) => r.written)} تشریحی'),
+                      size: 10),
+                  label(
+                      'برنامه هفتگی    ${planDate(dates.first)} تا ${planDate(dates.last)}',
+                      strong: true,
+                      size: 12)
+                ])),
+        footer: (ctx) => pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  label(fa('${ctx.pageNumber} / ${ctx.pagesCount}'), ltr: true),
+                  label('فراتر از مطالعه، به سوی رشد', ink: teal)
+                ]),
+        build: (_) => [
+              pw.Table(
+                  border: pw.TableBorder.all(
+                      width: .55, color: const PdfColor.fromInt(0xffc7dae7)),
+                  defaultColumnWidth: const pw.FlexColumnWidth(),
+                  children: table)
+            ]));
+    return doc.save();
+  }
   final table = <pw.TableRow>[
     pw.TableRow(
         repeat: true,
