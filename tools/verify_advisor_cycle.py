@@ -1,4 +1,4 @@
-"""Exercise the browser portals and Flutter student UI on a disposable loopback TLS server."""
+"""Exercise the browser portals and Flutter student UI on loopback TLS or the approved isolated Railway pilot."""
 import os, secrets, shutil, time, subprocess, json, socket, sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -8,58 +8,94 @@ import uvicorn
 
 repo = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(repo))
-def run():
+
+PILOT_ORIGIN = "https://apex360-staging-staging.up.railway.app"
+
+
+def pilot_browser(pw, root):
+    # A disposable browser profile trusts the workspace CA only for this check.
+    options = {}
+    if os.getenv("HTTPS_PROXY"):
+        options["proxy"] = {"server": os.environ["HTTPS_PROXY"]}
+    if os.getenv("CODEX_PROXY_CERT"):
+        for directory in (".pki/nssdb", ".local/share/pki/nssdb"):
+            path = root / directory
+            path.mkdir(parents=True)
+            subprocess.run(["certutil", "-N", "--empty-password", "-d", "sql:" + str(path)], check=True)
+            subprocess.run(["certutil", "-A", "-d", "sql:" + str(path), "-n", "environment",
+                            "-t", "C,,", "-i", os.environ["CODEX_PROXY_CERT"]], check=True)
+    return pw.chromium.launch(executable_path=shutil.which("chromium"),
+                              env={**os.environ, "HOME": str(root)}, **options)
+
+
+def run(pilot=False):
     with TemporaryDirectory(prefix='apex360-qa-') as directory, ExitStack() as stack:
         root = Path(directory)
-        os.environ.update(DATABASE_PATH=str(root / 'fixture.sqlite3'), ADMIN_PASSWORD=secrets.token_urlsafe(24),
-                          ADMIN_SECRET=secrets.token_urlsafe(32))
-        from app import admin
-        from tools.mobile_test_api import ADMIN_USERNAME, COUNSELOR_USERNAME, seed
-        os.environ["ADMIN_USERNAME"] = ADMIN_USERNAME
-        from tools.mobile_conference import PORT, certificate
-        cert, key = certificate(root)
-        shutil.copy(cert, root / 'cert.pem')
-        # A certificate from another session must never authorize this server.
-        (root / 'other').mkdir()
-        certificate(root / 'other')
-        advisor_password = secrets.token_urlsafe(24)
-        counselor_id = seed(advisor_password,preconfigured=False)
-        port = PORT
-        origin=f'https://127.0.0.1:{port}'
-        def start():
-            server = uvicorn.Server(uvicorn.Config(admin.app, host='127.0.0.1',port=port,ssl_keyfile=str(key),ssl_certfile=str(cert),access_log=False,log_level='error'))
-            process = multiprocessing.get_context('fork').Process(target=server.run)
-            process.start()
-            def stop():
-                if process.is_alive():
-                    process.terminate()
-                    process.join(2)
-                    if process.is_alive():
-                        process.kill()
-                        process.join(2)
-                assert not process.is_alive()
-            stack.callback(stop)
-            for _ in range(100):
-                with socket.socket() as probe:
-                    if probe.connect_ex(('127.0.0.1',port)) == 0: break
-                time.sleep(.05)
-            assert process.is_alive()
-            return stop
-        stop = start()
         from playwright.sync_api import sync_playwright
-        from cryptography import x509
-        from cryptography.hazmat.primitives import serialization
-        import base64, hashlib
-        pub=x509.load_pem_x509_certificate(cert.read_bytes()).public_key().public_bytes(
-            serialization.Encoding.DER,serialization.PublicFormat.SubjectPublicKeyInfo)
-        pin=base64.b64encode(hashlib.sha256(pub).digest()).decode()
-        pw=stack.enter_context(sync_playwright())
-        browser=pw.chromium.launch(executable_path=shutil.which('chromium'), args=['--ignore-certificate-errors-spki-list='+pin])
+        pw = stack.enter_context(sync_playwright())
+        if pilot:
+            import httpx
+            from tools.apex_staging import pilot_passwords, time_remaining
+            ticket = os.environ.pop("APEX_STAGING_RUN")
+            cutoff = ticket.partition("|")[0]
+            if time_remaining(cutoff) < 120:
+                raise RuntimeError("Insufficient time before automatic shutdown")
+            manager_password, advisor_password = pilot_passwords(ticket, cutoff)
+            ADMIN_USERNAME, COUNSELOR_USERNAME = "apex-pilot", "apex-staging-counselor"
+            origin = PILOT_ORIGIN
+            caps = httpx.get(origin + "/api/v1/mobile/capabilities").raise_for_status().json()
+            assert caps["authentication"] == "student-code" and caps["personal_plan_sync"]
+            assert httpx.get(origin + "/api/v1/mobile/student/counselor").status_code == 401
+            browser = pilot_browser(pw, root)
+        else:
+            os.environ.update(DATABASE_PATH=str(root / 'fixture.sqlite3'), ADMIN_PASSWORD=secrets.token_urlsafe(24),
+                              ADMIN_SECRET=secrets.token_urlsafe(32))
+            from app import admin
+            from tools.mobile_test_api import ADMIN_USERNAME, COUNSELOR_USERNAME, seed
+            os.environ["ADMIN_USERNAME"] = ADMIN_USERNAME
+            from tools.mobile_conference import PORT, certificate
+            cert, key = certificate(root)
+            shutil.copy(cert, root / 'cert.pem')
+            # A certificate from another session must never authorize this server.
+            (root / 'other').mkdir()
+            certificate(root / 'other')
+            advisor_password = secrets.token_urlsafe(24)
+            counselor_id = seed(advisor_password,preconfigured=False)
+            port = PORT
+            origin=f'https://127.0.0.1:{port}'
+            def start():
+                server = uvicorn.Server(uvicorn.Config(admin.app, host='127.0.0.1',port=port,ssl_keyfile=str(key),ssl_certfile=str(cert),access_log=False,log_level='error'))
+                process = multiprocessing.get_context('fork').Process(target=server.run)
+                process.start()
+                def stop():
+                    if process.is_alive():
+                        process.terminate()
+                        process.join(2)
+                        if process.is_alive():
+                            process.kill()
+                            process.join(2)
+                    assert not process.is_alive()
+                stack.callback(stop)
+                for _ in range(100):
+                    with socket.socket() as probe:
+                        if probe.connect_ex(('127.0.0.1',port)) == 0: break
+                    time.sleep(.05)
+                assert process.is_alive()
+                return stop
+            stop = start()
+            from cryptography import x509
+            from cryptography.hazmat.primitives import serialization
+            import base64, hashlib
+            pub=x509.load_pem_x509_certificate(cert.read_bytes()).public_key().public_bytes(
+                serialization.Encoding.DER,serialization.PublicFormat.SubjectPublicKeyInfo)
+            pin=base64.b64encode(hashlib.sha256(pub).digest()).decode()
+            browser=pw.chromium.launch(executable_path=shutil.which('chromium'), args=['--ignore-certificate-errors-spki-list='+pin])
+            manager_password = os.environ['ADMIN_PASSWORD']
         stack.callback(browser.close)
         manager=browser.new_context().new_page()
         advisor=browser.new_context().new_page()
         for page,login,user,password in [
-            (manager,'/admin/login',ADMIN_USERNAME,os.environ['ADMIN_PASSWORD']),
+            (manager,'/admin/login',ADMIN_USERNAME,manager_password),
             (advisor,'/counselor/login',COUNSELOR_USERNAME,advisor_password)
         ]:
             page.goto(origin+login)
@@ -76,6 +112,10 @@ def run():
         reports=manager.url
         student_id=reports.split('/')[-2]
         assign=manager.locator("form[action$='/assign-counselor']")
+        if pilot:
+            option = assign.locator('select option').filter(has_text='مشاور ساختگی Staging')
+            counselor_id = option.get_attribute('value', timeout=5000)
+            assert counselor_id and counselor_id.isdigit()
         assign.locator('select').select_option(str(counselor_id))
         assign.locator('button').click()
         manager.goto(origin+'/admin/students?missing_reports=true')
@@ -145,6 +185,7 @@ def run():
             proc = subprocess.Popen([
                 'flutter', 'test', '--no-pub', '--reporter', 'expanded',
                 '--dart-define=API_BASE_URL=' + origin, '--dart-define=FIXTURE_DIR=' + str(root),
+                *(['--dart-define=STAGING_PILOT=true'] if pilot else []),
                 'test/fixtures/advisor_cycle.dart',
             ], cwd=repo / 'mobile_app')
             def clean():
@@ -161,12 +202,14 @@ def run():
             advisor.get_by_text('Synthetic student reply', exact=True).wait_for()
             advisor.get_by_text('خوانده شد', exact=True).wait_for()
             advisor.get_by_role('button', name='خواندم',exact=True).click()
-            stop()
-            with socket.socket() as probe:
-                assert probe.connect_ex(('127.0.0.1',port))!=0
+            if not pilot:
+                stop()
+                with socket.socket() as probe:
+                    assert probe.connect_ex(('127.0.0.1',port))!=0
             (root/'offline').touch()
             wait('start-request')
-            stop_final = start()
+            if not pilot:
+                stop_final = start()
             (root/'online').touch()
             wait('report-synced')
             # Keep the original counselor tab open through the network outage.
@@ -194,6 +237,11 @@ def run():
                 assert page.get_by_text('1 گزارش · 31 دقیقه',exact=True).count()==1
                 page.goto(origin+listing+'?missing_reports=true')
                 assert page.locator(f"a[href='/counselor/student/{student_id}'], a[href='/admin/student/{student_id}']").count()==0
+        if pilot:
+            print(f"PASS: {origin}, manager enrollment, counselor assignment, weekly plan, "
+                  "Flutter login, two-way messages, device outage, sync of one 31-minute report "
+                  "(6 tests, 3 written), both portals and student feedback.")
+            return
         stop_final()
         with socket.socket() as probe:
             assert probe.connect_ex(('127.0.0.1', port)) != 0
@@ -201,4 +249,7 @@ def run():
 
 
 if __name__ == "__main__":
-    run()
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--railway-pilot", action="store_true", help="Only for the approved temporary staging deployment")
+    run(parser.parse_args().railway_pilot)

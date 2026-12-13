@@ -230,3 +230,16 @@ def test_staging_refuses_preloaded_database(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="before isolation"):
         apex_staging.serve(target, None, -21, "unused")
     assert not other.exists() and not target.exists()
+
+
+def test_pilot_credentials_are_role_and_deadline_bound():
+    import secrets
+
+    cutoff = "2026-12-13T15:00:00+00:00"
+    ticket = cutoff + "|" + secrets.token_hex(32)
+    manager, advisor = apex_staging.pilot_passwords(ticket, cutoff)
+    assert manager != advisor and len(manager) == len(advisor) == 64
+    with pytest.raises(ValueError, match="stale"):
+        apex_staging.pilot_passwords(ticket, "2026-12-13T15:05:00+00:00")
+    with pytest.raises(ValueError, match="Invalid"):
+        apex_staging.pilot_passwords(cutoff + "|short", cutoff)

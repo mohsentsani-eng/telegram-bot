@@ -3,6 +3,8 @@ import asyncio
 from contextlib import asynccontextmanager, closing, suppress
 from datetime import datetime, timedelta, timezone
 import os
+import hmac
+import secrets
 from pathlib import Path
 import re
 import sqlite3
@@ -144,9 +146,27 @@ def telegram_router(tester_id, approve):
     return router
 
 
+def pilot_passwords(ticket, cutoff):
+    """One-use configuration for the isolated code-only pilot, bound to its expiry."""
+    expires, _, key = ticket.partition("|")
+    if expires != cutoff or not re.fullmatch(r"[a-f0-9]{64}", key):
+        raise ValueError("Invalid or stale staging run.")
+    return tuple(hmac.digest(bytes.fromhex(key), f"{role}:{cutoff}".encode(), "sha256").hex()
+                 for role in ("admin", "counselor"))
+
+
 def main():
     expected_bot, tester_id = settings()
     cutoff = os.environ["APEX_STAGING_STOP_AT"]
+    ticket = os.environ.pop("APEX_STAGING_RUN", None)
+    if ticket is not None:
+        if expected_bot is not None:
+            raise RuntimeError("The automated pilot requires code-only staging.")
+        manager, advisor = pilot_passwords(ticket, cutoff)
+        # Process-local credentials only. Never change existing Railway credentials.
+        os.environ.update(ADMIN_USERNAME="apex-pilot", ADMIN_PASSWORD=manager,
+                          APEX_STAGING_COUNSELOR_PASSWORD=advisor,
+                          ADMIN_SECRET=secrets.token_urlsafe(48))
     # Enforce the cutoff even if startup or graceful shutdown hangs.
     watchdog = Timer(time_remaining(cutoff), os._exit, args=(0,))
     watchdog.daemon = True

@@ -21,12 +21,19 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({});
     final network = _DeviceNetwork();
-    await HttpOverrides.runZoned(() async {
-      await expectLater(MobileAuthService.connectConference(await File('$path/other/apex-conference.pem').readAsBytes()), throwsA(isA<HandshakeException>()));
-      await MobileAuthService.connectConference(await File('$path/cert.pem').readAsBytes());
+    const pilot = bool.fromEnvironment('STAGING_PILOT');
+    final auth = await HttpOverrides.runZoned(() async {
+      if (pilot) {
+        expect(const String.fromEnvironment('API_BASE_URL'), anyOf('https://apex360-staging-staging.up.railway.app', MobileAuthService.conferenceUrl));
+        final ca = Platform.environment['CODEX_PROXY_CERT'];
+        if (ca != null) SecurityContext.defaultContext.setTrustedCertificates(ca);
+      } else {
+        await expectLater(MobileAuthService.connectConference(await File('$path/other/apex-conference.pem').readAsBytes()), throwsA(isA<HandshakeException>()));
+        await MobileAuthService.connectConference(await File('$path/cert.pem').readAsBytes());
+      }
+      return MobileAuthService();
     }, createHttpClient: network.createHttpClient);
-    final auth = MobileAuthService();
-    expect(auth.conferenceId, isNotNull);
+    expect(auth.conferenceId, pilot ? isNull : isNotNull);
     addTearDown(MobileAuthService.leaveConference);
     tester.view.physicalSize = const Size(1024, 2400);
     tester.view.devicePixelRatio = 1;
@@ -42,12 +49,12 @@ void main() {
         : SignedInDashboard(onLoggedOut: () {}),
     )));
     Future<void> waitWidget(Finder target) async {
-      for (var i = 0; i < 80; i++) {
+      for (var i = 0; i < (pilot ? 200 : 80); i++) {
         await tester.pump(const Duration(milliseconds: 100));
         if (target.evaluate().isNotEmpty) return;
       }
       final labels = tester.widgetList<Text>(find.byType(Text)).map((w) => w.data).join(' | ');
-      fail('Missing widget: $target; visible labels: $labels');
+      fail(pilot ? 'Missing widget: $target' : 'Missing widget: $target; visible labels: $labels');
     }
     Future<void> click(String text) async {
       final target = text=='ارسال به مشاور' ? find.byTooltip(text) : find.text(text);
@@ -124,6 +131,7 @@ void main() {
       fail('Timed out waiting for $name');
     }
     await waitFor('offline');
+    if (pilot) network.disconnected = true;
     expect(await auth.restoreSession(), true);
     final store = auth.activityStore();
     final prefs = await SharedPreferences.getInstance();
@@ -150,6 +158,7 @@ void main() {
     expect(queued['live']['ref'],'c-${context['plan']['id']}-0');
     await File('$path/start-request').create();
     await waitFor('online');
+    network.disconnected = false;
     expect(await auth.restoreSession(), true);
     await tester.pumpWidget(MaterialApp(home: SignedInDashboard(onLoggedOut: () {})));
     await click('برنامه من');
@@ -179,4 +188,16 @@ void main() {
 }
 
 // The live Flutter harness normally replaces all sockets with HTTP 400 responses.
-class _DeviceNetwork extends HttpOverrides {}
+class _DeviceNetwork extends HttpOverrides {
+  bool disconnected = false;
+  @override
+  HttpClient createHttpClient(SecurityContext? context) {
+    final client = super.createHttpClient(context);
+    // Simulate a device outage without stopping the remote service for the portals.
+    client.findProxy = (uri) {
+      if (disconnected) throw const SocketException('Pilot device offline');
+      return HttpClient.findProxyFromEnvironment(uri);
+    };
+    return client;
+  }
+}
