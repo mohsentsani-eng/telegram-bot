@@ -17,6 +17,20 @@ class StudyReminder : BroadcastReceiver() {
             val p = prefs(c)
             return if (p.getInt("boot:$scope", -2) == boot(c)) p.getLong(scope, 0) else 0
         }
+        fun restore(c: Context, now: Long) {
+            val store = prefs(c)
+            for ((scope, value) in store.all) {
+                if (value !is Long || !store.contains("boot:$scope")) continue
+                if (value <= now) {
+                    store.edit().remove(scope).remove("boot:$scope").apply()
+                } else if (value <= now + 86400000L) {
+                    // Reuse the same PendingIntent so an upgrade cannot double the alarm.
+                    try { update(c, scope, value) } catch (_: RuntimeException) {
+                        // A revoked permission must not suppress the rest of the weekly plan.
+                    }
+                }
+            }
+        }
         fun update(c: Context, scope: String, at: Long?): String {
             val alarm = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
             val manager = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -54,7 +68,7 @@ class StudyReminder : BroadcastReceiver() {
         val at = intent.getLongExtra("at", -1)
         if (at != next(c, scope)) return
         prefs(c).edit().remove(scope).remove("boot:$scope").apply()
-        if (!PlanAlarm.enabled(c)) return
+        if (!PlanAlarm.enabled(c) || !PlanAlarm.allowed(c) || System.currentTimeMillis() - at >= 600000L) return
         val open = PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, PlanAlarm.channel(c))

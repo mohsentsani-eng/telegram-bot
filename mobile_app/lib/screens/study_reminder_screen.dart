@@ -46,7 +46,7 @@ class _StudyReminderScreenState extends State<StudyReminderScreen> with WidgetsB
 
   Future<void> _change({bool? enabled, String? sound, bool pick = false, bool preview = false}) async {
     if (_busy) return;
-    setState(() => _busy = true);
+    setState(() { _busy = true; _notice = null; });
     try {
       if (pick) {
         await _channel.invokeMethod('planSound');
@@ -142,16 +142,19 @@ class _StudyReminderScreenState extends State<StudyReminderScreen> with WidgetsB
           if (!_exact || !_allowed) await _channel.invokeMethod('settings');
         }, child: const Text('تنظیمات گوشی'))),
       ListTile(title: const Text('صدای یادآوری'), subtitle: Text(switch (_sound) {
-        'calm' => 'آهنگ آرام آپکس', 'silent' => 'بی‌صدا', 'default' => 'صدای معمول گوشی', _ => 'صدای انتخابی گوشی'}),
+        'calm' => 'آهنگ آرام آپکس', 'persian' => 'گفتار فارسی آفلاین · مصنوعی', 'silent' => 'بی‌صدا', 'default' => 'صدای معمول گوشی', _ => 'صدای انتخابی گوشی'}),
         trailing: IconButton(tooltip: 'پیش‌شنیدن', onPressed: _busy || _sound == 'silent' ? null : () => _change(preview:true),
           icon: const Icon(Icons.volume_up_outlined))),
       Wrap(spacing: 8, children: [
         TextButton(onPressed: _busy ? null : () => _change(sound:'calm'), child: const Text('آهنگ آرام')),
+        TextButton(onPressed: _busy ? null : () => _change(sound:'persian'), child: const Text('گفتار فارسی')),
         TextButton(onPressed: _busy ? null : () => _change(pick:true), child: const Text('انتخاب صدا')),
         TextButton(onPressed: _busy ? null : () => _change(sound:'default'), child: const Text('صدای معمول')),
         TextButton(onPressed: _busy ? null : () => _change(sound:'silent'), child: const Text('بی‌صدا')),
       ]),
-      const Text('می‌توانی صدای ضبط‌شدهٔ خودت را از فهرست صداهای اعلان گوشی انتخاب کنی.'),
+      if (_sound == 'persian')
+        const Text('این صدای رایانه‌ای روی گوشی پخش می‌شود. برای شنیدن، بلندگو را بزن.'),
+      const Text('برای صدای خودت، ضبط کوتاهت را از صداهای اعلان گوشی انتخاب کن.'),
       const Divider(),
       Text('یادآور جداگانه', style: Theme.of(context).textTheme.titleMedium),
       Text(widget.suggestion.message),
@@ -162,8 +165,10 @@ class _StudyReminderScreenState extends State<StudyReminderScreen> with WidgetsB
           selected: _minutes == m, onSelected: (_) => setState(() => _minutes = m)),
       ]),
       if (_at != null) Text('زمان یادآور: ${fa(TimeOfDay.fromDateTime(_at!).format(context))}'),
-      FilledButton(onPressed: _busy || !_enabled ? null : () => _update(), child: const Text('تنظیم یادآور')),
-      if (_at != null) TextButton(onPressed: _busy ? null : () => _update(cancel: true), child: const Text('لغو یادآور')),
+      Wrap(alignment: WrapAlignment.center, spacing: 12, children: [
+        FilledButton(onPressed: _busy || !_enabled ? null : () => _update(), child: const Text('تنظیم یادآور')),
+        if (_at != null) TextButton(onPressed: _busy ? null : () => _update(cancel: true), child: const Text('لغو یادآور')),
+      ]),
       if (_notice != null) Text(_notice!),
     ]),
   );

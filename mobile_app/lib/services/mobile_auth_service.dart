@@ -747,6 +747,26 @@ class MobileAuthService {
     }
   }
 
+  // Explicit field check only. No account data, authorization or redirects.
+  Future<({String host, int elapsedMs, bool usb})> probeCenter() async {
+    if (!isConfigured || isLocalTest) {
+      throw StateError('اتصال به مرکز روی این نسخه تنظیم نشده است.');
+    }
+    final timer = Stopwatch()..start();
+    final uri = Uri.parse('$_endpoint/api/v1/mobile/health');
+    final response = await _get(uri).timeout(const Duration(seconds: 8));
+    if (response.statusCode != 200) {
+      throw StateError('پاسخ مرکز ${response.statusCode} بود. فعلاً از بخش آفلاین استفاده کن.');
+    }
+    final info = jsonDecode(response.body);
+    if (info is! Map || info['ok'] != true ||
+        info['service'] != 'taranom-mobile-api' || info['api_version'] != 1) {
+      throw StateError('هویت سامانه تأیید نشد. کد و رمز وارد نکن.');
+    }
+    await checkCentralWorkflow(studentCode: true, requireAdvisor: true);
+    return (host: uri.host, elapsedMs: timer.elapsedMilliseconds, usb: conferenceId != null);
+  }
+
   Future<void> checkCentralWorkflow({bool requireAdvisor = false, bool studentCode = false}) async {
     if (!isConfigured || isLocalTest) {
       throw StateError(
@@ -756,6 +776,9 @@ class MobileAuthService {
     final response = await _get(
       Uri.parse('$_endpoint/api/v1/mobile/capabilities'),
     ).timeout(const Duration(seconds: 8));
+    if (studentCode && const [502, 503, 504].contains(response.statusCode)) {
+      throw StateError('مرکز فعلاً پاسخ نمی‌دهد. می‌توانی داشبورد آفلاین را باز کنی.');
+    }
     if (studentCode && response.statusCode == 404) {
       throw StateError('سامانهٔ مرکز فعلاً در دسترس نیست. می‌توانی داشبورد آفلاین را باز کنی.');
     }

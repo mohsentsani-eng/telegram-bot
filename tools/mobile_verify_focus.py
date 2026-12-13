@@ -89,8 +89,8 @@ def main():
             time.sleep(3)
         else:
             raise AssertionError("Offline scheduled plan phases were not all delivered with the screen off")
-        assert "android.resource://" + PACKAGE + "/raw/apex_calm" in notifications, "Missing offline chime on plan channel"
-        print("PASS: plan channel uses the offline Apex chime.")
+        assert "android.resource://" + PACKAGE + "/raw/apex_study_voice" in notifications, "Missing selected offline Persian channel sound"
+        print("PASS: selected offline Persian resource is configured on the Android channel.")
         print("PASS: before, start, not-started and end plan notifications delivered offline while asleep.")
         shell("input", "keyevent", "224")
         shell("wm", "dismiss-keyguard")

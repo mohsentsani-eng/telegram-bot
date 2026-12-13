@@ -23,6 +23,7 @@ class PlanAlarm : BroadcastReceiver() {
         fun sound(c: Context) = prefs(c).getString("sound", "calm") ?: "calm"
         fun uri(c: Context): Uri? = when (val value = sound(c)) {
             "calm" -> Uri.parse("android.resource://${c.packageName}/raw/apex_calm")
+            "persian" -> Uri.parse("android.resource://${c.packageName}/raw/apex_study_voice")
             "silent" -> null
             "default" -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
             else -> Uri.parse(value)
@@ -200,6 +201,9 @@ class PlanAlarm : BroadcastReceiver() {
         val rows = events(c)
         val now = System.currentTimeMillis()
         if (!enabled(c)) return
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            StudyReminder.restore(c, now)
+        }
         when (intent.action) {
             "snooze" -> {
                 val paths = intent.data?.pathSegments ?: return

@@ -7,6 +7,30 @@ import 'package:http/testing.dart';
 import 'package:taranom_hamdeli/services/mobile_auth_service.dart';
 
 void main() {
+  test('center probe checks identity before capabilities and never sends credentials', () async {
+    for (final status in [200, 302, 502]) {
+      final paths = <String>[];
+      final client = MobileAuthService(client: MockClient((req) async {
+        paths.add(req.url.path);
+        expect(req.method, 'GET');
+        expect(req.headers.containsKey('authorization'), isFalse);
+        expect(req.body, isEmpty);
+        if (req.url.path.endsWith('/health')) {
+          return http.Response('{"service":"taranom-mobile-api","ok":true,"api_version":1}', status);
+        }
+        return http.Response('{"api_version":1,"student_workflow_version":17,"student_code_auth":true,"counselor_assignment":true,"plan_receipts":true,"report_feedback":true,"advisor_messages":true,"advisor_aac":true,"plan_tasks":true}', 200);
+      }));
+      if (status == 200) {
+        expect((await client.probeCenter()).usb, isFalse);
+        expect(paths.last, '/api/v1/mobile/capabilities');
+      } else {
+        await expectLater(client.probeCenter(), throwsStateError);
+        expect(paths.length, 1);
+      }
+      expect(paths.first, '/api/v1/mobile/health');
+    }
+  }, skip: const String.fromEnvironment('API_BASE_URL').isEmpty);
+
   test('inactive host or missing code support receives no credentials', () async {
     for (final status in [404, 200]) {
       final requests = <http.Request>[];

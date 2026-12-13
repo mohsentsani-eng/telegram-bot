@@ -79,10 +79,15 @@ class MainActivity : FlutterActivity() {
                 }
                 "planPreview" -> {
                     preview?.stop()
-                    val uri = PlanAlarm.uri(this)
-                    preview = if (uri == null) null else RingtoneManager.getRingtone(this,uri)
-                    preview?.play()
-                    result.success(preview?.isPlaying == true)
+                    try {
+                        val uri = PlanAlarm.uri(this)
+                        preview = if (uri == null) null else RingtoneManager.getRingtone(this,uri)
+                        preview?.play()
+                        result.success(preview?.isPlaying == true)
+                    } catch (_: RuntimeException) {
+                        preview = null
+                        result.success(false)
+                    }
                 }
                 "studyStatus", "studyUpdate" -> {
                     val scope = call.argument<String>("scope")

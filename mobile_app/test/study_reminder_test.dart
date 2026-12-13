@@ -63,6 +63,13 @@ void main() {
     await t.tap(find.byTooltip('پیش‌شنیدن'));
     await t.pumpAndSettle();
     expect(previews, ['calm']);
+    await t.tap(find.text('گفتار فارسی'));
+    await t.pumpAndSettle();
+    expect(sound, 'persian');
+    expect(find.textContaining('آفلاین · مصنوعی'), findsOneWidget);
+    await t.tap(find.byTooltip('پیش‌شنیدن'));
+    await t.pumpAndSettle();
+    expect(previews, ['calm', 'persian']);
     await t.tap(find.text('بی‌صدا'));
     await t.pumpAndSettle();
     expect(sound, 'silent');

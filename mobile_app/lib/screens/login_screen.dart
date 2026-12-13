@@ -1,6 +1,7 @@
 import '../theme/summit.dart';
 import 'preferences_screen.dart';
 import 'dart:io';
+import 'dart:async' show TimeoutException;
 import 'package:file_picker/file_picker.dart';
 import 'advisor_screen.dart';
 import 'conference_screen.dart';
@@ -148,13 +149,26 @@ class _LoginScreenState extends State<LoginScreen> {
       _status = 'در حال بررسی سامانه…';
     });
     try {
-      await _auth.checkCentralWorkflow(studentCode: true);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('سامانه پاسخ داد. می‌توانی وارد شوی.')),
-      );
+      final check = await _auth.probeCenter();
+      if (mounted) {
+        await showDialog<void>(context: context, builder: (context) => AlertDialog(
+          title: Text(check.usb ? 'اتصال با کابل برقرار است' : 'اتصال امن به مرکز برقرار است'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(check.host, textDirection: TextDirection.ltr),
+            Text('زمان بررسی ${fa(check.elapsedMs)} میلی‌ثانیه'),
+            const Text('ورود با کد، برنامه، پیام و بازخورد مشاور در دسترس‌اند.'),
+          ]),
+          actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('بستن'))],
+        ));
+      }
     } catch (error) {
-      if (mounted) setState(() => _error = error is StateError
-          ? error.message : 'سامانه پاسخ نداد. اتصال را بررسی کن.');
+      if (mounted) setState(() => _error = switch (error) {
+        StateError() => error.message,
+        HandshakeException() => 'گواهی اتصال امن تأیید نشد. تاریخ گوشی را بررسی کن.',
+        TimeoutException() => 'مهلت پاسخ تمام شد. با یک شبکهٔ دیگر هم امتحان کن.',
+        FormatException() => 'پاسخ مرکز معتبر نبود. اتصال شبکه را بررسی کن.',
+        _ => 'ارتباط با مرکز برقرار نشد. می‌توانی آفلاین ادامه بدهی.',
+      });
     } finally {
       if (mounted) setState(() {
         _status = null;

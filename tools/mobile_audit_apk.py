@@ -47,6 +47,11 @@ def main():
         bad = apk.testzip()
         if bad:
             raise ValueError(f"CRC check failed for {bad}")
+        for name in ("apex_calm", "apex_study_voice"):
+            path = f"res/raw/{name}.ogg"
+            if path not in apk.namelist() or not apk.read(path).startswith(b"OggS"):
+                raise ValueError(f"missing offline notification sound: {name}")
+        print("PASS: offline chime and Persian speech resources packaged.")
         native = [entry for entry in apk.infolist()
                   if entry.filename.startswith("lib/") and entry.filename.endswith(".so")]
         expected = set(ABIS) if args.abi == "universal" else {args.abi}
