@@ -33,7 +33,8 @@ class StudentNavigation extends StatelessWidget {
         color: colors.surfaceContainerLowest,
         child: SafeArea(
           top: false,
-          minimum: const EdgeInsets.fromLTRB(8,0,8,6),
+          maintainBottomViewPadding:true,
+          minimum:EdgeInsets.fromLTRB(8,0,8,MediaQuery.viewPaddingOf(context).bottom+6),
           child: Row(
             children: [
               for (final (index, (icon, label)) in destinations.indexed)
@@ -76,7 +77,7 @@ class StudentNavigation extends StatelessWidget {
                                     ? FontWeight.w700
                                     : FontWeight.w500,
                                 fontSize: 12,
-                                height: 1.25,
+                                height: 1.45,
                               ),
                             ),
                           ],

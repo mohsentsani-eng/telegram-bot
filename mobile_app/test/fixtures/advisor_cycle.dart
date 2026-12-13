@@ -151,7 +151,7 @@ void main() {
     await tester.enterText(fields.at(2), '6');
     await tester.enterText(fields.at(3), '۳');
     await click('ذخیره روی گوشی');
-    await waitWidget(find.textContaining('۳ تشریحی').last);
+    await waitWidget(find.textContaining('۳ تشریحی'));
     await tester.pumpWidget(const SizedBox.shrink());
     await expectLater(auth.syncStudyActivities(id, store), throwsException);
     final queued=(await store.read(id)).single;

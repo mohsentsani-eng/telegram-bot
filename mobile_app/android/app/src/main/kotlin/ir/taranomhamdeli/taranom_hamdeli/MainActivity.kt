@@ -59,11 +59,15 @@ class MainActivity : FlutterActivity() {
                         call.argument<Number>("start")!!.toLong(), call.argument<String>("focusScope")!!, call.argument<Boolean>("completed") == true)
                     result.success(null)
                 }
-                "planOptions" -> result.success(mapOf("enabled" to PlanAlarm.enabled(this), "sound" to PlanAlarm.sound(this),
+                "planOptions" -> result.success(mapOf("enabled" to PlanAlarm.enabled(this), "before" to PlanAlarm.before(this),
+                    "late" to PlanAlarm.late(this), "reviewHour" to PlanAlarm.reviewHour(this), "sound" to PlanAlarm.sound(this),
                     "allowed" to PlanAlarm.allowed(this), "exact" to (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms())))
                 "planSet" -> {
                     preview?.stop()
-                    PlanAlarm.setOptions(this, call.argument<Boolean>("enabled")!!, call.argument<String>("sound")!!)
+                    PlanAlarm.setOptions(this, call.argument<Boolean>("enabled")!!, call.argument<String>("sound")!!,
+                        call.argument<Int>("before") ?: PlanAlarm.before(this),
+                        call.argument<Int>("late") ?: PlanAlarm.late(this),
+                        call.argument<Int>("reviewHour") ?: PlanAlarm.reviewHour(this))
                     result.success(null)
                 }
                 "planSound" -> {

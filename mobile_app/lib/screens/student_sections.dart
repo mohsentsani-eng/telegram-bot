@@ -1,3 +1,4 @@
+import 'report_task_picker.dart';
 import '../services/plan_reminders.dart';
 import '../services/live_plan.dart';
 import '../theme/apex_motion.dart';
@@ -465,13 +466,14 @@ class DailyReportScreen extends StatefulWidget {
   const DailyReportScreen({
     super.key,
     this.active = true,
-    this.timerMinutes, this.timerSubject, this.liveRows=const [], this.initialRef,this.initialDay,
+    this.timerMinutes, this.timerSubject,this.timerId,this.subjects=const [], this.liveRows=const [], this.initialRef,this.initialDay,
     this.timerRevision = 0,
     this.onActivitiesChanged,
   });
 
   final bool active;
-  final String? timerSubject,initialRef,initialDay;
+  final String? timerSubject,initialRef,initialDay,timerId;
+  final List<String> subjects;
   final List<LiveRow> liveRows;
   final int? timerMinutes;
   final int timerRevision;
@@ -524,6 +526,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
     if (widget.active && !oldWidget.active) unawaited(_loadFeedback());
     if (widget.timerRevision != oldWidget.timerRevision &&
         widget.timerMinutes != null) {
+      _timerId=widget.timerId;_ref=widget.initialRef;_draftDay=widget.initialDay;
       _minutes.text = fa(widget.timerMinutes);
       if (widget.timerSubject != null) _subject.text = widget.timerSubject!;
     }
@@ -603,6 +606,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
   }
 
   String? _draftDay;
+  late String? _timerId=widget.timerId;
   Future<void> _save() async {
     if (_studentId == null || _saving) return;
     setState(() => _saving = true);
@@ -613,10 +617,11 @@ class _DailyReportScreenState extends State<DailyReportScreen>
       if(written<0||written>1000)throw ArgumentError('تعداد تشریحی باید بین ۰ تا ۱۰۰۰ باشد.');
       final day=_draftDay??dayKey(now);
       final matches=widget.liveRows.where((r)=>r.day==day && subjectKey(r.reportSubject)==subjectKey(_subject.text)).toList();
-      final row=matchLive(matches,_subject.text,ref:_ref)??matchLive(matches,_subject.text);
-      if(matches.length>1 && row==null) throw ArgumentError('نوبت این درس را از برنامه انتخاب کن.');
+      final row=_ref==''?null:matchLive(matches,_subject.text,ref:_ref);
+      if((_ref??'').isNotEmpty && row==null)throw ArgumentError('تکلیف تغییر کرده است. دوباره انتخاب کن.');
+      if(_ref!='' && matches.length>1 && row==null) throw ArgumentError('نوبت این درس را از برنامه انتخاب کن.');
       await _store.add(
-        live:row?.link(written)??{'day':day,'answered':written},
+        timerId:_timerId,live:row?.link(written)??{'day':day,'answered':written},
         studentId: _studentId!,
         subject: _subject.text,
         activityType: _activityType,
@@ -630,7 +635,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
         _error = null;
       });
       widget.onActivitiesChanged?.call(updated);
-      _ref=null;_draftDay=null;
+      _ref=null;_draftDay=null;_timerId=null;_minutes.clear();_tests.text='۰';
       _written.text='۰';
       _subject.clear();
       final medal = StudyMedal.unlocked(
@@ -725,35 +730,29 @@ class _DailyReportScreenState extends State<DailyReportScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-              if (widget.liveRows.isNotEmpty)
-                SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
-                  for(final (i,row) in widget.liveRows.where((r)=>r.day==(_draftDay??dayKey(DateTime.now()))).indexed)
-                    Padding(padding:const EdgeInsetsDirectional.only(end:6),child:ChoiceChip(
-                      selected:row.ref==_ref && subjectKey(row.reportSubject)==subjectKey(_subject.text),
-                      label:Text('${fa(i+1)} · ${row.title} · ${row.status}'),
-                      onSelected:(_)=>setState((){
-                        _ref=row.ref;
-                        _subject.text=row.reportSubject;
-                      }))),
-                ])),
-              if (widget.timerSubject == null && widget.liveRows.isEmpty) Wrap(
+              Text(_timerId==null?'ثبت دستی':'انتقال از زمان‌سنج · زمان را بررسی کن'),
+              Builder(builder:(_){
+                final rows=widget.liveRows.where((r)=>!r.free && r.day==(_draftDay??dayKey(DateTime.now()))).toList();
+                final selected=_ref==''?null:matchLive(rows,_subject.text,ref:_ref);
+                return ReportTaskPicker(rows:rows,selected:selected,onChanged:(row)=>setState((){
+                  _ref=row?.ref??'';
+                  _subject.text=row?.reportSubject??'';
+                }));
+              }),
+              if (_timerId==null && (widget.liveRows.isEmpty || _ref=='')) Wrap(
                 spacing: 8,
                 children: [
-                  for (final subject in <String>{
-                    ..._activities.map((a) => a['subject'].toString()),
-                    'ریاضی',
-                    'فارسی',
-                    'علوم',
-                  }.take(5))
+                  for (final subject in widget.subjects)
                     ActionChip(
                       label: Text(subject),
-                      onPressed: () => _subject.text = subject,
+                      onPressed: () {_ref=null;_subject.text = subject;},
                     ),
                 ],
               ),
               const SizedBox(height: 8),
               TextField(
                 controller: _subject,
+                onChanged:(_)=>setState((){if(_ref!='')_ref=null;}),
                 maxLength: 80,
                 decoration: const InputDecoration(
                   labelText: 'نام درس',
@@ -793,18 +792,6 @@ class _DailyReportScreenState extends State<DailyReportScreen>
               ),
               const SizedBox(height:8),
               _numberField(_written, 'تعداد تشریحی'),
-              if(widget.liveRows.isNotEmpty)
-                Builder(builder:(context) {
-                  final matches=widget.liveRows.where((r)=>r.day==(_draftDay??dayKey(DateTime.now()))&&!r.free && subjectKey(r.reportSubject)==subjectKey(_subject.text)).toList();
-                  if(matches.isEmpty) return const SizedBox.shrink();
-                  final current=matchLive(matches,_subject.text,ref:_ref)??matchLive(matches,_subject.text);
-                  if(matches.length==1)return Text('ارسال به مشاور · ${current!.source} · ${current.title}');
-                  return DropdownButton<String>(isExpanded:true,value:current?.ref,
-                    hint:const Text('نوبت این درس را انتخاب کن'),
-                    items:[for(final (i,r) in matches.indexed) DropdownMenuItem(value:r.ref,
-                      child:Text('${fa(i+1)} · ${r.source} · ${r.title}',overflow:TextOverflow.ellipsis))],
-                    onChanged:(v)=>setState(()=>_ref=v));
-                }),
               ],
             ),
           ),
@@ -905,7 +892,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
         for (final activity in _activities.take(20))
           Card(
             child: ListTile(
-              title: Text(activity['subject'] as String),
+              title: Text((activity['timer_id']==null?'':'زمان‌سنج · ')+(activity['subject'] as String)),
               subtitle: Text(
                 '${fa(activity['duration_minutes'])} دقیقه · ${fa(activity['test_count'])} تست · ${fa(activity['live']?['answered']??0)} تشریحی',
               ),

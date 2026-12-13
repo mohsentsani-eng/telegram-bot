@@ -15,7 +15,7 @@ import java.util.Calendar
 class PlanAlarm : BroadcastReceiver() {
     companion object {
         private const val MIN = 60000L
-        private val messages = mapOf("review" to "تکلیف‌های بدون ساعت امروز را مرور کن.", "before" to "تا شروع نوبتت ده دقیقه مانده.", "start" to "وقت شروع نوبت مطالعه است.",
+        private val messages = mapOf("review" to "تکلیف‌های بدون ساعت امروز را مرور کن.", "before" to "کمی تا شروع نوبتت مانده. آماده‌ای؟", "start" to "وقت شروع نوبت مطالعه است.",
             "late" to "اگر هنوز شروع نکردی، می‌توانی از یک قدم کوچک شروع کنی.", "end" to "نوبت مطالعه تمام شد. اگر خواستی گزارشت را ثبت کن.")
         private fun prefs(c: Context) = c.getSharedPreferences("apex_plan_alarm", Context.MODE_PRIVATE)
         private fun events(c: Context) = JSONObject(prefs(c).getString("events", "{}") ?: "{}")
@@ -28,9 +28,61 @@ class PlanAlarm : BroadcastReceiver() {
             "default" -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
             else -> Uri.parse(value)
         }
-        fun setOptions(c: Context, enabled: Boolean, sound: String) {
-            prefs(c).edit().putBoolean("enabled", enabled).putString("sound", sound).apply()
+        fun before(c: Context) = prefs(c).getInt("before", 10)
+        fun late(c: Context) = prefs(c).getInt("late", 5)
+        fun reviewHour(c: Context) = prefs(c).getInt("reviewHour", 17)
+
+        // Keep delivery and skip markers tied to the same study occurrence
+        // when an offset changes. A snoozed notification keeps its identity.
+        private fun retime(row: JSONObject, offset: Int, now: Long) {
+            val delta = (offset - row.getInt("offset")) * MIN
+            if (delta == 0L) return
+            row.put("offset", offset)
+            for (field in listOf("skip", "delivered")) {
+                if (row.optLong(field) > 0) row.put(field, row.getLong(field) + delta)
+            }
+            advance(row, now)
+        }
+
+        fun setOptions(c: Context, enabled: Boolean, sound: String,
+                       lead: Int = before(c), delay: Int = late(c), hour: Int = reviewHour(c)) {
+            require(lead in 1..60 && delay in 1..60 && hour in 0..23)
             val rows = events(c)
+            val now = System.currentTimeMillis()
+            if (lead != before(c) || delay != late(c) || hour != reviewHour(c)) {
+                for (key in rows.keys().asSequence().toList()) {
+                    val row = rows.getJSONObject(key)
+                    when (row.getString("phase")) {
+                        "before" -> retime(row, -lead, now)
+                        "review" -> {
+                            val slot = row.getJSONObject("slot")
+                            if (hour*60 != slot.getInt("minute")) {
+                                slot.put("minute",hour*60)
+                                if (row.optLong("delivered") == 0L) advance(row, now)
+                            }
+                        }
+                        "start" -> {
+                            val id = key.removeSuffix("start") + "late"
+                            val slot = row.getJSONObject("slot")
+                            val existing = rows.optJSONObject(id)
+                            if (delay >= slot.getInt("duration")) {
+                                rows.remove(id)
+                                c.getSystemService(NotificationManager::class.java).cancel(id,45)
+                            } else if (existing != null) {
+                                retime(existing, delay, now)
+                            } else {
+                                val fresh = JSONObject().put("slot",slot).put("phase","late")
+                                    .put("signature",row.getString("signature")).put("offset",delay)
+                                if (row.optLong("skip") > 0) fresh.put("skip",row.getLong("skip")+delay*MIN)
+                                advance(fresh,now)
+                                rows.put(id,fresh)
+                            }
+                        }
+                    }
+                }
+            }
+            prefs(c).edit().putBoolean("enabled", enabled).putString("sound", sound)
+                .putInt("before",lead).putInt("late",delay).putInt("reviewHour",hour).apply()
             if (!enabled) for (key in rows.keys()) {
                 rows.getJSONObject(key).remove("snooze")
                 c.getSystemService(NotificationManager::class.java).cancel(key, 45)
@@ -90,6 +142,7 @@ class PlanAlarm : BroadcastReceiver() {
                 // Both sources share a single check-in. Completing one must not
                 // cancel the other, or resurrect an already delivered reminder.
                 if (slot.optBoolean("review")) {
+                    slot.put("minute",reviewHour(c)*60)
                     val key = reviewPrefix + slot.getString("date")
                     stale.remove(key)
                     val review = rows.optJSONObject(key) ?: JSONObject()
@@ -102,13 +155,20 @@ class PlanAlarm : BroadcastReceiver() {
                     continue
                 }
                 val duration = slot.getInt("duration")
-                val offsets = mapOf("before" to -10, "start" to 0, "late" to 5, "end" to duration)
+                val offsets = mapOf("before" to -before(c), "start" to 0, "late" to late(c), "end" to duration)
                 for ((phase, offset) in offsets) {
                     if (phase == "late" && duration <= offset) continue
                     val key = prefix + slot.getString("id") + "/" + phase
                     stale.remove(key)
                     val signature = listOf(slot.optString("date"),slot.optInt("weekday"),slot.getInt("minute"),duration).joinToString("|")
-                    if (rows.optJSONObject(key)?.optString("signature") == signature) continue
+                    val current = rows.optJSONObject(key)
+                    if (current != null && current.optString("signature") == signature) {
+                        if (offset != current.getInt("offset")) {
+                            retime(current, offset, now)
+                            changed = true
+                        }
+                        continue
+                    }
                     c.getSystemService(NotificationManager::class.java).cancel(key, 45)
                     changed = true
                     rows.put(key, JSONObject().put("signature",signature).put("phase",phase).put("offset",offset)
@@ -233,7 +293,7 @@ class PlanAlarm : BroadcastReceiver() {
                     val expires = when (row.getString("phase")) {
                         "review" -> start + 60 * MIN
                         "before" -> start
-                        "start" -> minOf(start + 5 * MIN, end)
+                        "start" -> minOf(start + late(c) * MIN, end)
                         "late" -> end
                         else -> end + 10 * MIN
                     }

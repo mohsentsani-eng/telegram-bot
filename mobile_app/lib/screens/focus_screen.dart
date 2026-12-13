@@ -16,7 +16,7 @@ import '../theme/summit.dart';
 class FocusScreen extends StatefulWidget {
   const FocusScreen(
       {super.key,
-      required this.scope,
+      required this.scope,this.subjects=const [],
       this.challenge = false,
       this.initialMinutes,
       this.transient = false,
@@ -24,6 +24,7 @@ class FocusScreen extends StatefulWidget {
       this.intendedTask,this.taskRef,this.taskDay,this.onSessionTransferred, this.onStarted, this.onSubjectTransferred});
 
   final String scope;
+  final List<String> subjects;
   final bool challenge;
   final int? initialMinutes;
   final bool transient, autoStart;
@@ -274,7 +275,7 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
             DropdownButtonFormField<String>(key: ValueKey(_subject), initialValue: _subject,
               isExpanded: true,
               decoration: InputDecoration(labelText: widget.intendedTask == null ? 'درس این نوبت' : 'تکلیف این نوبت'),
-              items: [for (final name in {if (_subject != null) _subject!, 'ریاضی','علوم تجربی','فارسی','عربی','انگلیسی','فیزیک','شیمی','زیست‌شناسی','انسانی','سایر دروس'})
+              items: [for (final name in {if (_subject != null) _subject!, ...widget.subjects, 'سایر دروس'})
                 DropdownMenuItem(value: name, child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis))],
               onChanged: _busy ? null : (value) async {
                 if (value == null) return;

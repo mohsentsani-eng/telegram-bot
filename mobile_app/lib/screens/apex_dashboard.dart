@@ -51,10 +51,11 @@ class ApexDashboard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final planned = PlanTotals(rows).minutes;
+    final goal=PlanGoal(rows);
+    final planned=goal.total;
     final nextSubject=nextRow?.title;
-    final target = planned > 0 ? planned : math.max(1,nextMinutes);
-    final minutes = momentum.todayMinutes;
+    final target = math.max(1,planned);
+    final minutes=goal.credited;
     final reached = planned>0 && minutes >= target;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -71,17 +72,25 @@ class ApexDashboard extends StatelessWidget {
         Summit(
           altitude: minutes/target,
           child: Padding(
-            padding: EdgeInsets.fromLTRB(14,14,18,94*scale.clamp(1,2.4)),
+            padding: EdgeInsets.fromLTRB(14,14,18,MediaQuery.sizeOf(context).height<700?58:94*scale.clamp(1,2.4)),
             child: Align(alignment: AlignmentDirectional.centerStart,
-              child: FractionallySizedBox(widthFactor: .60,
+              child: FractionallySizedBox(widthFactor: .67,
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children:[
                   Text('سلام، $studentName',maxLines:1,overflow:TextOverflow.ellipsis,
                     style: theme.textTheme.headlineSmall?.copyWith(fontSize:21)),
                   const SizedBox(height:4),
-                  Text(planned>0?'هدف امروز  ·  ${fa(minutes)} از ${fa(target)} دقیقه':'مطالعهٔ امروز · ${fa(minutes)} دقیقه',
+                  Text(planned>0?'هدف امروز  ·  ${fa(minutes)} از ${fa(target)} دقیقه':'مطالعهٔ امروز · ${fa(momentum.todayMinutes)} دقیقه',
                     style: theme.textTheme.labelLarge),
-                  const SizedBox(height:8),
-                  TweenAnimationBuilder<double>(
+                  Align(alignment:AlignmentDirectional.centerStart,child:Container(
+                    padding:const EdgeInsets.symmetric(horizontal:6,vertical:2),
+                    decoration:BoxDecoration(color:colors.surface.withValues(alpha:.9),
+                      borderRadius:BorderRadius.circular(9)),
+                    child:Text(planned==0?'امروز هدف زمان‌دار نداری':[
+                    if(goal.advisor>0)'مشاور ${fa(goal.advisor)}',
+                    if(goal.personal>0)'شخصی ${fa(goal.personal)}',
+                  ].join(' + '),style:theme.textTheme.bodySmall?.copyWith(color:colors.onSurface)))),
+                  if(planned>0)const SizedBox(height:8),
+                  if(planned>0)TweenAnimationBuilder<double>(
                     tween: Tween(begin:0,end:(minutes/target).clamp(0,1).toDouble()),
                     duration: motionDuration(context,650), curve: Curves.easeOutCubic,
                     builder: (_,value,__) => LinearProgressIndicator(

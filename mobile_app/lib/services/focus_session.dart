@@ -7,6 +7,7 @@ class FocusSession {
       this.endsAt,
       this.subject,
       this.ref,
+      this.timerId,
       this.day});
 
   factory FocusSession.start(int minutes, DateTime now,
@@ -14,6 +15,7 @@ class FocusSession {
       FocusSession(
         subject: subject,
         ref: ref,
+        timerId: now.microsecondsSinceEpoch.toString(),
         day: day,
         total: minutes * 60,
         paused: minutes * 60,
@@ -30,6 +32,7 @@ class FocusSession {
     return FocusSession(
       subject: data['subject'] as String?,
       ref: data['ref'] as String?,
+      timerId: data['timer_id'] as String?,
       day: data['day'] as String?,
       total: total,
       paused: paused,
@@ -42,9 +45,10 @@ class FocusSession {
     );
   }
 
-  final String? subject, ref, day;
+  final String? subject, ref, day, timerId;
   FocusSession withSubject(String value) => FocusSession(
       subject: value,
+      timerId: timerId,
       ref: value == subject ? ref : null,
       day: value == subject ? day : null,
       total: total,
@@ -67,6 +71,7 @@ class FocusSession {
   FocusSession pause(DateTime now) => FocusSession(
       subject: subject,
       ref: ref,
+      timerId: timerId,
       day: day,
       total: total,
       paused: remaining(now));
@@ -76,6 +81,7 @@ class FocusSession {
         paused: paused,
         subject: subject,
         ref: ref,
+        timerId: timerId,
         day: day,
         endsAt: now.add(Duration(seconds: paused)),
       );
@@ -84,6 +90,7 @@ class FocusSession {
         if (subject != null) 'subject': subject,
         if (ref != null) 'ref': ref,
         if (day != null) 'day': day,
+        if (timerId != null) 'timer_id': timerId,
         'total': total,
         'paused': paused,
         'endsAt': endsAt?.millisecondsSinceEpoch,

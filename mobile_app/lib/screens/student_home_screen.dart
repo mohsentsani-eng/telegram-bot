@@ -1,3 +1,4 @@
+import '../theme/education_profile.dart';
 import '../theme/apex_motion.dart';
 import 'growth_space.dart';
 import 'package:flutter/material.dart';
@@ -55,8 +56,8 @@ class _SignedInDashboardState extends State<SignedInDashboard> {
       return ApexDemoScreen(
         key: ValueKey(id), studentId: id, accountScope: MobileAuthService().studyToolScope(id),
         onThemeChanged: widget.onThemeChanged,
-        onServices: () => Navigator.of(context).push(MaterialPageRoute<int>(
-          builder: (route) => StudentHomeScreen(onWorkspace:(index){
+        onServices: (readRows) => Navigator.of(context).push(MaterialPageRoute<int>(
+          builder: (route) => StudentHomeScreen(readRows:readRows,onWorkspace:(index){
             final nav=Navigator.of(route);
             nav.popUntil((r)=>r==ModalRoute.of(route));
             nav.pop(index);
@@ -72,7 +73,8 @@ class _SignedInDashboardState extends State<SignedInDashboard> {
 
 class StudentHomeScreen extends StatefulWidget {
   final ValueChanged<int>? onWorkspace;
-  const StudentHomeScreen({this.onWorkspace,
+  final List<LiveRow> Function(DateTime)? readRows;
+  const StudentHomeScreen({this.onWorkspace,this.readRows,
     super.key,
     required this.onLoggedOut,
     this.onThemeChanged,
@@ -112,6 +114,10 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
   }
 
   void _goToTab(int index) {
+    if(widget.onWorkspace!=null && (index==1||index==3)){
+      widget.onWorkspace!(index);
+      return;
+    }
     setState(() {
       _selectedIndex = index;
       if (index == 2) _labOpened = true;
@@ -120,7 +126,11 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
   }
 
   int? _timerMinutes;
-  String? _timerSubject;
+  String? _timerSubject,_timerId,_timerDay,_timerRef;
+  List<LiveRow> _reportRows(DateTime date){
+    final list=widget.readRows?.call(date)??dailyPlan(date,[],publishedForWeek(_advisorPlan,date),_activities);
+    return list.where((r)=>!r.free).toList();
+  }
   int _timerRevision = 0;
   bool _openingTool = false;
   int? _studentId;
@@ -208,7 +218,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
         return;
       }
       final scope = MobileAuthService().wellbeingScope(id);
-      String? subject;
+      String? subject,timerId,taskRef,taskDay;
       final duration = await Navigator.of(context).push(
         MaterialPageRoute<int>(
           builder: (_) => Directionality(
@@ -216,6 +226,11 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
             child: wellbeing
                 ? WellbeingScreen(scope: scope)
                 : FocusScreen(
+                    subjects:{..._reportRows(DateTime.now()).map((r)=>r.reportSubject),...curriculumSubjects(_grade,_track)}.toList(),
+                    onSessionTransferred:(session){
+                      timerId=session.timerId??DateTime.now().microsecondsSinceEpoch.toString();
+                      taskRef=session.ref;taskDay=session.day;
+                    },
                     scope: challenge
                         ? "challenge_${MobileAuthService().studyToolScope(id)}"
                         : scope,
@@ -231,7 +246,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
       if (duration != null && mounted)
         setState(() {
           _timerMinutes = duration;
-          _timerSubject = subject;
+          _timerSubject = subject;_timerId=timerId;_timerDay=taskDay;_timerRef=taskRef;
           _timerRevision++;
           _selectedIndex = 3;
         });
@@ -265,7 +280,9 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
           : const SizedBox.shrink(),
       DailyReportScreen(
         active: _selectedIndex == 3,
-        timerMinutes: _timerMinutes,
+        timerMinutes: _timerMinutes,timerId:_timerId,initialRef:_timerRef,initialDay:_timerDay,
+        subjects:curriculumSubjects(_grade,_track),
+        liveRows:[..._reportRows(DateTime.now()),if(_timerDay!=null && _timerDay!=dayKey(DateTime.now()))..._reportRows(DateTime.parse(_timerDay!))],
         timerSubject: _timerSubject,
         timerRevision: _timerRevision,
         onActivitiesChanged: (activities) =>
@@ -342,7 +359,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                     _logout();
                   }
                 : null,
-            onPlan: () => Navigator.of(context).push(
+            onPlan: () => widget.onWorkspace!=null?_openPersonal(plan:true):Navigator.of(context).push<void>(
               MaterialPageRoute<void>(
                 builder: (_) => Directionality(
                   textDirection: TextDirection.rtl,

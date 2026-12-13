@@ -39,15 +39,19 @@ void main() {
   testWidgets('calm chime can be previewed, muted and selected again', (t) async {
     const channel = MethodChannel('apex360/focus');
     var sound = 'calm';
+    var lead=10,delay=5,hour=17;
     final previews = <String>[];
     t.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
       switch (call.method) {
         case 'studyStatus':
           return 0;
         case 'planOptions':
-          return {'enabled': true, 'allowed': true, 'exact': true, 'sound': sound};
+          return {'enabled': true, 'allowed': true, 'exact': true, 'sound': sound,'before':lead,'late':delay,'reviewHour':hour};
         case 'planSet':
           sound = call.arguments['sound'];
+          lead=call.arguments['before'];
+          delay=call.arguments['late'];
+          hour=call.arguments['reviewHour'];
           return null;
         case 'planPreview':
           previews.add(sound);
@@ -77,6 +81,15 @@ void main() {
     await t.tap(find.text('آهنگ آرام'));
     await t.pumpAndSettle();
     expect(sound, 'calm');
+    await t.tap(find.text('زمان‌بندی اعلان‌ها'));
+    await t.pumpAndSettle();
+    for(final (index,v) in [(0,20),(1,3),(2,19)]){
+      final field=t.widget<DropdownButton<int>>(find.byType(DropdownButton<int>).at(index));
+      field.onChanged!(v);
+      await t.pumpAndSettle();
+    }
+    expect([lead,delay,hour],[20,3,19]);
+    expect(find.textContaining('۲۰ دقیقه پیش از شروع'),findsOneWidget);
   });
 
 }

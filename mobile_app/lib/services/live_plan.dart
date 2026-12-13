@@ -32,10 +32,12 @@ String? reportDay(PlanMap r) {
 }
 
 Iterable<PlanMap> uniqueReports(Iterable<PlanMap> records) sync* {
-  final ids = <String>{};
+  final ids = <String>{},timers=<String>{};
   for (final r in records) {
     final id = r['event_id'];
     if (id is String && id.isNotEmpty && !ids.add(id)) continue;
+    final timer=r['timer_id'];
+    if(timer is String && timer.isNotEmpty && !timers.add(timer))continue;
     yield r;
   }
 }
@@ -179,7 +181,7 @@ List<LiveRow> dailyPlan(
         written: block.length > 6 ? _count(block[6]) : 0));
   }
   for (final t in (plan?['tasks'] as List? ?? []).whereType<Map>()) {
-    if (t['due'] != day) continue;
+    if (localDay(t['due']?.toString()??'') != day) continue;
     rows.add(LiveRow(
         day, 'h-${plan?['id']}-${t['index']}', t['title'].toString(),
         checked: t['completed'] == true, minutes: _count(t['plannedMinutes'])));
@@ -344,4 +346,16 @@ List<PlanMap> applyWeekChange(
     }
   }
   return result;
+}
+
+
+class PlanGoal {
+  int personal=0, advisor=0, credited=0;
+  int get total => personal+advisor;
+  PlanGoal(Iterable<LiveRow> rows){
+    for(final row in rows.where((r)=>!r.free && r.minutes>0)){
+      if(row.advisor){advisor+=row.minutes;}else{personal+=row.minutes;}
+      credited+=row.studied.clamp(0,row.minutes);
+    }
+  }
 }

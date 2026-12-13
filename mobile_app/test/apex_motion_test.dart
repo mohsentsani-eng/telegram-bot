@@ -101,7 +101,7 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
 
     await tester.pumpWidget(
-      const MaterialApp(home: FocusScreen(scope: 'room')),
+      const MaterialApp(home: FocusScreen(scope: 'room', subjects:['شیمی'])),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('روشن کردن نور صحنه'));
@@ -123,7 +123,7 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(
-      const MaterialApp(home: FocusScreen(scope: 'room')),
+      const MaterialApp(home: FocusScreen(scope: 'room', subjects:['شیمی'])),
     );
     await tester.pumpAndSettle();
     expect(find.byTooltip('ادامهٔ تمرکز'), findsOneWidget);

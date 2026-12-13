@@ -640,14 +640,18 @@ class MobileAuthService {
 
   /// Fetches only the currently authenticated student's profile.
   /// Refreshes expired access credentials once; never accepts a student ID.
-  Future<Map<String, dynamic>> fetchStudentProfile() async {
-    final response = await _studentGet('profile');
+  Future<Map<String, dynamic>> fetchStudentProfile({int? expectedId}) async {
+    final response = await _studentGet('profile',studentId:expectedId);
     if (response.statusCode != 200) {
       throw Exception('دریافت مشخصات حساب ممکن نشد. دوباره تلاش کنید.');
     }
     final profile = jsonDecode(response.body) as Map<String, dynamic>;
     final id = (profile['student_id'] as num).toInt();
-    await _storage.write(key: _key('cached_student_id'), value: id.toString());
+    if(expectedId!=null){
+      if(id!=expectedId||await cachedStudentId()!=id)throw StateError('حساب تغییر کرده است.');
+    } else {
+      await _storage.write(key: _key('cached_student_id'), value: id.toString());
+    }
     await _storage.write(
       key: _learningProfileKey(id),
       value: jsonEncode({
@@ -692,7 +696,7 @@ class MobileAuthService {
           'Authorization': 'Bearer $token',
           'Content-Type': 'application/json',
         },
-        body: jsonEncode({'activities': batch}),
+        body: jsonEncode({'activities': [for(final a in batch) Map.of(a)..remove('timer_id')]}),
       ).timeout(const Duration(seconds: 20));
       final response = await _authenticatedRequest(send, studentId: studentId);
       // The server rolls back the entire batch on conflict. Isolate bad IDs

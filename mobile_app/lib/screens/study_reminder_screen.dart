@@ -33,10 +33,14 @@ class _StudyReminderScreenState extends State<StudyReminderScreen> with WidgetsB
   late int _minutes = widget.suggestion.at == null ? 30 : 0;
   bool _enabled = true, _busy = true, _allowed = true, _exact = true;
   String _sound = 'calm';
+  int _before=10,_late=5,_reviewHour=17;
   Future<void> _options() async {
     final values = await _channel.invokeMapMethod<String, dynamic>('planOptions');
     if (!mounted || values == null) return;
     setState(() {
+      _before=values['before'] as int? ?? 10;
+      _late=values['late'] as int? ?? 5;
+      _reviewHour=values['reviewHour'] as int? ?? 17;
       _enabled = values['enabled'] == true;
       _sound = values['sound'] as String? ?? 'calm';
       _allowed = values['allowed'] == true;
@@ -44,7 +48,7 @@ class _StudyReminderScreenState extends State<StudyReminderScreen> with WidgetsB
     });
   }
 
-  Future<void> _change({bool? enabled, String? sound, bool pick = false, bool preview = false}) async {
+  Future<void> _change({int? before,int? late,int? hour,bool? enabled, String? sound, bool pick = false, bool preview = false}) async {
     if (_busy) return;
     setState(() { _busy = true; _notice = null; });
     try {
@@ -54,7 +58,7 @@ class _StudyReminderScreenState extends State<StudyReminderScreen> with WidgetsB
         final playing = await _channel.invokeMethod<bool>('planPreview');
         if (playing != true && mounted) setState(() => _notice = 'پیش‌شنیدن این صدا روی دستگاه ممکن نشد.');
       } else {
-        await _channel.invokeMethod('planSet', {'enabled':enabled ?? _enabled, 'sound':sound ?? _sound});
+        await _channel.invokeMethod('planSet', {'before':before??_before,'late':late??_late,'reviewHour':hour??_reviewHour,'enabled':enabled ?? _enabled, 'sound':sound ?? _sound});
         if (enabled == true) await _channel.invokeMethod('permission');
       }
       await _options();
@@ -133,8 +137,20 @@ class _StudyReminderScreenState extends State<StudyReminderScreen> with WidgetsB
     appBar: AppBar(title: const Text('یادآور مطالعه')),
     body: ListView(padding: EdgeInsets.fromLTRB(16, 8, 16, 24 + MediaQuery.paddingOf(context).bottom), children: [
       SwitchListTile(title: const Text('یادآوری برنامه‌ها'), value: _enabled,
-        subtitle: const Text('۱۰ دقیقه پیش از شروع، سر وقت، پس از ۵ دقیقه تأخیر و موقع پایان. برای تکلیف‌های بدون ساعت، یک یادآوری در ساعت ۱۷ همان روز.'),
+        subtitle: Text('${fa(_before)} دقیقه پیش از شروع، سر وقت، پس از ${fa(_late)} دقیقه تأخیر و موقع پایان'),
         onChanged: _busy ? null : (v) => _change(enabled:v)),
+      ExpansionTile(title:const Text('زمان‌بندی اعلان‌ها'),children:[
+        for(final setting in [
+          ('پیش از شروع',_before,[5,10,15,20,30,45,60],(int v)=>_change(before:v)),
+          ('اگر شروع نکردم',_late,[1,3,5,10,15],(int v)=>_change(late:v)),
+          ('مرور تکالیف بدون ساعت',_reviewHour,List<int>.generate(24,(i)=>i),(int v)=>_change(hour:v)),
+        ])ListTile(title:Text(setting.$1),trailing:DropdownButton<int>(
+          value:setting.$2,menuMaxHeight:300,
+          items:[for(final v in setting.$3)DropdownMenuItem(value:v,child:Text(
+            setting.$3.length==24?'ساعت ${fa(v)}':'${fa(v)} دقیقه'))],
+          onChanged:_busy?null:(v){if(v!=null)setting.$4(v);})),
+        const Text('اگر زمان تأخیر به پایان نوبت برسد، اعلان تأخیر حذف می‌شود.'),
+      ]),
       if (!_allowed || !_exact) ListTile(title: Text(!_allowed ? 'اجازهٔ اعلان در گوشی بسته است' : 'زمان اعلان ممکن است کمی جابه‌جا شود'),
         trailing: TextButton(onPressed: () async {
           if (!_allowed) await _channel.invokeMethod('permission');

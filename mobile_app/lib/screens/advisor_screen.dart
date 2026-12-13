@@ -21,7 +21,7 @@ class AdvisorScreen extends StatefulWidget {
     this.onSignIn,
     this.simulation = false,
     this.demoScope,
-    required this.onPlan,
+    required this.onPlan,this.onPlanDetails,
     this.navigation,
     this.auth,
   });
@@ -32,6 +32,7 @@ class AdvisorScreen extends StatefulWidget {
   final bool simulation;
   final String? demoScope;
   final FutureOr<void> Function() onPlan;
+  final Future<void> Function()? onPlanDetails;
   final MobileAuthService? auth;
 
   @override
@@ -366,7 +367,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
     return fa('${day.year}/${day.month}/${day.day} · ${local.hour}:$minute');
   }
 
-  Future<void> _showMeetings() {
+  List<DateTime> _upcoming() {
     final now = DateTime.now();
     final dates = widget.simulation
         ? [DateTime(now.year, now.month, now.day + 1, 16)]
@@ -376,6 +377,11 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                   case final DateTime parsed)
                 if (parsed.isAfter(now)) parsed.toLocal(),
           ];
+    return dates..sort();
+  }
+
+  Future<void> _showMeetings() {
+    final dates=_upcoming();
     return _details('جلسات مشاوره', [
       if (widget.simulation) 'زمان ساختگی برای تمرین',
       if (!_local && _offline) 'آخرین اطلاعات ذخیره‌شده روی گوشی',
@@ -875,6 +881,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
     final theme = Theme.of(context);
     final c = theme.colorScheme;
     final chat = !_local || widget.simulation;
+    final nextMeeting=_upcoming().firstOrNull;
     final title = widget.simulation
         ? 'مشاور نمونه'
         : _assignment?['name']?.toString() ?? 'مشاور من';
@@ -883,10 +890,10 @@ class _AdvisorScreenState extends State<AdvisorScreen>
         : _local
             ? 'یادداشت صوتی روی گوشی'
             : _offline
-                ? 'آفلاین'
+                ? 'آفلاین · ذخیره‌شده'
                 : _assignment == null
-                    ? 'مشاور من'
-                    : 'مشاور من · متصل به مرکز';
+                    ? (_ready?'در انتظار تخصیص مشاور':'در حال بررسی اتصال')
+                    : 'متصل به مرکز';
     final shown = widget.simulation
         ? messages
             .skip((messages.length - _shownMessages).clamp(0, messages.length))
@@ -898,7 +905,11 @@ class _AdvisorScreenState extends State<AdvisorScreen>
         titleSpacing: 8,
         toolbarHeight:
             MediaQuery.textScalerOf(context).scale(14) > 18 ? 82 : 62,
-        title: Row(children: [
+        title: InkWell(onTap:()=>_details('مشاور من',[
+          title,state,
+          if(nextMeeting!=null)'جلسهٔ بعد · ${_meetingTime(nextMeeting)}',
+          if(_plan?['title']!=null)'برنامه · ${_plan!['title']}',
+        ]),child:Row(children: [
           CircleAvatar(
               radius: 20,
               backgroundColor: c.secondaryContainer,
@@ -921,7 +932,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis)
               ])),
-        ]),
+        ])),
         actions: [
           if (_local && !widget.simulation)
             PopupMenuButton<String>(
@@ -983,7 +994,11 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                             child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  Wrap(spacing: 8, runSpacing: 4, children: [
+                                  if(nextMeeting!=null)
+                                    InkWell(onTap:_recording || _audioBusy?null:_showMeetings,
+                                      child:Padding(padding:const EdgeInsets.symmetric(vertical:6),
+                                        child:Text('جلسهٔ بعد · ${_meetingTime(nextMeeting)}',style:theme.textTheme.labelLarge))),
+                                  Wrap(spacing: 6, runSpacing: 2, children: [
                                     if (_plan == null)
                                       FilledButton.tonalIcon(
                                         onPressed: _recording || _audioBusy
@@ -1020,16 +1035,23 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                                   if (_plan
                                       case final Map<String, dynamic> plan)
                                     ListTile(
-                                      contentPadding: EdgeInsets.zero,
+                                      tileColor:c.secondaryContainer.withValues(alpha:.5),
+                                      shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16)),
+                                      contentPadding:const EdgeInsets.symmetric(horizontal:10),
                                       title: Text(plan['title']?.toString() ??
                                           'برنامهٔ مشاور'),
                                       subtitle: Text(plan['received_at'] == null
-                                          ? 'در انتظار تأیید دریافت'
-                                          : 'دریافت برنامه تأیید شد'),
+                                          ? 'جدول هفتگی · در انتظار تأیید دریافت'
+                                          : 'جدول هفتگی · دریافت برنامه تأیید شد'),
                                       leading: const WorldMark(World.calendar,
                                           size: 33),
-                                      trailing: const Icon(
-                                          Icons.chevron_left_rounded),
+                                      trailing: widget.onPlanDetails==null?const Icon(Icons.chevron_left_rounded):
+                                        IconButton(tooltip:'جزئیات و تأیید دریافت برنامه',
+                                          icon:const Icon(Icons.fact_check_outlined),
+                                          onPressed:_recording || _audioBusy?null:()async{
+                                            await widget.onPlanDetails!();
+                                            if(mounted)await _refresh();
+                                          }),
                                       onTap: _recording || _audioBusy
                                           ? null
                                           : _openPlan,
@@ -1045,9 +1067,9 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                           keyboardDismissBehavior:
                               ScrollViewKeyboardDismissBehavior.onDrag,
                           padding: const EdgeInsets.symmetric(horizontal:14),
-                          child: ConstrainedBox(constraints:BoxConstraints(minHeight:space.maxHeight),
+                          child: ConstrainedBox(constraints:BoxConstraints(minWidth:space.maxWidth-28),
                             child:Column(
-                              mainAxisAlignment:chat?MainAxisAlignment.center:MainAxisAlignment.start,
+                              mainAxisAlignment:MainAxisAlignment.start,
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 if (_local && widget.onSignIn != null)

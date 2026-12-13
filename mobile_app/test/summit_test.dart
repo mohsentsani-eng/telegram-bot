@@ -96,7 +96,7 @@ void main() {
             recentMood: 2,
             rows: dailyPlan(now, [
               {
-                'title': 'علوم',
+                'id':7, 'title': 'علوم',
                 'date': '2026-12-12',
                 'startMinute': 540,
                 'plannedMinutes': 25
@@ -106,7 +106,10 @@ void main() {
               'schedule': [
                 ['شنبه', 670, 685, 'فارسی']
               ]
-            }, []),
+            }, [
+              {'subject':'علوم','minutes':12,'live':{'day':dayKey(now),'ref':'p-7'}},
+              {'subject':'فارسی','minutes':8,'live':{'day':dayKey(now),'ref':'c-1-0'}},
+            ]),
             nextMinutes: 25,
             momentum: entries,
             onQuickStart: () {},
@@ -120,6 +123,7 @@ void main() {
           )
         ]))));
     await tester.pumpAndSettle();
+    expect(find.text('مشاور ۱۵ + شخصی ۲۵'),findsOneWidget);
     expect(find.textContaining('۲۰ از ۴۰ دقیقه'), findsOneWidget);
     expect(
         tester
