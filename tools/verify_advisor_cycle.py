@@ -156,6 +156,8 @@ def run():
             result = advisor.locator("tr").filter(has=advisor.locator("form[action$='/feedback']"))
             sheet = advisor.locator('#weekMatrix')
             assert sheet.locator('button[data-state="partial"]').count()==1
+            assert '۳ از ۴ تشریحی' in sheet.locator('tfoot tr').first.inner_text()
+            assert '۶ از ۱۲ تست' in sheet.locator('tfoot tr').last.inner_text()
             assert '۳۱ از' in sheet.inner_text() and '۶ از ۱۲' in sheet.inner_text() and '۳ از ۴' in sheet.inner_text()
             assert result.count() == 1
             assert result.locator('td').nth(3).inner_text() == '31'

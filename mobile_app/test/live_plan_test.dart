@@ -66,6 +66,8 @@ void main() {
     expect(rows[1].studied, 0);
     expect(rows[2].fraction, closeTo(.524, 0.001));
     expect(rows[3].free, true);
+    expect(PlanTotals(rows).labels,
+        ['75 از 140 دقیقه', '16 از 42 تست', '4 از 7 تشریحی']);
     expect(weekStart(shiftDay(d, 6)), d);
     expect(dailyPlan(shiftDay(d, 7), tasks, plan, reports).first.studied, 0);
     final revised = dailyPlan(d, tasks, plan, [
@@ -73,6 +75,22 @@ void main() {
     ]);
     expect(revised.first.complete, false);
     expect(revised.last.studied, 0);
+  });
+  test('weeks retain the latest valid publication without backdating it', () {
+    final dated = {
+      ...plan,
+      'from_week': dayKey(d),
+      'history': [
+        {'id': 72, 'from_week': dayKey(shiftDay(d, -14))},
+        {'id': 71, 'from_week': dayKey(shiftDay(d, -21))},
+      ]
+    };
+    expect(publishedForWeek(dated, shiftDay(d, -22)), isNull);
+    expect(publishedForWeek(dated, shiftDay(d, -15))!['id'], 71);
+    expect(publishedForWeek(dated, shiftDay(d, -1))!['id'], 72);
+    expect(publishedForWeek(dated, d)!['id'], 73);
+    expect(publishedForWeek(dated, shiftDay(d, 14))!['id'], 73);
+    expect(publishedForWeek(plan, shiftDay(d, -14)), same(plan));
   });
   test('A4 daily and weekly offline export with Persian font and pagination',
       () async {

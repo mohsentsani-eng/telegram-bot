@@ -178,6 +178,43 @@ List<LiveRow> dailyPlan(
   return rows;
 }
 
+// The newest version in force in the selected Saturday–Friday period.
+// Older caches without publication metadata retain their recurring behavior.
+Map? publishedForWeek(Map? plan, DateTime date) {
+  final key = dayKey(weekStart(date));
+  if (plan == null ||
+      plan['from_week'] == null ||
+      plan['from_week'].toString().compareTo(key) <= 0) return plan;
+  return (plan['history'] as List? ?? const [])
+      .whereType<Map>()
+      .where((p) => p['from_week'].toString().compareTo(key) <= 0)
+      .firstOrNull;
+}
+
+class PlanTotals {
+  PlanTotals(Iterable<LiveRow> lessons) {
+    for (final r in lessons) {
+      minutes += r.minutes;
+      studied += r.studied;
+      tests += r.tests;
+      solved += r.solved;
+      written += r.written;
+      answered += r.answered;
+    }
+  }
+  int minutes = 0,
+      studied = 0,
+      tests = 0,
+      solved = 0,
+      written = 0,
+      answered = 0;
+  List<String> get labels => [
+        '$studied از $minutes دقیقه',
+        '$solved از $tests تست',
+        '$answered از $written تشریحی'
+      ];
+}
+
 /// Shared placement for the interactive sheet and its printable version.
 /// A new counselor slot must never obscure a personal task at the same address.
 class WeekMatrix {

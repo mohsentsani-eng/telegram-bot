@@ -100,6 +100,67 @@ class _WeekBoardState extends State<WeekBoard> {
     }
   }
 
+  Future<void> showTotals(BuildContext context, String dates,
+      List<PlanTotals> daily, PlanTotals total) async {
+    await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        builder: (ctx) {
+          final theme = Theme.of(ctx), c = theme.colorScheme;
+          Widget line(String title, PlanTotals t, {bool last = false}) =>
+              Container(
+                  padding:
+                      const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+                  decoration: BoxDecoration(
+                      color: last ? c.secondaryContainer : c.surface,
+                      border:
+                          Border(bottom: BorderSide(color: c.outlineVariant))),
+                  child: Row(children: [
+                    for (final value in [
+                      title,
+                      '${t.studied} از ${t.minutes}',
+                      '${t.solved} از ${t.tests}',
+                      '${t.answered} از ${t.written}'
+                    ])
+                      Expanded(
+                          child: Text(fa(value),
+                              textAlign: TextAlign.center,
+                              style: last
+                                  ? theme.textTheme.titleSmall
+                                  : theme.textTheme.bodyMedium))
+                  ]));
+          return Directionality(
+              textDirection: TextDirection.rtl,
+              child: SafeArea(
+                  child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        Row(children: [
+                          Expanded(
+                              child: Text('جمع روزها و هفته',
+                                  style: theme.textTheme.titleMedium)),
+                          IconButton(
+                              tooltip: 'بستن جمع‌ها',
+                              onPressed: () => Navigator.pop(ctx),
+                              icon: const Icon(Icons.close))
+                        ]),
+                        Text(dates),
+                        const SizedBox(height: 12),
+                        Row(children: [
+                          for (final s in ['روز', 'دقیقه', 'تست', 'تشریحی'])
+                            Expanded(
+                                child: Text(s,
+                                    textAlign: TextAlign.center,
+                                    style: theme.textTheme.labelLarge))
+                        ]),
+                        for (final (i, t) in daily.indexed)
+                          line(dayNames[grid.dates[i].weekday - 1], t),
+                        line('کل هفته', total, last: true)
+                      ]))));
+        });
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context), c = theme.colorScheme;
@@ -110,13 +171,44 @@ class _WeekBoardState extends State<WeekBoard> {
     final dates = fa(
         '${a.day}${a.month != b.month ? ' ${a.formatter.mN}' : ''} تا ${b.day} ${b.formatter.mN} ${b.year}');
     final items = grid.columns.expand((col) => col.values);
-    final time = items.fold(0, (n, r) => n + r.studied);
-    final goal = items.fold(0, (n, r) => n + r.minutes);
-    final completed = items.where((r) => r.complete).length;
+    final totals = PlanTotals(items);
+    final daily = grid.columns.map((col) => PlanTotals(col.values)).toList();
     final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
     final wide = MediaQuery.sizeOf(context).width >= 720;
     final line = dark ? const Color(0xff315061) : const Color(0xffd5e5ee);
     final accent = dark ? const Color(0xff76ebca) : const Color(0xff00786c);
+    Widget summary() => Material(
+        color: Colors.transparent,
+        child: InkWell(
+            key: const ValueKey('weekly-totals'),
+            onTap: () => showTotals(context, dates, daily, totals),
+            borderRadius: BorderRadius.circular(14),
+            child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+                child: Row(children: [
+                  Column(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.table_chart_outlined, size: 16, color: accent),
+                    Text('جمع هفته',
+                        style:
+                            theme.textTheme.labelSmall?.copyWith(color: accent))
+                  ]),
+                  for (final (label, pair) in [
+                    ('دقیقه', (totals.studied, totals.minutes)),
+                    ('تست', (totals.solved, totals.tests)),
+                    ('تشریحی', (totals.answered, totals.written))
+                  ])
+                    Expanded(
+                        child:
+                            Column(mainAxisSize: MainAxisSize.min, children: [
+                      Text(label, style: theme.textTheme.labelMedium),
+                      FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(fa('${pair.$1} از ${pair.$2}'),
+                              style: theme.textTheme.titleSmall
+                                  ?.copyWith(color: accent)))
+                    ])),
+                  const Icon(Icons.expand_more, size: 17)
+                ]))));
     return Column(children: [
       Container(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
@@ -142,18 +234,7 @@ class _WeekBoardState extends State<WeekBoard> {
                           ?.copyWith(fontWeight: FontWeight.w700)),
                   Text(dates, style: theme.textTheme.bodySmall)
                 ])),
-            if (wide && scale < 1.3) ...[
-              Icon(Icons.timelapse_rounded, size: 18, color: accent),
-              const SizedBox(width: 5),
-              Text(fa('$time از $goal دقیقه'),
-                  style: theme.textTheme.titleSmall),
-              const SizedBox(width: 16),
-              Icon(Icons.check_circle_outline_rounded, size: 18, color: accent),
-              const SizedBox(width: 5),
-              Text(fa('$completed نوبت کامل'),
-                  style: theme.textTheme.titleSmall),
-              const SizedBox(width: 16)
-            ],
+            if (wide) Expanded(flex: 2, child: summary()),
             IconButton(
                 tooltip: 'هفتهٔ قبل',
                 onPressed: () => widget.onWeek(-1),
@@ -167,7 +248,16 @@ class _WeekBoardState extends State<WeekBoard> {
             else
               PopupMenuButton<int>(
                   tooltip: 'برگه و چاپ',
-                  icon: const Icon(Icons.print_outlined),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      const Icon(Icons.print_outlined),
+                      if (wide && scale <= 1.2) ...[
+                        const SizedBox(width: 4),
+                        Text('برگه و چاپ', style: theme.textTheme.labelMedium),
+                      ]
+                    ]),
+                  ),
                   onSelected: widget.onExport,
                   itemBuilder: (_) => const [
                         PopupMenuItem(value: 0, child: Text('پیش‌نمایش A4')),
@@ -175,6 +265,7 @@ class _WeekBoardState extends State<WeekBoard> {
                         PopupMenuItem(value: 2, child: Text('چاپ برنامه'))
                       ])
           ])),
+      if (!wide && clipboard == null) summary(),
       if (clipboard != null)
         Material(
             color: c.primaryContainer,
@@ -303,23 +394,30 @@ class _WeekBoardState extends State<WeekBoard> {
           decoration: BoxDecoration(
               color: c.surface, border: Border(top: BorderSide(color: line))),
           child: Row(children: [
-            TextButton.icon(
-                onPressed: busy || grid.count >= 100
-                    ? null
-                    : () async {
-                        await widget.onAdd(grid.count + 1);
-                        if (mounted)
-                          WidgetsBinding.instance.addPostFrameCallback((_) {
-                            if (vertical.hasClients)
-                              vertical.animateTo(
-                                  vertical.position.maxScrollExtent,
-                                  duration: const Duration(milliseconds: 300),
-                                  curve: Curves.easeOut);
-                          });
-                      },
-                icon: const Icon(Icons.add),
-                label: const Text('نوبت جدید')),
-            const Spacer(),
+            Flexible(
+                fit: FlexFit.tight,
+                child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    heightFactor: 1,
+                    child: TextButton.icon(
+                        onPressed: busy || grid.count >= 100
+                            ? null
+                            : () async {
+                                await widget.onAdd(grid.count + 1);
+                                if (mounted)
+                                  WidgetsBinding.instance
+                                      .addPostFrameCallback((_) {
+                                    if (vertical.hasClients)
+                                      vertical.animateTo(
+                                          vertical.position.maxScrollExtent,
+                                          duration:
+                                              const Duration(milliseconds: 300),
+                                          curve: Curves.easeOut);
+                                  });
+                              },
+                        icon: const Icon(Icons.add),
+                        label: const FittedBox(
+                            fit: BoxFit.scaleDown, child: Text('نوبت جدید'))))),
             if (wide && scale < 1.4)
               Text('عملکرد / هدف', style: theme.textTheme.bodySmall),
             if (wide && scale < 1.4)

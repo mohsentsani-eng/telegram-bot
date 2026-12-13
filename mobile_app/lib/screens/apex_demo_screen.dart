@@ -114,14 +114,14 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
   final noteController = TextEditingController();
   Map? _published;
   DateTime _anchor=DateTime.now();
-  bool _weekly=false;
+  bool _weekly=true;
   bool _fromLive=false;
   int _goalTests=0,_goalWritten=0,_answered=0;
   List<PlanMap> _activities=[];
   String? _reportRef;
 
   List<LiveRow> _rows(DateTime d)=>dailyPlan(d,tasks,widget.simulation?
-      {'id':0,'tasks':[{'index':0,'title':'ریاضی','due':_samplePlanDay,'plannedMinutes':20,'completed':_demoTaskDone}]}:_published,
+      {'id':0,'tasks':[{'index':0,'title':'ریاضی','due':_samplePlanDay,'plannedMinutes':20,'completed':_demoTaskDone}]}:publishedForWeek(_published,d),
       [...reports,..._activities]);
 
   Map<DateTime,List<LiveRow>> _sheet(){
@@ -568,7 +568,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
         filterDay = today;
         completedTaskFilter = null;
         tab = 1;
-        _planPart=3; _anchor=DateTime.now(); _weekly=false;
+        _planPart=3; _anchor=DateTime.now(); _weekly=true;
       });
 
   void reportTask(int index) => setState(() {
@@ -707,7 +707,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
               navigation: StudentNavigation(selected: 4, destinations: _destinations, onSelect: (index) {
                 if (index == 4) return;
                 Navigator.of(route).pop();
-                setState(() => tab = index);
+                _selectSection(index);
               }),
               onPlan: () {
                 if (widget.studentId != null) {
@@ -2703,6 +2703,20 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
           (FieldIcon.chat, 'مشاور من'),
   ];
 
+  void _selectSection(int index) {
+    // A report confirmation belongs to the previous scaffold. It must not
+    // intercept the first tap on the weekly sheet's bottom toolbar.
+    if(index==1) ScaffoldMessenger.maybeOf(context)?.removeCurrentSnackBar();
+    setState((){
+      if(index==1){
+        _planPart=3;
+        _weekly=true;
+        if(tab!=1)_anchor=DateTime.now();
+      }
+      tab=index;
+    });
+  }
+
   Widget offlineNavigation() => StudentNavigation(
         key: const ValueKey('apex-offline-navigation'),
         selected: tab == 4 ? -1 : tab,
@@ -2710,7 +2724,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
           if (index == 4) {
             _openOfflineAdvisor();
           } else {
-            setState(() => tab = index);
+            _selectSection(index);
           }
         },
         destinations: _destinations,

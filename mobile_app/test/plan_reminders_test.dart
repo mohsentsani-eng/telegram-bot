@@ -81,7 +81,8 @@ void main() {
     expect(find.textContaining('اگر عددها درست‌اند'), findsOneWidget);
     final save = find.text('ذخیره گزارش روی گوشی');
     await tester.ensureVisible(save);
-    await tester.tap(save);
+    await tester.pumpAndSettle();
+    await tester.tap(save.hitTestable());
     await tester.pumpAndSettle();
     final prefs = await SharedPreferences.getInstance();
     final report =

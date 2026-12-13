@@ -1,6 +1,8 @@
 """Pair the installed APK with the disposable TLS server through adb reverse."""
 from contextlib import ExitStack
 from pathlib import Path
+import json
+from xml.etree import ElementTree
 import os
 import re
 import signal
@@ -72,6 +74,13 @@ def fill_student_form(log_text):
     find_label("مشاور من")
     find_label("برنامه آزمایشی مشاور", tap=False)
     find_label("اولین نوبت برایم بنویس", tap=False)
+    xml = adb("exec-out", "run-as", PACKAGE, "cat", "shared_prefs/apex_plan_alarm.xml")
+    events = json.loads(ElementTree.fromstring(xml).find("string[@name='events']").text)
+    phases = [(row["slot"]["weekday"], row["phase"]) for key, row in events.items()
+              if "/advisor/c-" in key and row["due"] > 0]
+    assert sorted(phases) == sorted((day, phase) for day in (6, 7)
+                                    for phase in ("before", "start", "late", "end")), phases
+    print("PASS: both weekly counselor sessions scheduled four phases each without duplicates.")
     print("PASS: APK signed in by independent student code and received the assigned plan and counselor message.")
 
 

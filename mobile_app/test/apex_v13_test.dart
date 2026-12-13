@@ -124,6 +124,7 @@ void main() {
       await tester.pumpAndSettle();
     }
     await tap('برنامه من');
+    await tap('امروز');
     await tap('تکلیف تازه');
     await fill('درس یا تکلیف','شیمی');
     await fill('هدف تست','۱۲');
@@ -139,6 +140,7 @@ void main() {
     await fill('تعداد تشریحی','۳');
     await tap('ذخیره گزارش روی گوشی');
     await tap('برنامه من');
+    await tap('امروز');
     expect(find.text('انجام شد'), findsOneWidget);
     await tap('هفته');
     expect(find.text('۳/۳'),findsOneWidget);
@@ -169,7 +171,7 @@ void main() {
     }
     Future<void> cell(int d,int i)=>tap(find.byKey(ValueKey('cell-$d-$i')));
     await tap(find.text('برنامه من'));
-    await tap(find.text('هفته'));
+    expect(find.text('برنامهٔ هفتگی'),findsOneWidget);
     await tap(find.text('نوبت جدید'));
     await cell(0,0);
     await field('درس','شیمی');
@@ -210,6 +212,8 @@ void main() {
       (tester) async {
     await openApp(tester);
     await tester.tap(find.text('برنامه من'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('امروز'));
     await tester.pumpAndSettle();
     await tapInList(tester, find.text('تکلیف تازه'));
     await tapInList(tester, find.textContaining('زمان دقیق، مبحث'));
@@ -385,6 +389,8 @@ void main() {
       await tester.tap(find.text('برنامه من'));
       await tester.pumpAndSettle();
 
+      await tester.tap(find.text('امروز'));
+      await tester.pumpAndSettle();
       final reportAction = find.text('ثبت مطالعه');
       await tapInList(tester, reportAction);
       expect(find.text('اتصال گزارش به تکلیف برنامه'), findsOneWidget);

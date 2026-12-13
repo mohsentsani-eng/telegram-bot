@@ -30,7 +30,7 @@
 <button type="button" class="soft" id="printWeek">چاپ یا ذخیرهٔ PDF</button>
 <span id="weekTip">هر خانه را برای تنظیم نوبت انتخاب کنید. این برنامه هر هفته تکرار می‌شود.</span>
 <button type="button" id="cancelPaste" hidden>لغو</button></div>
-<div class="paper"><table id="weekMatrix"><thead></thead><tbody></tbody></table></div>
+<div class="paper"><table id="weekMatrix"><thead></thead><tbody></tbody><tfoot></tfoot></table></div>
 </section>
 <dialog id="weekEdit" dir="rtl"><form id="editLesson">
 <h3 id="lessonHeading"></h3>
@@ -94,6 +94,25 @@ addEventListener('DOMContentLoaded',()=>{
         cell.append(b);
       }
     }
+    const foot=el('weekMatrix').tFoot;
+    foot.replaceChildren();
+    function totals(items){
+      const sums=[0,0,0],goals=[0,0,0];
+      for(const item of items){
+        [item.end-item.start,item.tests,item.written].forEach((value,k)=>{
+          goals[k]+=value;sums[k]+=item.actual?.[k]??0;
+        });
+      }
+      return ['دقیقه','تست','تشریحی'].map((u,k)=>fa(sums[k]+' از '+goals[k]+' '+u));
+    }
+    const daily=foot.insertRow();
+    for(let d=0;d<7;d++){
+      const box=daily.insertCell();box.style.whiteSpace='pre-line';
+      box.textContent='جمع روز\n'+totals([...grid.values()].filter(x=>x.day===d)).join('\n');
+    }
+    const weekly=foot.insertRow().insertCell();weekly.colSpan=7;
+    weekly.style.cssText='padding:10px;font-weight:bold;background:#e6faf3;color:#056553';
+    weekly.textContent='جمع هفته · '+totals(grid.values()).join(' · ');
     el('moreRows').disabled=total>=100;
     el('cancelPaste').hidden=!paste;
     el('weekTip').textContent=paste?'یک خانهٔ خالی را انتخاب کنید.':tip;
@@ -104,6 +123,7 @@ addEventListener('DOMContentLoaded',()=>{
     paint();
   }
   function open(j,n){
+    if(data.historical)return;
     d=j;i=n;
     const existing=grid.get(key(d,i));
     if(paste&&existing)return;
@@ -160,6 +180,11 @@ addEventListener('DOMContentLoaded',()=>{
   el('printWeek').onclick=()=>window.print();
   el('weekLabel').textContent=data.label;
   root.hidden=false;sync();
+  if(data.historical){
+    template.form.hidden=true;
+    el('moreRows').hidden=true;
+    el('weekTip').textContent='برنامهٔ بایگانی‌شده · فقط خواندنی';
+  }
   template.closest('label').hidden=true;
   template.form.addEventListener('submit',e=>{
     if(!grid.size){e.preventDefault();el('weekTip').textContent='ابتدا یک نوبت در جدول ثبت کنید.';root.scrollIntoView();}

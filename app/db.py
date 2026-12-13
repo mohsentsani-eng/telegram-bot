@@ -874,7 +874,7 @@ def mobile_counselor_plan(student_id):
         ).fetchone()
         if assignment is None:
             return {"assignment": None, "plan": None}
-        row = c.execute(
+        rows = c.execute(
             """SELECT id,title,created_at,content_json,
                       (SELECT received_at FROM mobile_plan_receipts WHERE plan_id=plans.id) received_at
                FROM plans
@@ -883,23 +883,39 @@ def mobile_counselor_plan(student_id):
                     json_extract(content_json,'$.source')='counselor'
                     AND json_extract(content_json,'$.assignment_id')=?
                  ELSE 0 END
-               ORDER BY id DESC LIMIT 1""",
+               ORDER BY id DESC""",
             (student_id, assignment["id"]),
-        ).fetchone()
-        plan = None if row is None else {
-            "id": row["id"], "title": row["title"], "created_at": row["created_at"],
-            "schedule": json.loads(row["content_json"])["schedule"],
-            "received_at": row["received_at"],
-            "family_advice": json.loads(row["content_json"]).get("family_advice") or None,
-        }
-        if plan is not None:
+        )
+        # One immutable publication per effective week for this assignment only.
+        # Records superseded by a later edit in that week stay in the database.
+        from datetime import datetime, timedelta, timezone
+        from zoneinfo import ZoneInfo
+        zone = ZoneInfo("Asia/Tehran")
+        versions = []
+        seen = set()
+        for row in rows:
+            instant = datetime.fromisoformat(row["created_at"])
+            if instant.tzinfo is None:
+                instant = instant.replace(tzinfo=timezone.utc)
+            day = instant.astimezone(zone).date()
+            start = (day - timedelta(days=(day.weekday()+2)%7)).isoformat()
+            if start in seen:
+                continue
+            seen.add(start)
+            content = json.loads(row["content_json"])
             completed = {task["task_index"] for task in c.execute(
                 "SELECT task_index FROM mobile_plan_task_completion WHERE plan_id=?", (row["id"],),
             )}
-            plan["tasks"] = [
-                {**task, "index": index, "completed": index in completed}
-                for index, task in enumerate(json.loads(row["content_json"]).get("tasks", []))
-            ]
+            version = {
+                "id":row["id"], "title":row["title"], "created_at":row["created_at"],
+                "schedule":content["schedule"], "from_week":start, "received_at":row["received_at"],
+                "tasks":[{**task,"index":i,"completed":i in completed}
+                         for i,task in enumerate(content.get("tasks", []))],
+            }
+            if not versions:
+                version["family_advice"] = content.get("family_advice") or None
+            versions.append(version)
+        plan = {**versions[0], "history":versions[1:]} if versions else None
         return {"assignment": dict(assignment), "plan": plan, "meetings": upcoming_meetings(c, assignment["id"])}
     finally:
         c.close()

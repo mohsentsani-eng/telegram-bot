@@ -258,7 +258,12 @@ def student_page(req: Request, student_id: int, live_week: date | None = None, b
     plan = context["plan"]
     if not context["assignment"] or context["assignment"]["id"] != s["assignment_id"]:
         plan = None
+    historical = bool(plan and plan["from_week"] > saturday.isoformat())
+    if historical:
+        plan = next((p for p in plan["history"] if p["from_week"] <= saturday.isoformat()), None)
     plan_status = "هنوز برنامه‌ای منتشر نشده است."
+    if historical:
+        plan_status = '<a href="/counselor/student/%s">بازگشت به هفتهٔ جاری</a> · برای این هفته برنامه‌ای منتشر نشده است.' % student_id
     cells = []
     week_label = " تا ".join(v.strftime("%Y/%m/%d") for v in (saturday, saturday + timedelta(days=6)))
     if plan:
@@ -294,7 +299,7 @@ def student_page(req: Request, student_id: int, live_week: date | None = None, b
                             f"{counts}<td>{status}</td></tr>")
         plan_status += "</table></div></details>"
     planner = Path(__file__).with_name("weekly_planner.html").read_text(encoding="utf-8").replace(
-        "__DATA__", _esc(json.dumps({"cells":cells,"days":PLAN_DAYS,"label":week_label}, ensure_ascii=False)))
+        "__DATA__", _esc(json.dumps({"cells":cells,"days":PLAN_DAYS,"label":week_label,"historical":historical}, ensure_ascii=False)))
     old_tasks = "\n".join(f"{v['due']} | {v['title']}" for v in plan["tasks"]) if plan else ""
     equations = {
         "balance-1": "3x + 5 = 20", "brackets-1": "2(x − 4) = 12",

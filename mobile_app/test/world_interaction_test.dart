@@ -88,6 +88,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('برنامه من'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('امروز'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('برنامهٔ شخصی'));
     await tester.pumpAndSettle();
     final calendar = find.widgetWithText(WorldScene, 'برنامه شخصی روزانه');

@@ -153,7 +153,11 @@ void main() {
     expect(await auth.restoreSession(), true);
     await tester.pumpWidget(MaterialApp(home: SignedInDashboard(onLoggedOut: () {})));
     await click('برنامه من');
-    await waitWidget(find.textContaining('۳ از ۴ تشریحی'));
+    await waitWidget(find.text('برنامهٔ هفتگی'));
+    await waitWidget(find.text('۳/۴'));
+    await click('جمع هفته');
+    await waitWidget(find.text('کل هفته'));
+    expect(find.text('۳ از ۴'),findsAtLeastNWidgets(2));
     for (var i=0;i<80 && (await store.read(id)).single['sync_state']!='synced';i++){
       await tester.pump(const Duration(milliseconds:100));
     }

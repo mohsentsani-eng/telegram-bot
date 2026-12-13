@@ -86,12 +86,12 @@ void main() {
         for (final (label, key) in [('برنامه من','plan'), ('گزارش','report'), ('پیشرفت','progress')]) {
           await tester.tap(find.descendant(of: find.byKey(const ValueKey('apex-offline-navigation')), matching: find.text(label)));
           await tester.pumpAndSettle();
-          await check(key);
           if(key=='plan'){
-            await tester.tap(find.text('هفته').first);
-            await tester.pumpAndSettle();
             await check('week');
+            await tester.tap(find.text('امروز'));
+            await tester.pumpAndSettle();
           }
+          await check(key);
         }
         final mission = find.text('نقشهٔ مأموریت‌های امروز');
         await Scrollable.ensureVisible(tester.element(mission), alignment: .04);

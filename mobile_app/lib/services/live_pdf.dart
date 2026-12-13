@@ -99,6 +99,18 @@ Future<Uint8List> planPdf(Map<DateTime, List<LiveRow>> days,
       table.add(pw.TableRow(
           children: [for (int d = 6; d >= 0; d--) block(week.at(d, i))]));
     }
+    table.add(pw.TableRow(
+        decoration: const pw.BoxDecoration(color: frost),
+        children: [
+          for (final col in week.columns.reversed)
+            pw.Padding(
+                padding: const pw.EdgeInsets.symmetric(vertical: 4),
+                child: pw.Column(children: [
+                  label('جمع روز', size: 9, ink: teal, strong: true),
+                  for (final v in PlanTotals(col.values).labels)
+                    label(fa(v), size: 9, strong: true)
+                ]))
+        ]));
     doc.addPage(pw.MultiPage(
         pageFormat: page,
         margin: const pw.EdgeInsets.all(24),
@@ -111,7 +123,7 @@ Future<Uint8List> planPdf(Map<DateTime, List<LiveRow>> days,
                   label('Apex360',
                       size: 18, ltr: true, strong: true, ink: teal),
                   label(
-                      fa('${sum((r) => r.studied)} از ${sum((r) => r.minutes)} دقیقه   ·   ${sum((r) => r.solved)} از ${sum((r) => r.tests)} تست   ·   ${sum((r) => r.answered)} از ${sum((r) => r.written)} تشریحی'),
+                      fa('جمع هفته · ${sum((r) => r.studied)} از ${sum((r) => r.minutes)} دقیقه   ·   ${sum((r) => r.solved)} از ${sum((r) => r.tests)} تست   ·   ${sum((r) => r.answered)} از ${sum((r) => r.written)} تشریحی'),
                       size: 10),
                   label(
                       'برنامه هفتگی    ${planDate(dates.first)} تا ${planDate(dates.last)}',

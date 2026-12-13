@@ -254,7 +254,14 @@ def test_local_api_login_plan_and_report_retry(tmp_path, monkeypatch):
         assert client.post(publish_url, data={**form, "schedule": form["schedule"]+" | فصل | "+counts}).status_code == 422
     assert client.post(publish_url, data={**form, "schedule": form["schedule"]+" | انرژی | ۵ | ۲ | مرور هفته | ۳"},
                        follow_redirects=False).status_code == 303
+    with db.conn() as storage:
+        ids = [r[0] for r in storage.execute("SELECT id FROM plans WHERE student_id=? ORDER BY id DESC", (STUDENT_ID,))]
+        for i,day in enumerate(["2026-11-28","2026-11-21","2026-11-14","2026-11-07"]):
+            storage.execute("UPDATE plans SET created_at=? WHERE id=?", (day+" 12:00:00",ids[i]))
     weekly = client.get(route, headers=headers).json()["plan"]
+    assert weekly["from_week"]=="2026-11-28"
+    assert weekly["history"][0]["id"]==ids[1] and weekly["history"][0]["from_week"]=="2026-11-21"
+    assert "مرور هفته" not in client.get(f"/counselor/student/{STUDENT_ID}?live_week=2026-11-21").text
     assert weekly["schedule"][0][4:] == ["انرژی", 5, 2, "مرور هفته", 3]
     link = {"day":"2026-11-28","ref":f"c-{weekly['id']}-0","answered":2,
             "topic":"انرژی", "minutes":45, "tests":5, "written":2}

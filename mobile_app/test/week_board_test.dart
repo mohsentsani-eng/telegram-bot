@@ -144,6 +144,16 @@ void main() {
         }
       }
       await render('filled');
+      await tester.tap(find.text('جمع هفته'));
+      await tester.pumpAndSettle();
+      expect(find.text('۳۶۰ از ۸۲۵'), findsWidgets);
+      expect(find.text('۹۰ از ۲۱۴'), findsWidgets);
+      expect(find.text('۱۹ از ۴۴'), findsWidgets);
+      if (capture)
+        await expectLater(find.byKey(key),
+            matchesGoldenFile('captures/totals-${size.width.toInt()}.png'));
+      await tester.tap(find.byTooltip('بستن جمع‌ها'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('نمای کامل هفته'));
       await tester.pumpAndSettle();
       await render('overview');
