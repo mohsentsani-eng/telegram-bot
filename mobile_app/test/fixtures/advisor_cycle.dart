@@ -48,10 +48,10 @@ void main() {
           })
         : SignedInDashboard(onLoggedOut: () {}),
     )));
-    Future<void> waitWidget(Finder target) async {
+    Future<void> waitWidget(Finder target, {int minimum = 1}) async {
       for (var i = 0; i < (pilot ? 200 : 80); i++) {
         await tester.pump(const Duration(milliseconds: 100));
-        if (target.evaluate().isNotEmpty) return;
+        if (target.evaluate().length >= minimum) return;
       }
       final labels = tester.widgetList<Text>(find.byType(Text)).map((w) => w.data).join(' | ');
       fail(pilot ? 'Missing widget: $target' : 'Missing widget: $target; visible labels: $labels');
@@ -102,6 +102,8 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Synthetic student reply');
     await click('ارسال به مشاور');
     await click('تأیید ارسال');
+    // The local queue renders the body before the request reaches the server.
+    await waitWidget(find.text('شما · ثبت در سامانه'));
     await waitWidget(find.text('Synthetic student reply'));
     await tester.pumpWidget(const SizedBox.shrink());
     await const FlutterSecureStorage().write(key: personalWorkspaceKey(auth.studyToolScope(id)), value: jsonEncode({
@@ -179,7 +181,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: AdvisorScreen(auth: auth, studentId: id, onPlan: () {})));
     await waitWidget(find.text('Synthetic student reply'));
     // The local thread can render before the server's receipt arrives.
-    await waitWidget(find.text('خوانده شد').at(1));
+    await waitWidget(find.text('خوانده شد'), minimum: 2);
     expect(find.text('خوانده شد'), findsNWidgets(2));
     await click('بازخوردهای مشاور');
     await waitWidget(find.text('Fixture teacher feedback'));

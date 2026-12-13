@@ -103,7 +103,8 @@ def run(pilot=False):
             page.locator('input[name=password]').fill(password)
             page.locator('form button').click()
         manager.goto(origin+'/admin/student-accounts')
-        for field,val in [('first_name','Student'),('last_name','Fixture'),('grade','9')]:
+        surname = 'Fixture' + (secrets.token_hex(4) if pilot else '')
+        for field,val in [('first_name','Student'),('last_name',surname),('grade','9')]:
             manager.locator(f'input[name={field}]').fill(val)
         manager.locator('form button').click()
         manager.locator('bdi').first.wait_for()
@@ -119,7 +120,7 @@ def run(pilot=False):
         assign.locator('select').select_option(str(counselor_id))
         assign.locator('button').click()
         manager.goto(origin+'/admin/students?missing_reports=true')
-        assert manager.get_by_text('Student Fixture', exact=True).count()==1
+        assert manager.get_by_text('Student ' + surname, exact=True).count()==1
         advisor.goto(origin+'/counselor?missing_reports=true')
         advisor.locator(f"a[href='/counselor/student/{student_id}']").first.click()
         portal=advisor.url
@@ -234,9 +235,11 @@ def run(pilot=False):
             assert manager.get_by_text('ریاضی',exact=True).count()==1
             for page, listing in [(advisor,'/counselor'),(manager,'/admin/students')]:
                 page.goto(origin+listing)
-                assert page.get_by_text('1 گزارش · 31 دقیقه',exact=True).count()==1
+                link = page.locator(f"a[href='/counselor/student/{student_id}'], a[href='/admin/student/{student_id}']")
+                row = page.locator('tr').filter(has=link)
+                assert row.get_by_text('1 گزارش · 31 دقیقه',exact=True).count()==1
                 page.goto(origin+listing+'?missing_reports=true')
-                assert page.locator(f"a[href='/counselor/student/{student_id}'], a[href='/admin/student/{student_id}']").count()==0
+                assert link.count()==0
         if pilot:
             print(f"PASS: {origin}, manager enrollment, counselor assignment, weekly plan, "
                   "Flutter login, two-way messages, device outage, sync of one 31-minute report "
