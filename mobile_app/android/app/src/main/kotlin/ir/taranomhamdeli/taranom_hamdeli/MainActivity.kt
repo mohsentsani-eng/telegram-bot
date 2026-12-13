@@ -56,7 +56,7 @@ class MainActivity : FlutterActivity() {
                 }
                 "planStarted" -> {
                     PlanAlarm.started(this, call.argument<String>("scope")!!, call.argument<String>("id")!!,
-                        call.argument<Number>("start")!!.toLong(), call.argument<String>("focusScope")!!)
+                        call.argument<Number>("start")!!.toLong(), call.argument<String>("focusScope")!!, call.argument<Boolean>("completed") == true)
                     result.success(null)
                 }
                 "planOptions" -> result.success(mapOf("enabled" to PlanAlarm.enabled(this), "sound" to PlanAlarm.sound(this),

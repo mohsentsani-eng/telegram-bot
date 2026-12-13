@@ -49,10 +49,10 @@ void main() {
         final day = DateTime.now().toIso8601String().substring(0, 10);
         final fixture = jsonEncode({
           'studentName': 'رها', 'studentGrade': '۹', 'studentTrack': '',
-          'tasks': [{'date': day, 'title': 'مرور علوم', 'id':'science','startMinute':960,'done': false, 'plannedMinutes': 25},
-            {'date': day, 'title': 'ریاضی', 'id':'math','startMinute':1020,'done': false, 'plannedMinutes': 20},
+          'tasks': [{'date': day, 'title': 'علوم','topic':'نیرو و حرکت','plannedTests':8,'plannedWritten':2, 'id':'science','startMinute':960,'done': false, 'plannedMinutes': 25},
+            {'date': day, 'title': 'ریاضی','topic':'معادله','plannedTests':12,'plannedWritten':4, 'id':'math','startMinute':1020,'done': false, 'plannedMinutes': 20},
             {'date': day, 'title': 'ادبیات فارسی','id':'reading','startMinute':910, 'done': true, 'plannedMinutes': 15}],
-          'reports': [{'date': day, 'subject': 'علوم', 'minutes': 15, 'tests': 3, 'satisfaction': 7, 'mood': 3, 'stress': 2}],
+          'reports': [{'date': day, 'subject': 'علوم','live':{'day':day,'ref':'p-science','answered':1}, 'minutes': 15, 'tests': 3, 'satisfaction': 7, 'mood': 3, 'stress': 2}],
         });
         FlutterSecureStorage.setMockInitialValues({});
         SharedPreferences.setMockInitialValues({'apex360_offline_v1': fixture, 'apex360_dark_mode': dark});
@@ -68,7 +68,7 @@ void main() {
         }
         Future<void> check(String page) async {
           expect(tester.takeException(), isNull);
-          if (capture && (size.width == 390 || (size.width == 320 && ['home','focus','login','report','advisor-account'].contains(page)))) {
+          if (capture && (size.width == 390 || (size.width == 320 && ['home','focus','login','report','advisor-account','plan','week'].contains(page)))) {
             final context = tester.element(find.byType(Scaffold).first);
             for (final image in tester.widgetList<Image>(find.byType(Image))) {
               await tester.runAsync(() => precacheImage(image.image, context));
@@ -87,6 +87,11 @@ void main() {
           await tester.tap(find.descendant(of: find.byKey(const ValueKey('apex-offline-navigation')), matching: find.text(label)));
           await tester.pumpAndSettle();
           await check(key);
+          if(key=='plan'){
+            await tester.tap(find.text('هفته').first);
+            await tester.pumpAndSettle();
+            await check('week');
+          }
         }
         final mission = find.text('نقشهٔ مأموریت‌های امروز');
         await Scrollable.ensureVisible(tester.element(mission), alignment: .04);

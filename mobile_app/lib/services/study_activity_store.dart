@@ -53,6 +53,7 @@ class StudyActivityStore {
     required String activityType,
     required int durationMinutes,
     required int testCount,
+    Map<String,dynamic>? live,
   }) => _writeInOrder(() async {
     final normalizedSubject = subject.trim();
     if (normalizedSubject.isEmpty || normalizedSubject.length > 80) {
@@ -86,6 +87,7 @@ class StudyActivityStore {
       'activity_type': activityType,
       'duration_minutes': durationMinutes,
       'test_count': testCount,
+      if(live!=null) 'live':live,
       'created_at': now.toIso8601String(),
       'sync_state': 'pending',
     };

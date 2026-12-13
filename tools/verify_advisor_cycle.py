@@ -90,7 +90,7 @@ def run():
         now = datetime.now()
         day = ['دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه', 'شنبه', 'یکشنبه'][now.weekday()]
         end = f'{now.hour+1:02}:15' if now.hour < 23 else '23:59'
-        plan.locator('[name=schedule]').fill(f'{day} | {now.hour:02}:00 | {end} | ریاضی')
+        plan.locator('[name=schedule]').fill(f'{day} | {now.hour:02}:00 | {end} | ریاضی | معادله | ۱۲ | ۴')
         plan.locator('button').click()
         meeting=advisor.locator("form[action$='/meetings']").last
         meeting.locator('[name=starts]').fill('2099-12-05T16:30')
@@ -129,7 +129,9 @@ def run():
             (root/'online').touch()
             wait('report-synced')
             advisor.goto(portal)
-            result = advisor.locator('tr').filter(has=advisor.get_by_text('Synthetic outage report', exact=True))
+            result = advisor.locator("tr").filter(has=advisor.locator("form[action$='/feedback']"))
+            sheet = advisor.locator('#live-plan')
+            assert '31 از' in sheet.inner_text() and '6 از 12' in sheet.inner_text() and '3 از 4' in sheet.inner_text()
             assert result.count() == 1
             assert result.locator('td').nth(3).inner_text() == '31'
             form=advisor.locator("form[action$='/feedback']")
@@ -138,7 +140,7 @@ def run():
             (root/'feedback-issued').touch()
             assert proc.wait(timeout=45)==0
             manager.goto(reports)
-            assert manager.get_by_text('Synthetic outage report',exact=True).count()==1
+            assert manager.get_by_text('ریاضی',exact=True).count()==1
             for page, listing in [(advisor,'/counselor'),(manager,'/admin/students')]:
                 page.goto(origin+listing)
                 assert page.get_by_text('1 گزارش · 31 دقیقه',exact=True).count()==1

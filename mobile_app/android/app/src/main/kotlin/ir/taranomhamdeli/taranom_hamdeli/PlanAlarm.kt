@@ -132,14 +132,15 @@ class PlanAlarm : BroadcastReceiver() {
             if (at == null) edit.remove("focus:$scope") else edit.putLong("focus:$scope",at)
             edit.apply()
         }
-        fun started(c: Context, scope: String, id: String, start: Long, focusScope: String) {
+        fun started(c: Context, scope: String, id: String, start: Long, focusScope: String, completed: Boolean) {
             val rows = events(c)
             for (source in listOf("personal","advisor")) {
                 val end = rows.optJSONObject("$scope/$source/$id/end")
                 if (end != null && end.optLong("due") == start + end.getInt("offset") * MIN) {
                     end.put("focusScope", focusScope)
                 }
-                for (phase in listOf("before","start","late")) {
+                val phases = if (completed) listOf("before","start","late","end") else listOf("before","start","late")
+                for (phase in phases) {
                     val key = "$scope/$source/$id/$phase"
                     val row = rows.optJSONObject(key) ?: continue
                     val event = start + row.getInt("offset") * MIN

@@ -97,6 +97,11 @@ def main():
         find_label("انتقال ۵ دقیقه به گزارش")
         find_label("ثبت گزارش روزانه", tap=False)
         print("PASS: screen-off system notification and five elapsed minutes transferred to the report draft.")
+        find_label("برنامه من")
+        find_label("برنامهٔ زنده", tap=False)
+        find_label("برگه A4")
+        find_label("برگه ۱ از", tap=False)
+        print("PASS: installed APK rendered the offline Live Plan A4 PDF in Android.")
     finally:
         shell("input", "keyevent", "224")
         shell("wm", "size", "reset")

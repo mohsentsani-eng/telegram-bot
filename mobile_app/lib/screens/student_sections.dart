@@ -1,4 +1,5 @@
 import '../services/plan_reminders.dart';
+import '../services/live_plan.dart';
 import '../theme/apex_motion.dart';
 import 'apex_dashboard.dart' show AvaCompanion, StudyMedalNotice;
 import '../services/study_momentum.dart';
@@ -406,7 +407,8 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
                 leading: SubjectMark(block[3].toString()),
                 title: Text(block[3].toString()),
                 subtitle: Text(
-                  'مشاور · ${block[0]} · ${fa(_time(block[1] as int))} تا ${fa(_time(block[2] as int))}',
+                  'مشاور · ${block[0]} · ${fa(_time(block[1] as int))} تا ${fa(_time(block[2] as int))}'
+                  '${block.length>=7?"\n${block[4]} · ${fa(block[5])} تست · ${fa(block[6])} تشریحی":""}',
                 ),
               ),
             ),
@@ -468,13 +470,14 @@ class DailyReportScreen extends StatefulWidget {
   const DailyReportScreen({
     super.key,
     this.active = true,
-    this.timerMinutes, this.timerSubject,
+    this.timerMinutes, this.timerSubject, this.liveRows=const [], this.initialRef,
     this.timerRevision = 0,
     this.onActivitiesChanged,
   });
 
   final bool active;
-  final String? timerSubject;
+  final String? timerSubject,initialRef;
+  final List<LiveRow> liveRows;
   final int? timerMinutes;
   final int timerRevision;
   final ValueChanged<List<Map<String, dynamic>>>? onActivitiesChanged;
@@ -489,6 +492,8 @@ class _DailyReportScreenState extends State<DailyReportScreen>
   final _subject = TextEditingController();
   String _activityType = 'study';
   final _minutes = TextEditingController(text: '۴۵');
+  final _written = TextEditingController(text:'۰');
+  String? _ref;
   final _tests = TextEditingController(text: '۰');
   List<Map<String, dynamic>> _feedback = [];
   bool _feedbackLoading = false;
@@ -509,6 +514,8 @@ class _DailyReportScreenState extends State<DailyReportScreen>
     WidgetsBinding.instance.addObserver(this);
     if (widget.timerMinutes != null) _minutes.text = fa(widget.timerMinutes);
     if (widget.timerSubject != null) _subject.text = widget.timerSubject!;
+    _ref=widget.initialRef;
+    _subject.addListener(_paceChanged);
     _tests.addListener(_paceChanged);
     _minutes.addListener(_paceChanged);
     unawaited(_retry());
@@ -605,7 +612,14 @@ class _DailyReportScreenState extends State<DailyReportScreen>
     try {
       final now = DateTime.now();
       final before = StudyMomentum(studyEntriesFromActivities(_activities), now);
+      final written=int.tryParse(latinDigits(_written.text.trim()))??-1;
+      if(written<0||written>1000)throw ArgumentError('تعداد تشریحی باید بین ۰ تا ۱۰۰۰ باشد.');
+      final day=dayKey(now);
+      final matches=widget.liveRows.where((r)=>r.day==day && subjectKey(r.reportSubject)==subjectKey(_subject.text)).toList();
+      final row=matchLive(matches,_subject.text,ref:_ref)??matchLive(matches,_subject.text);
+      if(matches.length>1 && row==null) throw ArgumentError('نوبت این درس را از برنامه انتخاب کن.');
       await _store.add(
+        live:row?.link(written)??{'day':day,'answered':written},
         studentId: _studentId!,
         subject: _subject.text,
         activityType: _activityType,
@@ -619,6 +633,8 @@ class _DailyReportScreenState extends State<DailyReportScreen>
         _error = null;
       });
       widget.onActivitiesChanged?.call(updated);
+      _ref=null;
+      _written.text='۰';
       _subject.clear();
       final medal = StudyMedal.unlocked(
         before, StudyMomentum(studyEntriesFromActivities(updated), now),
@@ -695,6 +711,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
     WidgetsBinding.instance.removeObserver(this);
     _subject.dispose();
     _minutes.dispose();
+    _written.dispose();
     _tests.dispose();
     super.dispose();
   }
@@ -766,6 +783,20 @@ class _DailyReportScreenState extends State<DailyReportScreen>
                   Expanded(child: _numberField(_tests, 'تعداد تست')),
                 ],
               ),
+              const SizedBox(height:8),
+              _numberField(_written, 'تعداد تشریحی'),
+              if(widget.liveRows.isNotEmpty)
+                Builder(builder:(context) {
+                  final matches=widget.liveRows.where((r)=>!r.free && subjectKey(r.reportSubject)==subjectKey(_subject.text)).toList();
+                  if(matches.isEmpty) return const SizedBox.shrink();
+                  final current=matchLive(matches,_subject.text,ref:_ref)??matchLive(matches,_subject.text);
+                  if(matches.length==1)return Text('ارسال به مشاور · ${current!.source} · ${current.title}');
+                  return DropdownButton<String>(isExpanded:true,value:current?.ref,
+                    hint:const Text('نوبت این درس را انتخاب کن'),
+                    items:[for(final (i,r) in matches.indexed) DropdownMenuItem(value:r.ref,
+                      child:Text('${fa(i+1)} · ${r.source} · ${r.title}',overflow:TextOverflow.ellipsis))],
+                    onChanged:(v)=>setState(()=>_ref=v));
+                }),
               ],
             ),
           ),
@@ -868,7 +899,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
             child: ListTile(
               title: Text(activity['subject'] as String),
               subtitle: Text(
-                '${fa(activity['duration_minutes'])} دقیقه · ${fa(activity['test_count'])} تست',
+                '${fa(activity['duration_minutes'])} دقیقه · ${fa(activity['test_count'])} تست · ${fa(activity['live']?['answered']??0)} تشریحی',
               ),
               leading: Icon(
                 activity['sync_state'] == 'synced'

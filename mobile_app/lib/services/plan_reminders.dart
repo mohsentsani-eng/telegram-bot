@@ -124,7 +124,7 @@ class PlanReminders {
   }
 
   static Future<void> started(
-      String scope, StudySlot slot, DateTime day, String focusScope) async {
+      String scope, StudySlot slot, DateTime day, String focusScope,{bool completed=false}) async {
     final start = slot.onDay(day);
     if (start == null) return;
     if (kIsWeb || !Platform.isAndroid) return;
@@ -132,7 +132,7 @@ class PlanReminders {
       await channel.invokeMethod('planStarted', {
         'scope': scope,
         'id': slot.id,
-        'focusScope': focusScope,
+        'focusScope': focusScope,'completed':completed,
         'start': start.millisecondsSinceEpoch
       });
     } on PlatformException {

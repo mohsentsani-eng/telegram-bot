@@ -11,13 +11,14 @@ String clockLabel(int minutes) {
 class DayTimeline extends StatelessWidget {
   const DayTimeline(
       {super.key,
-      required this.personal,
+      this.completedRefs=const {},required this.personal,
       required this.slots,
       required this.homework,
       required this.onToggle,
       required this.onAdvisor,
       required this.now});
   final List<Map<String, dynamic>> personal, homework;
+  final Set<String> completedRefs;
   final List<StudySlot> slots;
   final void Function(Map<String, dynamic>, bool) onToggle;
   final VoidCallback onAdvisor;
@@ -39,7 +40,7 @@ class DayTimeline extends StatelessWidget {
           name: t['title'].toString(),
           at: clockMinute(t['startMinute']),
           duration: (t['plannedMinutes'] as num?)?.toInt() ?? 0,
-          done: t['done'] == true,
+          done: t['done'] == true || completedRefs.contains('p-${t['id']}'),
           task: t
         ),
       for (final s in slots.where((s) => s.weekday != null))
@@ -47,7 +48,7 @@ class DayTimeline extends StatelessWidget {
           name: s.subject,
           at: s.minute,
           duration: s.duration,
-          done: false,
+          done: completedRefs.contains(s.id),
           task: null
         ),
       for (final t in homework)

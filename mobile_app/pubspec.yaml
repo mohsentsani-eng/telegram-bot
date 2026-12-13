@@ -1,7 +1,7 @@
 name: taranom_hamdeli
 description: Student-first offline-ready mobile app for Taranom Hamdeli.
 publish_to: "none"
-version: 0.48.0+79
+version: 0.49.0+80
 environment:
   sdk: ">=3.3.0 <4.0.0"
 dependencies:
@@ -17,6 +17,8 @@ dependencies:
   shared_preferences: ^2.3.2
   shamsi_date: ^1.0.2
   cryptography: ^2.7.0
+  pdf: ^3.11.3
+  printing: ^5.14.2
   file_picker: ^10.3.10
   record: ^6.1.2
   audioplayers: ^6.5.1

@@ -108,6 +108,48 @@ void main() {
     expect(prefs.getString(legacyKey), fixture);
   });
 
+  testWidgets('Live plan creates both targets, links the saved report and updates weekly results offline', (tester) async {
+    tester.view.physicalSize=const Size(440,1600);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    await openApp(tester);
+    Future<void> tap(String label)async{
+      await tester.tap(find.text(label).first);
+      await tester.pumpAndSettle();
+    }
+    Future<void> fill(String label,String value)async{
+      await tester.enterText(find.widgetWithText(TextField,label),value);
+      await tester.pumpAndSettle();
+    }
+    await tap('برنامه من');
+    await tap('تکلیف تازه');
+    await fill('درس یا تکلیف','شیمی');
+    await fill('هدف تست','۱۲');
+    await fill('هدف تشریحی','۳');
+    await tester.tap(find.textContaining('زمان دقیق، مبحث'));
+    await tester.pumpAndSettle();
+    await fill('مبحث یا نوع فعالیت','پیوند');
+    await tap('افزودن به برنامه');
+    expect(find.text('شیمی · پیوند'),findsOneWidget);
+    expect(find.textContaining('۰ از ۱۲ تست'), findsOneWidget);
+    await tap('ثبت مطالعه');
+    await fill('تعداد تست','۱۲');
+    await fill('تعداد تشریحی','۳');
+    await tap('ذخیره گزارش روی گوشی');
+    await tap('برنامه من');
+    expect(find.text('انجام شد'), findsOneWidget);
+    await tap('هفته');
+    expect(find.textContaining('۳ از ۳ تشریحی'),findsOneWidget);
+    final prefs=await SharedPreferences.getInstance();
+    final data=jsonDecode(prefs.getString(legacyKey)!);
+    expect(data['reports'].single['live']['ref'],'p-${data['tasks'].single['id']}');
+    await tester.tap(find.byTooltip('بازهٔ بعد'));
+    await tester.pumpAndSettle();
+    expect(find.text('شیمی · پیوند'),findsNothing);
+  });
+
   testWidgets('invalid task minutes cannot save the previous duration',
       (tester) async {
     await openApp(tester);

@@ -32,13 +32,14 @@ class ApexDashboard extends StatelessWidget {
     required this.momentum,
     required this.onPlan,
     required this.onReport,
-    required this.onToggleTask,
+    this.completedRefs=const {},required this.onToggleTask,
     required this.onFocus,
     required this.onMood,
   });
 
   final VoidCallback? onGentleStart,onAdvisor;
   final List<Map<String,dynamic>> homework;
+  final Set<String> completedRefs;
   final List<StudySlot> slots;
   final String? nextSubject;
   final int centralMinutes, samplePlanMinutes;
@@ -160,7 +161,7 @@ class ApexDashboard extends StatelessWidget {
           Text(fa(dateLabel),style:theme.textTheme.labelMedium),
           IconButton(tooltip:'تقویم',icon:const Icon(Icons.calendar_today_outlined,size:20),onPressed:onPlan),
         ]),
-        DayTimeline(personal:tasks,slots:slots,homework:homework,onToggle:onToggleTask,
+        DayTimeline(completedRefs:completedRefs,personal:tasks,slots:slots,homework:homework,onToggle:onToggleTask,
           now:DateTime.now(),onAdvisor:onAdvisor??onPlan),
         if (tasks.isEmpty && slots.isEmpty && homework.isEmpty)
           Align(

@@ -1,4 +1,6 @@
 import 'dart:async';
+import '../services/live_plan.dart';
+import 'live_plan_sheet.dart';
 import '../services/plan_reminders.dart';
 import '../theme/apex_motion.dart';
 import 'advisor_screen.dart';
@@ -110,10 +112,69 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
   final subjectController = TextEditingController();
   final topicController = TextEditingController();
   final noteController = TextEditingController();
+  Map? _published;
+  DateTime _anchor=DateTime.now();
+  bool _weekly=false;
+  bool _fromLive=false;
+  int _goalTests=0,_goalWritten=0,_answered=0;
+  List<PlanMap> _activities=[];
+  String? _reportRef;
+
+  List<LiveRow> _rows(DateTime d)=>dailyPlan(d,tasks,widget.simulation?
+      {'id':0,'tasks':[{'index':0,'title':'ریاضی','due':_samplePlanDay,'plannedMinutes':20,'completed':_demoTaskDone}]}:_published,
+      [...reports,..._activities]);
+
+  Map<DateTime,List<LiveRow>> _sheet(){
+    final first=_weekly?weekStart(_anchor):shiftDay(_anchor,0);
+    return {for(var i=0;i<(_weekly?7:1);i++)shiftDay(first,i):_rows(shiftDay(first,i))};
+  }
+
+  void _editLive([LiveRow? row]){
+    final t=row?.task;
+    setState((){
+      _fromLive=true;
+      _planPart=1;
+      composingTask=true;
+      editingTaskIndex=t==null?null:tasks.indexOf(t);
+      _startMinute=row?.start;
+      invalidTaskDuration=false;
+      taskController.text=row?.subject??'';
+      topicController.text=row?.topic??'';
+      selectedDate=row==null?_anchor:DateTime.parse(row.day);
+      plannedMinutes=row?.minutes??25;
+      priority=t?['priority'] as int? ?? 2;
+      _goalTests=row?.tests??0;
+      _goalWritten=row?.written??0;
+      planFormVersion++;
+    });
+    if(planScroll.hasClients)planScroll.jumpTo(0);
+  }
+
+  void _recordLive(LiveRow r){
+    if(widget.studentId!=null){
+      _openCentralReport(subject:r.reportSubject,ref:r.ref);
+      return;
+    }
+    if(editingReportIndex!=null){
+      setState(()=>tab=3);
+      return;
+    }
+    setState((){
+      linkedTaskIndex=r.task==null?null:tasks.indexOf(r.task!);
+      _reportRef=r.ref;
+      subjectController.text=r.subject;
+      completeLinkedTask=false;
+      minutes=r.minutes>r.studied?(r.minutes-r.studied).clamp(1,600):25;
+      reportFormVersion++;
+      tab=3;
+    });
+  }
+
   List<StudySlot> _advisorSlots = [];
   int _centralMinutes = 0;
   List<Map<String,dynamic>> _advisorHomework = [];
   void _updateAdvisorPlan(Map? plan) {
+    _published=plan;
     _advisorSlots = counselorSlots(plan);
     _advisorHomework = (plan?['tasks'] as List? ?? const []).whereType<Map<String,dynamic>>().toList();
   }
@@ -165,7 +226,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
   void _startDashboardTimer() {
     _refreshTimer?.cancel();
     _refreshTimer = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (!mounted || !ready || tab != 0 || ModalRoute.of(context)?.isCurrent != true) return;
+      if (!mounted || !ready || (tab != 0 && tab != 1) || ModalRoute.of(context)?.isCurrent != true) return;
       setState(() {});
       if (widget.studentId != null) unawaited(_refreshDashboard());
     });
@@ -231,8 +292,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
             .toList();
       }
       if (mounted) setState(() => ready = true);
-      await PlanReminders.replace(_scope, 'personal', personalSlots(tasks),
-          reviews: widget.simulation ? const [] : reviewDates(tasks));
+      await _syncPlanAlarms();
       await _refreshDashboard();
 
     } catch (_) {
@@ -258,6 +318,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
       final cached = await auth.cachedCounselor(id);
       if (!mounted) return;
       setState(() {
+        _activities=entries;
         _centralMinutes = StudyMomentum(studyEntriesFromActivities(entries), DateTime.now()).todayMinutes;
         _updateAdvisorPlan(cached?['plan'] as Map?);
       });
@@ -266,9 +327,37 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
             reviews: reviewDates(cached['plan']?['tasks'] as List? ?? const [], advisor:true));
       }
       if (!mounted) return;
+      await _syncPlanAlarms();
       final data = await auth.fetchCounselor(id);
-      if (mounted) setState(() => _updateAdvisorPlan(data['plan'] as Map?));
+      if (mounted) {
+        setState(() => _updateAdvisorPlan(data['plan'] as Map?));
+        await _syncPlanAlarms();
+        if(mounted && _activities.any((row)=>row['sync_state']=='pending')){
+          final store=auth.activityStore();
+          try{
+            await auth.syncStudyActivities(id,store);
+          } finally {
+            final updated=await store.read(id);
+            if(mounted && await auth.cachedStudentId()==id && mounted){
+              setState(()=>_activities=updated);
+            }
+          }
+        }
+      }
     } catch (_) { /* The cached plan and its on-device reminders remain available. */ } finally { _refreshingDashboard = false; }
+  }
+
+  Future<void> _syncPlanAlarms()async{
+    final now=DateTime.now();
+    final done=_rows(now).where((r)=>r.complete).toList();
+    final pending=tasks.where((t)=>!done.any((r)=>identical(r.task,t))).toList();
+    await PlanReminders.replace(_scope,'personal',personalSlots(tasks).where((s)=>!done.any((r)=>r.ref==s.id)).toList(),
+      reviews:widget.simulation?const []:reviewDates(pending));
+    for(final r in done){
+      if(r.advisor && r.slot!=null){
+        await PlanReminders.started(_scope,r.slot!,now,_scope,completed:true);
+      }
+    }
   }
 
   Future<bool> save() async {
@@ -287,8 +376,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('ذخیره اطلاعات ناموفق بود.')),
       );
-    if (success) await PlanReminders.replace(_scope, 'personal', personalSlots(tasks),
-          reviews: widget.simulation ? const [] : reviewDates(tasks));
+    if (success) await _syncPlanAlarms();
     return success;
   }
 
@@ -312,6 +400,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
         'topic': topicController.text.trim(),
         'date': selectedDay,
         'plannedMinutes': plannedMinutes,
+        'plannedTests':_goalTests,'plannedWritten':_goalWritten,
         'priority': priority,
         'done': false,
       };
@@ -323,6 +412,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
       }
       editingTaskIndex = null;
       composingTask = false;
+      if(_fromLive){_anchor=selectedDate; _planPart=3; _fromLive=false;}
       filterDay = selectedDay;
       completedTaskFilter = null;
       linkedTaskIndex = null;
@@ -348,6 +438,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
     noteController.clear();
     minutes = 45;
     tests = 0;
+    _answered=0; _reportRef=null;
     satisfaction = 7;
     mood = 3;
     stress = 3;
@@ -360,11 +451,11 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
         minutes < 0 ||
         minutes > 600 ||
         tests < 0 ||
-        tests > 100) {
+        tests > 1000 || _answered<0 || _answered>1000) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'نام درس، مدت ۰ تا ۶۰۰ دقیقه و تعداد ۰ تا ۱۰۰ تست را وارد کنید.',
+            'نام درس، مدت ۰ تا ۶۰۰ دقیقه و ۰ تا ۱۰۰۰ تست و تشریحی را وارد کنید.',
           ),
         ),
       );
@@ -378,6 +469,11 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
       if (linked != null && completeLinkedTask) linked['done'] = true;
       final previous =
           editingReportIndex == null ? null : reports[editingReportIndex!];
+      final reportDay=previous?['date']??today;
+      final rows=_rows(DateTime.parse(reportDay));
+      final row=linked!=null?rows.where((r)=>identical(r.task,linked)).firstOrNull:
+        matchLive(rows.where((r)=>subjectKey(r.subject)==name).toList(),name,ref:_reportRef??previous?['live']?['ref']);
+      if(row!=null && row.task!=null) row.task!['id']??=row.ref.substring(2);
       final report = <String, dynamic>{
         ...?previous,
         'subject': name,
@@ -385,7 +481,8 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
         'linkedTitle': linked?['title'] ?? previous?['linkedTitle'],
         'linkedDate': linked?['date'] ?? previous?['linkedDate'],
         'minutes': minutes,
-        'tests': tests,
+        'tests': tests,'answered':_answered,
+        'live':row?.link(_answered)??{'day':reportDay,'answered':_answered},
         'satisfaction': satisfaction,
         'mood': mood,
         'stress': stress,
@@ -470,7 +567,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
         filterDay = today;
         completedTaskFilter = null;
         tab = 1;
-        _planPart = 1;
+        _planPart=3; _anchor=DateTime.now(); _weekly=false;
       });
 
   void reportTask(int index) => setState(() {
@@ -490,7 +587,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
   Future<void> openFocus(
       {int initialMinutes = 25,
       bool autoStart = false,
-      Map<String, dynamic>? task, StudySlot? slot}) async {
+      Map<String, dynamic>? task, StudySlot? slot,LiveRow? live}) async {
     if (_openingFocus) return;
     if (editingReportIndex != null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -519,7 +616,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
                 initialMinutes: initialMinutes,
                 autoStart: autoStart,
                 onSubjectTransferred: (subject) => transferredSubject = subject,
-                intendedTask: slot?.subject ?? task?['title']?.toString(),
+                intendedTask: live?.reportSubject??slot?.subject ?? task?['title']?.toString(),
                 onStarted: (subject) async {
                   if (subject == null) return;
                   final now = DateTime.now();
@@ -542,11 +639,18 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
     final elapsed = duration;
     if (!mounted || elapsed == null) return;
     if (widget.studentId != null) {
-      await _openCentralReport(minutes: elapsed, subject: transferredSubject);
+      await _openCentralReport(minutes: elapsed, subject: transferredSubject,ref:live?.ref??slot?.id);
       return;
     }
     setState(() {
       minutes = elapsed;
+      _reportRef=transferredSubject!=null && transferredSubject!=(live?.reportSubject??slot?.subject)
+          ?null:live?.ref??slot?.id;
+      if(live!=null){
+        linkedTaskIndex=null;
+        subjectController.text=transferredSubject??live.subject;
+        if(live.task!=null && subjectController.text==live.subject)linkedTaskIndex=tasks.indexOf(live.task!);
+      }
       if (transferredSubject != null && transferredSubject != task?['title']) {
         subjectController.text = transferredSubject!;
         linkedTaskIndex = null;
@@ -647,17 +751,21 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
     final now = DateTime.now();
     final slots = [...personalSlots(todayTasks), ..._advisorSlots.where((s) => s.onDay(now) != null)]
       ..sort((a,b) => a.minute.compareTo(b.minute));
-    final next = slots.where((s) => s.minute+s.duration > now.hour*60+now.minute).firstOrNull;
+    final todayRows=_rows(now);
+    final done=todayRows.where((r)=>r.complete).map((r)=>r.ref).toSet();
+    final next = slots.where((s) => !done.contains(s.id) && s.minute+s.duration > now.hour*60+now.minute).firstOrNull;
     final pending = next == null
-        ? todayTasks.where((t) => t['done'] != true && t['startMinute'] == null).firstOrNull
+        ? todayTasks.where((t) => t['done'] != true && t['startMinute'] == null && !todayRows.any((r)=>identical(r.task,t)&&r.complete)).firstOrNull
         : todayTasks.where((t) => 'p-${t['id']}' == next.id ||
               (t['id']==null && next.weekday==null && clockMinute(t['startMinute'])==next.minute &&
                 t['title']==next.subject && t['done']!=true)).firstOrNull;
+    final activeRow=todayRows.where((r)=>next!=null?r.ref==next.id:pending!=null&&identical(r.task,pending)).firstOrNull;
     final nextSubject = next?.subject ?? pending?['title']?.toString();
     final duration = next?.duration ?? (pending?['plannedMinutes'] as num?)?.toInt() ?? 25;
-    final nextMinutes = duration > 0 ? duration.clamp(1, 1440) : 25;
+    final remaining=duration-(activeRow?.studied??0);
+    final nextMinutes = remaining > 0 ? remaining.clamp(1, 1440) : 25;
     return ApexDashboard(
-      slots: slots, nextSubject: nextSubject, nextSlot: next, nextMinutes: nextMinutes,
+      completedRefs:done,slots: slots, nextSubject: nextSubject, nextSlot: next, nextMinutes: nextMinutes,
       centralMinutes: _centralMinutes,
       samplePlanMinutes: widget.simulation && _samplePlanDay == today ? 20 : 0,
       studentName: studentName.trim().isNotEmpty ? studentName.trim()
@@ -672,8 +780,8 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
           {'title':'مرور ریاضی و تمرین معادله','completed':_demoTaskDone},
       ],
       onAdvisor:_viewAdvisorPlan,
-      onGentleStart:()=>openFocus(initialMinutes:5,autoStart:true,task:pending,slot:next),
-      onQuickStart: () => openFocus(initialMinutes: nextMinutes, autoStart: true, task: pending, slot: next),
+      onGentleStart:()=>openFocus(initialMinutes:5,autoStart:true,task:pending,slot:next,live:activeRow),
+      onQuickStart: () => openFocus(initialMinutes: nextMinutes, autoStart: true, task: pending, slot: next,live:activeRow),
       onPractice: _openOfflinePractice,
       learningStart: Column(children: [
         LearningStart(
@@ -701,7 +809,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
       onMood: openMood,
       onReport: () {
         if (widget.studentId != null) {
-          _openCentralReport(subject: nextSubject);
+          _openCentralReport(subject: nextSubject,ref:activeRow?.ref);
         } else if (pending != null && subjectController.text.trim().isEmpty && editingReportIndex == null) {
           reportTask(tasks.indexOf(pending));
         } else {
@@ -1041,6 +1149,12 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
     );
   }
 
+  Widget _counter(String label,int n,int revision,ValueChanged<int> update) => TextFormField(
+    key:ValueKey('$label-$revision'),initialValue:fa(n),keyboardType:TextInputType.number,
+    inputFormatters:[persianNumber,FilteringTextInputFormatter.allow(RegExp('[۰-۹]')),LengthLimitingTextInputFormatter(4)],
+    decoration:InputDecoration(labelText:label,errorText:n>1000?'تا ۱۰۰۰':null,contentPadding:const EdgeInsets.symmetric(horizontal:8,vertical:14)),
+    onChanged:(v)=>setState(()=>update(int.tryParse(latinDigits(v))??0)));
+
   Widget planComposer() => Card(
         child: Padding(
           padding: const EdgeInsets.all(14),
@@ -1079,6 +1193,11 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
                   planFormVersion++;
                 }),
               ),
+              Row(children:[
+                Expanded(child:_counter('هدف تست',_goalTests,planFormVersion,(v)=>_goalTests=v)),
+                const SizedBox(width:8),
+                Expanded(child:_counter('هدف تشریحی',_goalWritten,planFormVersion,(v)=>_goalWritten=v)),
+              ]),
               ExpansionTile(
                 title: Text(
                   'زمان دقیق، مبحث و اولویت · ${fa(plannedMinutes)} دقیقه',
@@ -1133,7 +1252,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
                 label: Text('تاریخ برنامه · ${persianDate(selectedDay)}'),
               ),
               FilledButton(
-                onPressed: invalidTaskDuration ? null : addTask,
+                onPressed: invalidTaskDuration||_goalTests>1000||_goalWritten>1000 ? null : addTask,
                 child: Text(
                   editingTaskIndex == null
                       ? 'افزودن به برنامه'
@@ -1143,6 +1262,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
               TextButton(
                 onPressed: () => setState(() {
                   composingTask = false;
+                  if(_fromLive){ _planPart=3; _fromLive=false; }
                   editingTaskIndex = null;
                   taskController.clear();
                   topicController.clear();
@@ -1155,13 +1275,33 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
         ),
       );
 
-  Future<void> _openCentralReport({int? minutes, String? subject}) async {
+  Future<void> _openCentralReport({int? minutes, String? subject,String? ref}) async {
       await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => Directionality(
-        textDirection: TextDirection.rtl, child: DailyReportScreen(timerMinutes: minutes, timerSubject: subject))));
-      if (mounted) await _refreshDashboard();
+        textDirection: TextDirection.rtl, child: DailyReportScreen(timerMinutes: minutes, timerSubject: subject,
+          liveRows:_rows(DateTime.now()).where((r)=>!r.free).toList(),initialRef:ref,
+          onActivitiesChanged:(items){
+            if(!mounted)return;
+            setState((){
+              _activities=items;
+              _centralMinutes=StudyMomentum(studyEntriesFromActivities(items), DateTime.now()).todayMinutes;
+            });
+            unawaited(_syncPlanAlarms());
+          }))));
+      if(mounted){
+        await _refreshDashboard();
+        if(!mounted)return;
+        var linked=false;
+        for(final row in _rows(DateTime.now())){
+          if(row.active && row.task!=null && row.task!['id']==null){
+            row.task!['id']=row.ref.substring(2);
+            linked=true;
+          }
+        }
+        if(linked)await save();
+      }
   }
 
-  int _planPart = 1;
+  int _planPart = 3;
 
   void _viewAdvisorPlan() async {
     if (widget.studentId != null) {
@@ -1175,11 +1315,16 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
   Widget _planPage() {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Wrap(spacing: 6, children: [
-        for (final (index, label) in ['برنامهٔ مشاور','برنامهٔ شخصی','مقایسه با عملکرد'].indexed)
+        for (final (index, label) in [(3,'برنامهٔ زنده'),(1,'برنامهٔ شخصی'),(0,'برنامهٔ مشاور'),(2,'مقایسه با عملکرد')])
           ChoiceChip(label: Text(label), selected: _planPart == index,
             onSelected: (_) => setState(() => _planPart = index)),
       ]),
-      if (_planPart == 1) plan(),
+      if(_planPart==3) LivePlanSheet(days:_sheet(),anchor:_anchor,weekly:_weekly,
+        onChange:(d,w)=>setState((){_anchor=d;_weekly=w;}),onNew:()=>_editLive(),
+        onEdit:_editLive,onAdvisor:_viewAdvisorPlan,onReport:_recordLive,
+        onFocus:(r)=>openFocus(initialMinutes:r.minutes>r.studied?(r.minutes-r.studied).clamp(1,720):25,
+          autoStart:true,slot:r.slot,task:r.task,live:r)),
+      if (_planPart == 1) if(composingTask&&_fromLive) planComposer() else plan(),
       if (_planPart == 0 && widget.simulation) ...[
         ListTile(title: const Text('مرور ریاضی و تمرین معادله'), subtitle: Text('${persianDate(_samplePlanDay)} · ۲۰ دقیقه')),
         if (!_demoReceipt) TextButton(onPressed: () async {
@@ -1318,7 +1463,10 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
             ChoiceChip(
               label: const Text('نمای امروز'),
               selected: filterDay == today,
-              onSelected: (_) => openTodayPlan(),
+              onSelected: (_) => setState((){
+                if(editingTaskIndex==null)selectedDate=DateTime.now();
+                filterDay=today; completedTaskFilter=null;
+              }),
             ),
             ActionChip(
               avatar: const Icon(Icons.calendar_month_outlined),
@@ -1344,6 +1492,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
                   DateTime.tryParse(filterDay ?? '') ?? DateTime.now();
               _startMinute = null;
               plannedMinutes = 25;
+              _goalTests=0; _goalWritten=0; _fromLive=false;
               invalidTaskDuration = false;
               taskController.clear();
               topicController.clear();
@@ -1443,7 +1592,10 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
                         setState(() {
                           composingTask = true;
                           editingTaskIndex = entry.key;
-                          _startMinute = entry.value['startMinute'] as int?;
+                          _startMinute = clockMinute(entry.value['startMinute']);
+                          _goalTests=entry.value['plannedTests']??0;
+                          _goalWritten=entry.value['plannedWritten']??0;
+                          _fromLive=false;
                           invalidTaskDuration = false;
                           taskController.text = entry.value['title'].toString();
                           topicController.text =
@@ -1565,6 +1717,8 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
               ),
             ),
           ),
+          Padding(padding:const EdgeInsets.symmetric(vertical:6),child:
+            _counter('تعداد تشریحی',_answered,reportFormVersion,(v)=>_answered=v)),
           if (unusualStudyPace(minutes,tests)) const Text('تعداد تست نسبت به زمان زیاد است. اگر عددها درست‌اند، گزارشت را ثبت کن.'),
           FilledButton.icon(
             icon: const Icon(Icons.check_rounded),
@@ -1660,6 +1814,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
                           ),
                     ],
                     onChanged: (v) => setState(() {
+                      _reportRef=null;
                       linkedTaskIndex = v == -1 ? null : v;
                       completeLinkedTask = false;
                       if (linkedTaskIndex != null)
@@ -1780,6 +1935,8 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
                           noteController.text = (r['note'] ?? '').toString();
                           minutes = (r['minutes'] as num).toInt();
                           tests = (r['tests'] as num?)?.toInt() ?? 0;
+                          _answered=r['live']?['answered']??r['answered']??0;
+                          _reportRef=r['live']?['ref'];
                           satisfaction = (r['satisfaction'] as num).toInt();
                           mood = (r['mood'] as num).toInt();
                           stress = (r['stress'] as num).toInt();
@@ -2150,6 +2307,9 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
           .map((v) => Map<String, dynamic>.from(v as Map))
           .toList();
       for (final t in newTasks) {
+        for(final key in ['plannedTests','plannedWritten']){
+          if(t[key]!=null && (t[key] is! int || t[key]<0 || t[key]>1000))throw const FormatException();
+        }
         if (t['startMinute'] != null && (t['startMinute'] is! int || t['startMinute'] < 0 ||
             t['startMinute'] >= 1440 || t['id'] is! String || !RegExp(r'^[a-zA-Z0-9_-]{1,80}$').hasMatch(t['id']))) {
           throw const FormatException();
@@ -2167,6 +2327,10 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
             t['done'] is! bool) throw const FormatException();
       }
       for (final r in newReports) {
+        final live=r['live'];
+        if(live!=null && (live is! Map || live['day']!=r['date'] ||
+          (live['ref']!=null && live['ref'] is! String) ||
+          live['answered'] is! int || live['answered']<0 || live['answered']>1000))throw const FormatException();
         if (r['subject'] is! String ||
             r['date'] is! String ||
             DateTime.tryParse(r['date'] as String) == null)
@@ -2183,7 +2347,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
         if ((r['minutes'] as int) < 0 ||
             (r['minutes'] as int) > 600 ||
             (r['tests'] as int) < 0 ||
-            (r['tests'] as int) > 100 ||
+            (r['tests'] as int) > 1000 ||
             (r['satisfaction'] as int) < 0 ||
             (r['satisfaction'] as int) > 10 ||
             (r['mood'] as int) < 1 ||

@@ -113,7 +113,7 @@ void main() {
     }
     await waitWidget(find.text('ریاضی'));
     expect(find.textContaining('شخصی ·'), findsOneWidget);
-    expect(find.textContaining('مشاور · شنبه'), findsOneWidget);
+    expect(find.textContaining('مشاور · ${context['plan']['schedule'][0][0]}'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await File('$path/stop-request').create();
     Future<void> waitFor(String name) async {
@@ -128,7 +128,7 @@ void main() {
     final store = auth.activityStore();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('apex360_focus_v1_personal_${auth.studyToolScope(id)}',
-      const FocusSession(total: 2400, paused: 540, subject: 'Synthetic outage report').encode());
+      const FocusSession(total: 2400, paused: 540, subject: 'ریاضی').encode());
     await tester.pumpWidget(MaterialApp(home: SignedInDashboard(onLoggedOut: () {})));
     await click('زمان‌سنج تمرکز');
     await waitWidget(find.text('۰۹:۰۰'));
@@ -136,18 +136,29 @@ void main() {
     await click('انتقال ۳۱ دقیقه به گزارش');
     await waitWidget(find.text('ذخیره روی گوشی'));
     final fields = find.byType(TextField);
-    expect(tester.widget<TextField>(fields.at(0)).controller!.text, 'Synthetic outage report');
+    expect(tester.widget<TextField>(fields.at(0)).controller!.text, 'ریاضی');
     expect(tester.widget<TextField>(fields.at(1)).controller!.text, '۳۱');
     await tester.enterText(fields.at(2), '6');
+    await tester.enterText(fields.at(3), '۳');
     await click('ذخیره روی گوشی');
-    await waitWidget(find.text('Synthetic outage report').last);
+    await waitWidget(find.textContaining('۳ تشریحی').last);
     await tester.pumpWidget(const SizedBox.shrink());
     await expectLater(auth.syncStudyActivities(id, store), throwsException);
-    expect((await store.read(id)).single['sync_state'], 'pending');
+    final queued=(await store.read(id)).single;
+    expect(queued['sync_state'], 'pending');
+    expect(queued['live']['answered'],3);
+    expect(queued['live']['ref'],'c-${context['plan']['id']}-0');
     await File('$path/start-request').create();
     await waitFor('online');
     expect(await auth.restoreSession(), true);
-    expect(await auth.syncStudyActivities(id, store), 1);
+    await tester.pumpWidget(MaterialApp(home: SignedInDashboard(onLoggedOut: () {})));
+    await click('برنامه من');
+    await waitWidget(find.textContaining('۳ از ۴ تشریحی'));
+    for (var i=0;i<80 && (await store.read(id)).single['sync_state']!='synced';i++){
+      await tester.pump(const Duration(milliseconds:100));
+    }
+    expect((await store.read(id)).single['sync_state'], 'synced');
+    await tester.pumpWidget(const SizedBox.shrink());
     expect(await auth.syncStudyActivities(id, store), 0);
     expect((await store.read(id)).single['sync_state'], 'synced');
     await File('$path/report-synced').create();
