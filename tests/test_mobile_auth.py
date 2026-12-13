@@ -88,7 +88,7 @@ def test_mobile_login_and_profile(tmp_path, monkeypatch):
             student_id INTEGER NOT NULL, event_id TEXT NOT NULL,
             subject TEXT NOT NULL, activity_type TEXT NOT NULL,
             duration_minutes INTEGER NOT NULL, test_count INTEGER NOT NULL,
-            client_created_at TEXT NOT NULL,
+            client_created_at TEXT NOT NULL, live_json TEXT NOT NULL DEFAULT '',
             received_at TEXT DEFAULT CURRENT_TIMESTAMP,
             UNIQUE(student_id,event_id)
         );
@@ -247,6 +247,23 @@ def test_local_api_login_plan_and_report_retry(tmp_path, monkeypatch):
     }, follow_redirects=False).status_code == 303
     assert client.get(route, headers=headers).json()["plan"]["schedule"] == [["شنبه", 1080, 1125, "علوم"]]
 
+    for counts in ("-۱ | ۰", "۱ | ۱۰۰۱"):
+        assert client.post(publish_url, data={**form, "schedule": form["schedule"]+" | فصل | "+counts}).status_code == 422
+    assert client.post(publish_url, data={**form, "schedule": form["schedule"]+" | انرژی | ۵ | ۲"},
+                       follow_redirects=False).status_code == 303
+    weekly = client.get(route, headers=headers).json()["plan"]
+    assert weekly["schedule"][0][4:] == ["انرژی", 5, 2]
+    link = {"day":"2026-11-28","ref":f"c-{weekly['id']}-0","answered":2,
+            "topic":"انرژی", "minutes":45, "tests":5, "written":2}
+    result = {**activity,"subject":"علوم","event_id":"apex-live-plan-0002","live":link}
+    for ref in ("c-999999-0", f"c-{weekly['id']}-1"):
+        assert client.post(sync, json={"activities":[{**result,"live":{**link,"ref":ref}}]}, headers=headers).status_code == 409
+    for _ in range(2):
+        assert client.post(sync, json={"activities":[result]}, headers=headers).status_code == 200
+    assert client.post(sync, json={"activities":[{**result,"live":{**link,"answered":3}}]}, headers=headers).status_code == 409
+    week = client.get(f"/counselor/student/{STUDENT_ID}?live_week=2026-11-28").text
+    assert "انرژی" in week and "2 از 2" in week and "انجام شد" in week
+    assert "2 از 2" not in client.get(f"/counselor/student/{STUDENT_ID}?live_week=2026-12-05").text
     db.assign_counselor(STUDENT_ID, db.add_counselor("مشاور تازه"))
     reassigned = client.get(route, headers=headers).json()
     assert reassigned["assignment"]["name"] == "مشاور تازه"
@@ -254,8 +271,8 @@ def test_local_api_login_plan_and_report_retry(tmp_path, monkeypatch):
     assert client.post(publish_url, data=form).status_code == 403
     c = db.conn()
     try:
-        assert c.execute("SELECT COUNT(*) FROM mobile_study_activities").fetchone()[0] == 1
-        assert c.execute("SELECT COUNT(*) FROM plans").fetchone()[0] == 4
+        assert c.execute("SELECT COUNT(*) FROM mobile_study_activities").fetchone()[0] == 2
+        assert c.execute("SELECT COUNT(*) FROM plans").fetchone()[0] == 5
     finally:
         c.close()
 

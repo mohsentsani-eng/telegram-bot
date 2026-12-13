@@ -9,7 +9,7 @@ import secrets
 from typing import Literal
 from contextlib import closing
 from threading import BoundedSemaphore
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Header, Query, Request, Response
 from pydantic import BaseModel, Field, ValidationError
@@ -285,7 +285,43 @@ def _authenticated_student(authorization: str | None):
 
 
 
+class LiveResult(BaseModel):
+    day: date
+    ref: str = Field(default="", max_length=100, pattern=r"^(?:[ch]-[0-9]{1,16}-[0-9]{1,3}|p-[a-zA-Z0-9_-]+|)$")
+    topic: str = Field(default="", max_length=100)
+    minutes: int = Field(default=0, ge=0, le=1440)
+    tests: int = Field(default=0, ge=0, le=1000)
+    written: int = Field(default=0, ge=0, le=1000)
+    answered: int = Field(default=0, ge=0, le=1000)
+
+
+def _live_result(c, student_id, item):
+    live = item.live
+    if live is None:
+        return ""
+    if live.ref.startswith(("c-", "h-")):
+        # Keep retries of offline events valid after a new plan is published.
+        source, plan_id, index = live.ref.split("-")
+        row = c.execute("SELECT content_json FROM plans WHERE student_id=? AND id=?",
+                        (student_id, int(plan_id))).fetchone()
+        valid = False
+        if row:
+            content = json.loads(row["content_json"])
+            entries = content.get("schedule" if source == "c" else "tasks", [])
+            if content.get("source") == "counselor" and int(index) < len(entries):
+                block = entries[int(index)]
+                if source == "c":
+                    days = ("دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه", "یکشنبه")
+                    valid = block[0] == days[live.day.weekday()] and block[3] == item.subject.strip()
+                else:
+                    valid = block["due"] == live.day.isoformat() and block["title"][:80] == item.subject.strip()
+        if not valid:
+            raise HTTPException(409, "plan_link_conflict")
+    return live.model_dump_json()
+
+
 class StudyActivityPayload(BaseModel):
+    live: LiveResult | None = None
     event_id: str = Field(min_length=16, max_length=100, pattern=r"^[a-zA-Z0-9_-]+$")
     subject: str = Field(min_length=1, max_length=80)
     activity_type: str
@@ -316,17 +352,18 @@ def sync_study_activities(
     try:
         accepted = []
         for item in payload.activities:
+            live = _live_result(c, student_id, item)
             c.execute(
                 """INSERT OR IGNORE INTO mobile_study_activities
                    (student_id,event_id,subject,activity_type,duration_minutes,
-                    test_count,client_created_at)
-                   VALUES(?,?,?,?,?,?,?)""",
+                    test_count,client_created_at,live_json)
+                   VALUES(?,?,?,?,?,?,?,?)""",
                 (student_id, item.event_id, item.subject.strip(), item.activity_type,
                  item.duration_minutes, item.test_count,
-                 item.created_at.astimezone(timezone.utc).isoformat()),
+                 item.created_at.astimezone(timezone.utc).isoformat(), live),
             )
             existing = c.execute(
-                """SELECT subject,activity_type,duration_minutes,test_count,client_created_at
+                """SELECT subject,activity_type,duration_minutes,test_count,client_created_at,live_json
                    FROM mobile_study_activities WHERE student_id=? AND event_id=?""",
                 (student_id, item.event_id),
             ).fetchone()
@@ -336,6 +373,7 @@ def sync_study_activities(
                 or existing["activity_type"] != item.activity_type
                 or existing["duration_minutes"] != item.duration_minutes
                 or existing["test_count"] != item.test_count
+                or existing["live_json"] != live
                 or existing["client_created_at"] != item.created_at.astimezone(timezone.utc).isoformat()
             ):
                 c.rollback()

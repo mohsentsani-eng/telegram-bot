@@ -1,10 +1,11 @@
+import json
 import hashlib
 import hmac
 import html
 import secrets
 import re
 from contextlib import closing
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Request, Form, HTTPException, Query
@@ -158,7 +159,7 @@ def dashboard(req: Request, missing_reports: bool = False):
     return _page("داشبورد مشاور", body, co)
 
 @router.get("/counselor/student/{student_id}", response_class=HTMLResponse)
-def student_page(req: Request, student_id: int, before: int | None = Query(None, ge=1, le=2**63 - 1)):
+def student_page(req: Request, student_id: int, live_week: date | None = None, before: int | None = Query(None, ge=1, le=2**63 - 1)):
     co = _guard(req)
     if not co: return RedirectResponse("/counselor/login", status_code=303)
     c = db.conn()
@@ -173,9 +174,20 @@ def student_page(req: Request, student_id: int, before: int | None = Query(None,
         (SELECT answer FROM daily_report_answers a WHERE a.report_id=dr.id AND a.question_key='stress') stress,
         (SELECT answer FROM daily_report_answers a WHERE a.report_id=dr.id AND a.question_key='motivation') motivation
         FROM daily_reports dr WHERE dr.student_id=? ORDER BY dr.report_date DESC LIMIT 45""", (student_id,)).fetchall()
+    selected = live_week or datetime.now(ZoneInfo("Asia/Tehran")).date()
+    if not 1900 <= selected.year <= 2200:
+        raise HTTPException(422, "invalid_week")
+    saturday = selected - timedelta(days=(selected.weekday()+2) % 7)
+    week_results = c.execute("""
+        SELECT json_extract(live_json, '$.ref') ref,json_extract(live_json, '$.day') day,
+               SUM(duration_minutes) minutes,SUM(test_count) tests,
+               SUM(json_extract(live_json, '$.answered')) answered
+        FROM mobile_study_activities WHERE student_id=? AND live_json!=''
+        AND json_extract(live_json, '$.day') BETWEEN ? AND ? GROUP BY ref,day""",
+        (student_id, saturday.isoformat(), (saturday + timedelta(days=6)).isoformat())).fetchall()
     mobile_reports = c.execute(
         """SELECT r.event_id,r.subject,r.activity_type,r.duration_minutes,r.test_count,
-                  r.client_created_at,f.message,q.topic
+                  r.client_created_at,r.live_json,f.message,q.topic
            FROM mobile_study_activities r
            JOIN student_counselor_assignments a
              ON a.student_id=r.student_id AND a.active=1 AND a.counselor_id=?
@@ -214,10 +226,18 @@ def student_page(req: Request, student_id: int, before: int | None = Query(None,
         "review": "درخواست کمک برای مرور",
         "plan": "درخواست تنظیم برنامه",
     }
+    def result_label(row):
+        if not row["live_json"]:
+            return "—"
+        live = json.loads(row["live_json"])
+        prefix = "مشاور" if live["ref"].startswith(("c-", "h-")) else "شخصی" if live["ref"] else "آزاد"
+        return (f"{prefix} · {_esc(live['topic'])} · {live['answered']} تشریحی"
+                f"<br>هدف · {live['minutes']} دقیقه، {live['tests']} تست، {live['written']} تشریحی")
+
     mrows = "".join(
         f"<tr><td>{_esc(r['client_created_at'])}</td><td>{_esc(r['subject'])}</td>"
         f"<td>{_esc(labels.get(r['activity_type']))}</td><td>{r['duration_minutes']}</td>"
-        f"<td>{r['test_count']}</td><td>{_esc(request_labels.get(r['topic'], ''))}<form method='post' action='/counselor/student/{student_id}/feedback'>"
+        f"<td>{r['test_count']}</td><td>{result_label(r)}</td><td>{_esc(request_labels.get(r['topic'], ''))}<form method='post' action='/counselor/student/{student_id}/feedback'>"
         f"<input type='hidden' name='event_id' value='{_esc(r['event_id'])}'>"
         f"<input type='hidden' name='csrf' value='{_esc(plan_token)}'>"
         f"<textarea name='message' aria-label='بازخورد برای {_esc(r['subject'])}' maxlength='1000' required>"
@@ -247,6 +267,26 @@ def student_page(req: Request, student_id: int, before: int | None = Query(None,
             + ("انجام شد" if task["completed"] else "در انتظار انجام")
             for task in plan["tasks"]
         )
+        progress = {(r["ref"], r["day"]): r for r in week_results}
+        plan_status += (f'<form method="get"><label>هفتهٔ برنامه زنده <input type="date" name="live_week" '
+                        f'value="{selected.isoformat()}"></label><button>نمایش هفته</button></form>'
+                        '<div style="overflow:auto"><table id="live-plan"><tr><th>روز</th><th>بازه</th>'
+                        '<th>درس و مبحث</th><th>دقیقه</th><th>تست</th><th>تشریحی</th><th>وضعیت</th></tr>')
+        for i, block in enumerate(plan["schedule"]):
+            day, start, end, subject = block[:4]
+            if day not in PLAN_DAYS or not isinstance(start, int) or not isinstance(end, int):
+                continue
+            topic, tests, written = block[4:7] if len(block) >= 7 else ("", 0, 0)
+            when = (saturday + timedelta(days=PLAN_DAYS.index(day))).isoformat()
+            result = progress.get((f"c-{plan['id']}-{i}", when))
+            goals = (end-start, tests, written)
+            actual = tuple(result[k] if result else 0 for k in ("minutes", "tests", "answered"))
+            status = "انجام شد" if all(a >= b for a,b in zip(actual,goals)) else "در جریان" if result else "در انتظار"
+            counts = "".join(f"<td>{a} از {b}</td>" for a,b in zip(actual,goals))
+            plan_status += (f"<tr><td>{day}<br>{when}</td><td dir='ltr'>{start//60:02}:{start%60:02} – "
+                            f"{end//60:02}:{end%60:02}</td><td>{_esc(subject)} · {_esc(topic)}</td>"
+                            f"{counts}<td>{status}</td></tr>")
+        plan_status += "</table></div>"
     equations = {
         "balance-1": "3x + 5 = 20", "brackets-1": "2(x − 4) = 12",
         "balance-2": "4x − 7 = 17", "brackets-2": "3(x + 2) = 21",
@@ -318,14 +358,14 @@ def student_page(req: Request, student_id: int, before: int | None = Query(None,
 <form method="post" action="/counselor/student/{student_id}/plan">
 <input type="hidden" name="csrf" value="{_esc(plan_token)}">
 <label>عنوان برنامه<input name="title" maxlength="100" required></label>
-<label>هر فعالیت در یک خط با قالب روز | شروع | پایان | درس
-<textarea name="schedule" maxlength="4000" required placeholder="شنبه | ۱۶:۰۰ | ۱۶:۴۵ | ریاضی"></textarea></label>
+<label>هر فعالیت در یک خط با قالب روز | شروع | پایان | درس و در صورت نیاز سه ستون مبحث | تست | تشریحی
+<textarea name="schedule" maxlength="4000" required placeholder="شنبه | ۱۶:۰۰ | ۱۶:۴۵ | ریاضی | معادله | ۱۲ | ۳"></textarea></label>
 <p class="muted">بازه‌ها به ترتیب هفته مرتب می‌شوند. بازه‌های یک روز نباید هم‌پوشانی داشته باشند.</p>
 <label>تکلیف‌ها (اختیاری)، هر خط: تاریخ میلادی | شرح
 <textarea name="tasks" maxlength="4000" placeholder="2026-12-09 | حل تمرین‌های معادله"></textarea></label>
 <label>پیشنهاد قابل اشتراک با خانواده (اختیاری)<textarea name="family_advice" maxlength="500"></textarea></label>
 <button>انتشار برنامه</button></form></div>
-<h3 id="apex-reports">گزارش‌های Apex360</h3><table><tr><th>زمان (UTC)</th><th>درس</th><th>فعالیت</th><th>دقیقه</th><th>تست</th><th>بازخورد دانش‌آموز</th></tr>{mrows or '<tr><td colspan="6">هنوز گزارشی دریافت نشده است.</td></tr>'}</table>
+<h3 id="apex-reports">گزارش‌های Apex360</h3><table><tr><th>زمان (UTC)</th><th>درس</th><th>فعالیت</th><th>دقیقه</th><th>تست</th><th>برنامه و تشریحی</th><th>بازخورد دانش‌آموز</th></tr>{mrows or '<tr><td colspan="7">هنوز گزارشی دریافت نشده است.</td></tr>'}</table>
 <h3>یادداشت‌های اخیر</h3><ul>{nrows or '<li>یادداشتی ثبت نشده است.</li>'}</ul>
 <h3>پیگیری‌های باز</h3><table><tr><th>نوع</th><th>اولویت</th><th>زمان</th><th>یادداشت</th><th>عملیات</th></tr>{furows or '<tr><td colspan="5">پیگیری بازی وجود ندارد.</td></tr>'}</table>
 <h3>گزارش‌های روزانه</h3><table><tr><th>تاریخ</th><th>ساعت</th><th>اجرای برنامه</th><th>تمرین</th><th>مشکل اصلی</th><th>حال روحی</th><th>استرس</th><th>انگیزه</th><th>وضعیت</th></tr>{rrows or '<tr><td colspan="9">گزارشی ثبت نشده است.</td></tr>'}</table>
@@ -464,9 +504,15 @@ def publish_plan(req: Request, student_id: int, title: str = Form(..., max_lengt
         if not line.strip():
             continue
         fields = [value.strip() for value in line.split("|")]
-        if len(fields) != 4:
+        if len(fields) not in (4, 7):
             raise HTTPException(422, "invalid_plan_row")
-        day, start, end, subject = fields
+        day, start, end, subject = fields[:4]
+        extra = []
+        if len(fields) == 7:
+            counts = [v.translate(PLAN_DIGITS) or "0" for v in fields[5:]]
+            if len(fields[4]) > 100 or any(not re.fullmatch(r"[0-9]{1,4}", v) or int(v)>1000 for v in counts):
+                raise HTTPException(422, "invalid_plan_goals")
+            extra = [fields[4], *map(int, counts)]
         day = "سه‌شنبه" if day == "سه شنبه" else day
         start, end = start.translate(PLAN_DIGITS), end.translate(PLAN_DIGITS)
         if (day not in PLAN_DAYS or not 1 <= len(subject) <= 80
@@ -475,7 +521,7 @@ def publish_plan(req: Request, student_id: int, title: str = Form(..., max_lengt
             raise HTTPException(422, "invalid_plan_row")
         start_hour, start_minute = map(int, start.split(":"))
         end_hour, end_minute = map(int, end.split(":"))
-        blocks.append([day, 60 * start_hour + start_minute, 60 * end_hour + end_minute, subject])
+        blocks.append([day, 60 * start_hour + start_minute, 60 * end_hour + end_minute, subject, *extra])
     if not title.strip() or not 1 <= len(blocks) <= 60:
         raise HTTPException(422, "invalid_plan")
     blocks.sort(key=lambda block: (PLAN_DAYS.index(block[0]), block[1]))

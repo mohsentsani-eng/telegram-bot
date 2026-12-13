@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 from . import db
 
-TARGET_VERSION = 15
+TARGET_VERSION = 16
 
 
 def backup_before_migration():
@@ -547,6 +547,11 @@ def migrate():
             starts_at TEXT NOT NULL,
             PRIMARY KEY (assignment_id, starts_at)
         )""")
+
+    if current < 16:
+        fields = {r[1] for r in c.execute("PRAGMA table_info(mobile_study_activities)")}
+        if "live_json" not in fields:
+            c.execute("ALTER TABLE mobile_study_activities ADD COLUMN live_json TEXT NOT NULL DEFAULT ''")
 
     c.execute("INSERT OR REPLACE INTO schema_migrations(version, applied_at) VALUES(?,CURRENT_TIMESTAMP)", (TARGET_VERSION,))
     c.commit()
