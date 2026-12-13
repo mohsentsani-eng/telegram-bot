@@ -3,9 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import '../services/live_plan.dart';
 import '../services/live_pdf.dart';
-import '../services/plan_reminders.dart';
+import 'lesson_time.dart';
 import '../theme/apex_components.dart';
-import '../theme/day_timeline.dart' show clockLabel;
 
 typedef CommitWeek = Future<bool> Function(WeekChange);
 
@@ -571,60 +570,28 @@ class _LessonEditorState extends State<_LessonEditor> {
   late final duration = TextEditingController(text: fa(seed?.minutes ?? 45));
   late final tests = TextEditingController(text: fa(seed?.tests ?? 0));
   late final written = TextEditingController(text: fa(seed?.written ?? 0));
-  late final start = TextEditingController(
-      text: seed?.start == null ? '' : clockLabel(seed!.start!));
-  late final end = TextEditingController(
-      text:
-          seed?.start == null ? '' : clockLabel(seed!.start! + seed!.minutes));
+  late int? from = seed?.start;
   late final repeats = <int>{widget.day};
   String? error;
   int parse(TextEditingController t) =>
       int.tryParse(latinDigits(t.text.trim())) ?? -1;
-  int? get from => clockMinute(start.text);
   @override
   void dispose() {
-    for (final t in [
-      subject,
-      topic,
-      notes,
-      duration,
-      tests,
-      written,
-      start,
-      end
-    ]) {
+    for (final t in [subject, topic, notes, duration, tests, written]) {
       t.dispose();
     }
     super.dispose();
   }
 
-  void adjust(TextEditingController changed) {
-    if (from == null) {
-      if (changed == start && start.text.isEmpty) end.clear();
-      return;
-    }
-    if (changed == end) {
-      final until = clockMinute(end.text);
-      if (until != null) duration.text = fa((until - from!) % 1440);
-    } else if (parse(duration) > 0) {
-      end.text = clockLabel(from! + parse(duration));
-    }
-  }
-
   void submit() {
     final length = parse(duration);
     final test = parse(tests), count = parse(written);
-    final until = clockMinute(end.text);
     String? warning;
     if (subject.text.trim().isEmpty)
       warning = 'نام درس را وارد کن.';
     else if (length < 1 || length > 600)
       warning = 'مدت را بین ۱ تا ۶۰۰ دقیقه وارد کن.';
-    else if ((start.text.isNotEmpty || end.text.isNotEmpty) &&
-        (from == null || until != (from! + length) % 1440)) {
-      warning =
-          'ساعت شروع و پایان را به شکل ۱۶:۳۰ وارد کن یا هر دو را خالی بگذار.';
-    } else if (test < 0 || test > 1000 || count < 0 || count > 1000)
+    else if (test < 0 || test > 1000 || count < 0 || count > 1000)
       warning = 'تعداد را بین ۰ تا ۱۰۰۰ وارد کن.';
     if (warning != null) {
       setState(() => error = warning);
@@ -655,29 +622,20 @@ class _LessonEditorState extends State<_LessonEditor> {
     final today = r?.day == dayKey(DateTime.now());
     final date = widget.grid.dates[widget.day];
     Widget field(String name, TextEditingController t,
-            {bool number = false, bool time = false, int max = 100}) =>
+            {bool number = false, int max = 100}) =>
         TextField(
             key: ValueKey(name),
             controller: t,
             readOnly: !canEdit,
-            keyboardType: number
-                ? TextInputType.number
-                : time
-                    ? TextInputType.datetime
-                    : TextInputType.text,
-            textDirection: time ? TextDirection.ltr : null,
-            maxLength: number
-                ? 4
-                : time
-                    ? 5
-                    : max,
+            keyboardType: number ? TextInputType.number : TextInputType.text,
+            maxLength: number ? 4 : max,
             decoration: InputDecoration(
                 labelText: name,
-                hintText: time ? '۱۶:۳۰' : null,
                 counterText: '',
                 contentPadding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 14)),
-            onChanged: (v) => adjust(t));
+            onChanged:
+                t == duration ? (_) => setState(() => error = null) : null);
     Widget line(List<Widget> children) => Padding(
         padding: const EdgeInsets.only(bottom: 13),
         child: Row(children: [
@@ -722,11 +680,17 @@ class _LessonEditorState extends State<_LessonEditor> {
                   ],
                   const SizedBox(height: 14),
                   line([field('درس', subject, max: 80), field('مبحث', topic)]),
-                  line([
-                    field('شروع', start, time: true),
-                    field('پایان', end, time: true),
-                    field('دقیقه', duration, number: true)
-                  ]),
+                  LessonTime(
+                      start: from,
+                      minutes: parse(duration),
+                      onChanged: !canEdit
+                          ? null
+                          : (value, length) => setState(() {
+                                from = value;
+                                if (length >= 0) duration.text = fa(length);
+                                error = null;
+                              })),
+                  line([field('دقیقه', duration, number: true)]),
                   line([
                     field('تعداد تست', tests, number: true),
                     field('تشریحی', written, number: true)

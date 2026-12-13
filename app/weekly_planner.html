@@ -13,6 +13,9 @@
 #weekEdit{max-width:min(490px,87vw);padding:20px;border:0;border-radius:16px;color:#14354e}
 #weekEdit::backdrop{background:#14354e65}
 #weekEdit .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px}
+#weekEdit .clock{display:flex;align-items:center;gap:4px;direction:ltr}
+#weekEdit .clock select{min-width:0;padding:10px 4px;font-size:16px;margin:4px 0}
+@media(max-width:420px){#weekEdit .clockField{grid-column:1/-1}}
 #weekEdit input[type=checkbox]{width:auto;margin-left:4px}
 #weekEdit .soft,#planner .soft{background:#e5f1ff;color:#1557b0}
 #weekEdit input{margin-bottom:5px}
@@ -37,11 +40,13 @@
 <div class="fields">
 <label>درس<input name="subject" required maxlength="80"></label>
 <label>مبحث<input name="topic" maxlength="100"></label>
-<label>شروع<input name="start" type="time" required></label>
-<label>پایان<input name="end" type="time" required></label>
-<label>مدت (دقیقه)<input name="lengthMinutes" type="number" min="1" max="1439" required></label>
-<label>تعداد تست<input name="tests" type="number" min="0" max="1000" required></label>
-<label>تشریحی<input name="written" type="number" min="0" max="1000" required></label>
+<div class="clockField">شروع<div class="clock"><select name="startHour" aria-label="ساعت شروع"></select>:
+<select name="startMinute" aria-label="دقیقه شروع"></select></div></div>
+<div class="clockField">پایان<div class="clock"><select name="endHour" aria-label="ساعت پایان"></select>:
+<select name="endMinute" aria-label="دقیقه پایان"></select></div></div>
+<label>مدت (دقیقه)<input name="lengthMinutes" inputmode="numeric" maxlength="4" required></label>
+<label>تعداد تست<input name="tests" inputmode="numeric" maxlength="4" required></label>
+<label>تشریحی<input name="written" inputmode="numeric" maxlength="4" required></label>
 <label>توضیحات<input name="notes" maxlength="240"></label></div>
 <div class="bar" id="repeats"></div>
 <div id="weekError" role="alert"></div>
@@ -59,8 +64,37 @@ addEventListener('DOMContentLoaded',()=>{
   const field=name=>form.elements.namedItem(name);
   const template=document.querySelector('textarea[name=schedule]');
   const clock=m=>[Math.floor(m/60),m%60].map(v=>String(v).padStart(2,'0')).join(':');
-  const minutes=v=>v?Number(v.split(':')[0])*60+Number(v.split(':')[1]):NaN;
+  const number=name=>{
+    const digits=field(name).value.trim().replace(/[۰-۹٠-٩]/g,c=>String(c.charCodeAt(0)%16));
+    return /^\d+$/.test(digits)?Number(digits):NaN;
+  };
   const fa=v=>String(v).replace(/\d/g,x=>'۰۱۲۳۴۵۶۷۸۹'[+x]);
+  const duration=field('lengthMinutes');
+  const readClock=name=>Number(field(name+'Hour').value)*60+Number(field(name+'Minute').value);
+  function setClock(name,total){
+    field(name+'Hour').value=Math.floor(total/60);
+    field(name+'Minute').value=total%60;
+  }
+  const error=v=>el('weekError').textContent=v;
+  const timeError='پایان باید پس از شروع و در همین روز باشد.';
+  for(const name of ['start','end']){
+    for(const [part,count] of [['Hour',24],['Minute',60]]){
+      const select=field(name+part);
+      for(let n=0;n<count;n++)select.add(new Option(fa(String(n).padStart(2,'0')),n));
+      select.onchange=()=>{
+        const length=readClock('end')-readClock('start');
+        duration.value=length>0?fa(length):'';
+        error(length>0?'':timeError);
+      };
+    }
+  }
+  duration.oninput=()=>{
+    const length=number('lengthMinutes'),end=readClock('start')+length;
+    if(!(length>0))return error('مدت را به دقیقه وارد کنید.');
+    if(end>=1440)return error(timeError);
+    setClock('end',end);
+    error('');
+  };
   const key=(d,i)=>d+'-'+i, grid=new Map();
   let total=4,d,i,paste=null;
   for(const item of data.cells){
@@ -130,8 +164,8 @@ addEventListener('DOMContentLoaded',()=>{
     const x=existing??paste?.item??{subject:'',topic:'',start:480,end:525,tests:0,written:0,notes:''};
     el('lessonHeading').textContent=days[d]+' · نوبت '+fa(n+1);
     for(const k of ['subject','topic','notes','written','tests'])field(k).value=x[k];
-    field('start').value=clock(x.start);field('end').value=clock(x.end);
-    field('lengthMinutes').value=x.end-x.start;
+    setClock('start',x.start);setClock('end',x.end);
+    duration.value=fa(x.end-x.start);
     for(const action of ['copyLesson','moveLesson','removeLesson'])el(action).hidden=!existing;
     el('repeats').replaceChildren('تکرار');
     for(let day=0;day<7;day++){
@@ -143,19 +177,13 @@ addEventListener('DOMContentLoaded',()=>{
     el('weekError').textContent='';
     modal.showModal();
   }
-  field('start').oninput=field('lengthMinutes').oninput=()=>{
-    const end=minutes(field('start').value)+Number(field('lengthMinutes').value);
-    field('end').value=end<1440?clock(end):'';
-  };
-  field('end').oninput=()=>field('lengthMinutes').value=minutes(field('end').value)-minutes(field('start').value);
   form.onsubmit=e=>{
     e.preventDefault();
-    const x={start:minutes(field('start').value),end:minutes(field('end').value),
-      tests:Number(field('tests').value),written:Number(field('written').value)};
+    const x={start:readClock('start'),end:readClock('end'),tests:number('tests'),written:number('written')};
     for(const k of ['subject','topic','notes'])x[k]=field(k).value.trim();
-    const error=v=>el('weekError').textContent=v;
+    if(![x.tests,x.written].every(v=>v>=0&&v<=1000))return error('تعداد را بین ۰ تا ۱۰۰۰ وارد کنید.');
     if(!x.subject||[x.subject,x.topic,x.notes].some(v=>v.includes('|')))return error('درس را وارد کنید و از نویسهٔ | استفاده نکنید.');
-    if(x.end<=x.start)return error('پایان باید پس از شروع باشد.');
+    if(x.end<=x.start||x.end-x.start!==number('lengthMinutes'))return error(timeError);
     const chosen=[...el('repeats').querySelectorAll('input:checked')].map(v=>Number(v.value));
     const draft=new Map(grid);
     if(paste?.move)draft.delete(key(paste.item.day,paste.item.row));

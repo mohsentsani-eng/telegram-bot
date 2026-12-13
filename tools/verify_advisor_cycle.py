@@ -97,9 +97,26 @@ def run():
         column=(now.weekday()+2)%7
         matrix.locator(f'[data-cell="{column}-1"]').click()
         editor=advisor.locator('#editLesson')
-        for field_name,value in dict(subject='ریاضی',topic='معادله',tests='12',written='4',notes='Fixture notes',
-                              start=f'{now.hour:02}:00',end=end).items():
-            editor.locator(f'[name={field_name}]').fill(value)
+        def field(name):
+            return editor.locator(f'[name={name}]')
+        def pick(name,hour,minute):
+            field(name+'Hour').select_option(str(hour))
+            field(name+'Minute').select_option(str(minute))
+        for name,value in dict(subject='ریاضی',topic='معادله',tests='۱۲',written='4',notes='Fixture notes').items():
+            field(name).fill(value)
+        assert field('startHour').locator('option').count() == 24
+        assert field('endMinute').locator('option').count() == 60
+        pick('start',16,10)
+        pick('end',16,50)
+        assert field('lengthMinutes').input_value() == '۴۰'
+        for value in ('۶۰', '60'):
+            field('lengthMinutes').fill(value)
+            assert [field('end'+k).input_value() for k in ('Hour','Minute')]==['17','10']
+        field('lengthMinutes').fill('۹۰۰')
+        editor.get_by_text('ذخیره در جدول').click()
+        assert 'همین روز' in advisor.locator('#weekError').inner_text()
+        pick('start',now.hour,0)
+        pick('end',*map(int,end.split(':')))
         editor.get_by_text('ذخیره در جدول').click()
         assert 'معادله' in matrix.inner_text()
         # Copy and move the draft across days, then publish only the original.

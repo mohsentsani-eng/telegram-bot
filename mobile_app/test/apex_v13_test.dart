@@ -176,8 +176,30 @@ void main() {
     await cell(0,0);
     await field('درس','شیمی');
     await field('مبحث','پیوند');
-    await field('شروع','۱۶:۱۰');
-    await field('پایان','۱۶:۵۰');
+    Future<void> choose(String key,int hour,int minute)async{
+      await tap(find.byKey(ValueKey(key)));
+      for(final (label,value) in [('ساعت',hour),('دقیقه',minute)]){
+        final wheel=find.descendant(of:find.byKey(ValueKey('clock-$label')),matching:find.byType(ListWheelScrollView));
+        final scroll=tester.widget<ListWheelScrollView>(wheel);
+        (scroll.controller! as FixedExtentScrollController).jumpToItem(value);
+      }
+      await tester.pumpAndSettle();
+      await tap(find.text('تأیید ساعت'));
+    }
+    await choose('شروع',16,10);
+    expect(find.text('۱۶:۵۵'),findsOneWidget);
+    await choose('پایان',16,10);
+    expect(find.textContaining('بعد از شروع انتخاب کن'),findsOneWidget);
+    await tap(find.text('لغو'));
+    await choose('پایان',16,50);
+    expect(tester.widget<TextField>(find.byKey(const ValueKey('دقیقه'))).controller!.text,'۴۰');
+    await field('دقیقه','۶۰');
+    expect(find.text('۱۷:۱۰'),findsOneWidget);
+    await field('دقیقه','40');
+    expect(find.text('۱۶:۵۰'),findsOneWidget);
+    await tap(find.byKey(const ValueKey('پایان')));
+    await tap(find.text('لغو'));
+    expect(find.text('۱۶:۵۰'),findsOneWidget);
     await field('تعداد تست','۱۲');
     await field('تشریحی','۳');
     await field('توضیحات','مرور فصل');

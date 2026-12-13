@@ -1,6 +1,7 @@
 import 'dart:async';
 import '../services/live_plan.dart';
 import 'live_plan_sheet.dart';
+import 'lesson_time.dart';
 import '../services/plan_reminders.dart';
 import '../theme/apex_motion.dart';
 import 'advisor_screen.dart';
@@ -383,7 +384,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
 
   Future<void> addTask() async {
     final name = taskController.text.trim();
-    if (name.isEmpty || invalidTaskDuration) {
+    if (name.isEmpty || invalidTaskDuration || (_startMinute!=null && plannedMinutes<1)) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(
         name.isEmpty
@@ -1192,16 +1193,18 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
                 ),
               ),
               const SizedBox(height: 8),
-              ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.schedule),
-                title: Text(_startMinute == null ? 'ساعت شروع (اختیاری)' : 'شروع در ${fa(TimeOfDay(hour: _startMinute! ~/ 60, minute: _startMinute! % 60).format(context))}'),
-                subtitle: const Text('با انتخاب ساعت، یادآوری‌های این نوبت تنظیم می‌شوند.'),
-                trailing: _startMinute == null ? null : IconButton(tooltip: 'حذف ساعت', icon: const Icon(Icons.close),
-                  onPressed: () => setState(() => _startMinute = null)),
-                onTap: () async {
-                  final picked = await showTimePicker(context: context, initialTime: _startMinute == null ? TimeOfDay.now()
-                    : TimeOfDay(hour: _startMinute! ~/ 60, minute: _startMinute! % 60));
-                  if (picked != null && mounted) setState(() => _startMinute = picked.hour * 60 + picked.minute);
+              LessonTime(
+                start: _startMinute,
+                minutes: invalidTaskDuration ? -1 : plannedMinutes,
+                onChanged: (start, duration) => setState(() {
+                  _startMinute = start;
+                  if (duration >= 0) {
+                    plannedMinutes = duration;
+                    invalidTaskDuration = false;
+                    planFormVersion++;
+                  }
                 }),
+              ),
               MinuteChoices(
                 selected: plannedMinutes,
                 onSelect: (value) => setState(() {
@@ -1269,7 +1272,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
                 label: Text('تاریخ برنامه · ${persianDate(selectedDay)}'),
               ),
               FilledButton(
-                onPressed: invalidTaskDuration||_goalTests>1000||_goalWritten>1000 ? null : addTask,
+                onPressed: invalidTaskDuration||(_startMinute!=null && plannedMinutes<1)||_goalTests>1000||_goalWritten>1000 ? null : addTask,
                 child: Text(
                   editingTaskIndex == null
                       ? 'افزودن به برنامه'
