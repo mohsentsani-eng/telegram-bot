@@ -53,6 +53,7 @@ Future<Uint8List> planPdf(Map<DateTime, List<LiveRow>> days,
                   ink: ink ?? (header ? PdfColors.white : navy))));
   String pair(int actual, int goal) => fa('$actual / $goal');
   if (days.length == 7) {
+    final totals=PlanTotals(all);
     final week = WeekMatrix(days, minimum: minimum);
     final dates = week.dates;
     final page = PdfPageFormat.a4.landscape;
@@ -70,28 +71,24 @@ Future<Uint8List> planPdf(Map<DateTime, List<LiveRow>> days,
     ];
     pw.Widget block(LiveRow? r) {
       if (r == null) return pw.SizedBox(height: 91);
-      final active = r.active || r.missingTime;
-      final ink = r.complete
-          ? teal
-          : active
-              ? orange
-              : blue;
-      final bg = r.complete
-          ? const PdfColor.fromInt(0xffe6f9f2)
-          : active
-              ? const PdfColor.fromInt(0xfffff2e3)
-              : frost;
+      final (ink,bg)=switch(r.state){
+        LessonState.done=>(const PdfColor.fromInt(0xff08723c),const PdfColor.fromInt(0xffe6f9ee)),
+        LessonState.partial=>(orange,const PdfColor.fromInt(0xfffff2e3)),
+        LessonState.overdue=>(const PdfColor.fromInt(0xffae2433),const PdfColor.fromInt(0xffffe8e9)),
+        LessonState.free=>(navy,PdfColors.grey100),
+        LessonState.upcoming=>(blue,frost),
+      };
       return pw.Container(
           padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 5),
           color: bg,
           child: pw.Column(children: [
             label(liveTime(r),
                 size: 9, ltr: r.start != null, strong: true, ink: ink),
-            label(fa(r.title), strong: true, size: 9),
+            label(r.archived?'سابقهٔ مطالعه':fa(r.title), strong: true, size: 9),
             label(fa('${r.studied} از ${r.minutes} دقیقه'), size: 9),
             label(fa('${r.solved} از ${r.tests} تست'), size: 9),
             label(fa('${r.answered} از ${r.written} تشریحی'), size: 9),
-            label('${r.source} · ${r.status}', size: 8, strong: true, ink: ink)
+            label(fa('${r.source} · ${r.summary}'), size: 8, strong: true, ink: ink)
           ]));
     }
 
@@ -134,6 +131,7 @@ Future<Uint8List> planPdf(Map<DateTime, List<LiveRow>> days,
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
                   label(fa('${ctx.pageNumber} / ${ctx.pagesCount}'), ltr: true),
+                  label(fa('تکلیف کامل ${totals.completedCount} از ${totals.plannedCount} · ${totals.breakdown}'),size:9),
                   label('فراتر از مطالعه، به سوی رشد', ink: teal)
                 ]),
         build: (_) => [
@@ -170,7 +168,7 @@ Future<Uint8List> planPdf(Map<DateTime, List<LiveRow>> days,
           decoration: pw.BoxDecoration(
               color: index++ % 2 == 0 ? frost : PdfColors.white),
           children: [
-            cell(r.status, ink: r.complete ? teal : blue),
+            cell(fa(r.summary), ink: r.complete ? teal : blue),
             cell(pair(r.answered, r.written), ltr: true),
             cell(pair(r.solved, r.tests), ltr: true),
             cell(pair(r.studied, r.minutes), ltr: true),

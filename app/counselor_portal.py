@@ -161,7 +161,8 @@ def dashboard(req: Request, missing_reports: bool = False):
 
 def _active_lesson(student, lesson, day):
     # Filter the display only. Do not renumber immutable schedule references.
-    if day and day < datetime.now(ZoneInfo("Asia/Tehran")).date().isoformat():
+    today = datetime.now(ZoneInfo("Asia/Tehran")).date()
+    if day and day < (today - timedelta(days=(today.weekday()+2)%7)).isoformat():
         return True
     grade = re.sub(r"^پایه\s*", "", (student["grade"] or "").translate(PLAN_DIGITS).strip()).split(" ")[0]
     grades = ("اول", "دوم", "سوم", "چهارم", "پنجم", "ششم", "هفتم", "هشتم", "نهم", "دهم", "یازدهم", "دوازدهم")
@@ -170,9 +171,12 @@ def _active_lesson(student, lesson, day):
         return True
     def clean(name):
         return re.sub(r"[\s‌ـ\u064B-\u065F\u200E\u200F]", "", name.replace("ي","ی").replace("ك","ک"))
-    title = re.split(r"[·:،|–—(\-/]|\s+(?:فصل|درس|مبحث|پایه)\s+", lesson)[0]
-    key = re.sub(r"(?:[۱-۹1-9]|هفتم|هشتم|نهم|دهم|یازدهم|دوازدهم)$","",clean(title))
+    lesson = re.sub(r"^(?:درس|مرور|مطالعهٔ?)\s+", "", lesson.strip())
+    title = re.split(r"[·:،|–—(؛\-/]|\s+(?:فصل|درس|مبحث|پایه)\s+", lesson)[0]
+    key = re.sub(r"(?:[۰-۹0-9٠-٩]+|هفتم|هشتم|نهم|دهم|یازدهم|دوازدهم)$","",clean(title))
     if level >= 10 and key in {"علوم","علومعمومی","علومتجربی","مطالعاتاجتماعی","اجتماعی","مطالعات","علومپایه","پیامهایآسمان","کاروفناوری","هدیههایآسمان"}:
+        return False
+    if level >= 10 and re.match(r"^(?:مطالعاتاجتماعی|اجتماعی|علومعمومی)(?:هفتم|هشتم|نهم|دهم|یازدهم|دوازدهم|متوسطه|تست|صفحه|پایه|فصل|درس)", key):
         return False
     track = clean(student["track"] or "")
     key = {"زیست":"زیستشناسی","گسسته":"ریاضیاتگسسته","فنونادبی":"علوموفنونادبی"}.get(key,key)
@@ -365,7 +369,8 @@ def student_page(req: Request, student_id: int, live_week: date | None = None, b
                   f"&assignment={s['assignment_id']}")
     planner = Path(__file__).with_name("weekly_planner.html").read_text(encoding="utf-8").replace(
         "__DATA__", _esc(json.dumps({"status":status_url,"cells":cells,"days":PLAN_DAYS,"label":week_label,"historical":historical}, ensure_ascii=False)))
-    old_tasks = "\n".join(f"{v['due']} | {v['title']}" for v in plan["tasks"]) if plan else ""
+    old_tasks = "\n".join(f"{v['due']} | {v['title']}" for v in plan["tasks"]
+                          if _active_lesson(s,v["title"],v["due"])) if plan else ""
     equations = {
         "balance-1": "3x + 5 = 20", "brackets-1": "2(x − 4) = 12",
         "balance-2": "4x − 7 = 17", "brackets-2": "3(x + 2) = 21",

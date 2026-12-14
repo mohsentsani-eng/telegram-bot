@@ -80,6 +80,8 @@ class ApexDashboard extends StatelessWidget {
                   Text('سلام، $studentName',maxLines:1,overflow:TextOverflow.ellipsis,
                     style: theme.textTheme.headlineSmall?.copyWith(fontSize:21)),
                   const SizedBox(height:4),
+                  if(planned>0 && momentum.todayMinutes!=minutes)
+                    Text(fa('کل مطالعهٔ امروز ${momentum.todayMinutes} دقیقه'),style:theme.textTheme.labelLarge),
                   Text(planned>0?'هدف امروز  ·  ${fa(minutes)} از ${fa(target)} دقیقه':'مطالعهٔ امروز · ${fa(momentum.todayMinutes)} دقیقه',
                     style: theme.textTheme.labelLarge),
                   Align(alignment:AlignmentDirectional.centerStart,child:Container(
@@ -784,19 +786,21 @@ class _StudyReportChartsState extends State<StudyReportCharts> {
     };
     final bucketLength = (span / 7).ceil();
     final count = (span / bucketLength).ceil();
-    final first = today.subtract(Duration(days: span - 1));
+    final first = _period==_ReportPeriod.week ? weekStart(today) : shiftDay(today,1-span);
     final minutes = List<int>.filled(count, 0);
     final tests = List<int>.filled(count, 0);
     for (final entry in entries) {
-      final position = _calendarDay(entry.day).difference(first).inDays;
-      if (position < 0) continue;
+      final day=_calendarDay(entry.day);
+      final position = DateTime.utc(day.year,day.month,day.day)
+          .difference(DateTime.utc(first.year,first.month,first.day)).inDays;
+      if (position < 0 || position >= span) continue;
       final index = position ~/ bucketLength;
       minutes[index] += entry.minutes;
       tests[index] += entry.tests;
     }
     String labelAt(int index) {
       final offset = math.min(span - 1, (index + 1) * bucketLength - 1);
-      final date = Jalali.fromDateTime(first.add(Duration(days: offset)));
+      final date = Jalali.fromDateTime(shiftDay(first,offset));
       return _period == _ReportPeriod.week
           ? '${date.day}'
           : '${date.month}/${date.day}';
@@ -823,6 +827,9 @@ class _StudyReportChartsState extends State<StudyReportCharts> {
               ),
           ],
         ),
+        if(_period==_ReportPeriod.week)
+          Text('این هفته · شنبه تا جمعه · کل مطالعه با زمان آزاد',
+            textAlign:TextAlign.center,style:Theme.of(context).textTheme.bodySmall),
         if (bucketLength > 1)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),

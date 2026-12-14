@@ -48,8 +48,8 @@ void main() {
           })
         : SignedInDashboard(onLoggedOut: () {}),
     )));
-    Future<void> waitWidget(Finder target, {int minimum = 1}) async {
-      for (var i = 0; i < (pilot ? 200 : 80); i++) {
+    Future<void> waitWidget(Finder target, {int minimum = 1, int limit=80}) async {
+      for (var i = 0; i < (pilot ? 200 : limit); i++) {
         await tester.pump(const Duration(milliseconds: 100));
         if (target.evaluate().length >= minimum) return;
       }
@@ -151,6 +151,10 @@ void main() {
     await tester.enterText(fields.at(2), '6');
     await tester.enterText(fields.at(3), '۳');
     await click('ذخیره روی گوشی');
+    await waitWidget(find.textContaining('در صف ارسال'));
+    final justSaved=(await store.read(id)).single;
+    expect(justSaved['live']['answered'],3);
+    expect(justSaved['duration_minutes'],31);
     await waitWidget(find.textContaining('۳ تشریحی'));
     await tester.pumpWidget(const SizedBox.shrink());
     await expectLater(auth.syncStudyActivities(id, store), throwsException);
@@ -165,7 +169,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: SignedInDashboard(onLoggedOut: () {})));
     await click('برنامه من');
     await waitWidget(find.text('برنامهٔ هفتگی'));
-    await waitWidget(find.text('۳/۴'));
+    await waitWidget(find.text('۳ از ۴ تشریحی'));
     await click('جمع هفته');
     await waitWidget(find.text('کل هفته'));
     expect(find.text('۳ از ۴'),findsAtLeastNWidgets(2));
@@ -178,13 +182,20 @@ void main() {
     expect((await store.read(id)).single['sync_state'], 'synced');
     await File('$path/report-synced').create();
     await waitFor('feedback-issued');
+    await tester.pumpWidget(MaterialApp(home: SignedInDashboard(onLoggedOut: () {})));
+    await click('برنامه من');
+    await waitWidget(find.text('۳ از ۴ تشریحی'));
+    await click('۳ از ۴ تشریحی');
+    await click('بازخورد مشاور');
+    await waitWidget(find.text('Fixture teacher feedback'),limit:180);
+    await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(MaterialApp(home: AdvisorScreen(auth: auth, studentId: id, onPlan: () {})));
     await waitWidget(find.text('Synthetic student reply'));
     // The local thread can render before the server's receipt arrives.
     await waitWidget(find.text('خوانده شد'), minimum: 2);
     expect(find.text('خوانده شد'), findsNWidgets(2));
     await click('بازخوردهای مشاور');
-    await waitWidget(find.text('Fixture teacher feedback'));
+    await waitWidget(find.text('Fixture teacher feedback'),limit:180);
     await tester.pumpWidget(const SizedBox.shrink());
   }, timeout: const Timeout(Duration(minutes: 2)));
 }

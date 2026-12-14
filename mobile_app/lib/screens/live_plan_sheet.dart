@@ -21,7 +21,7 @@ class LivePlanSheet extends StatefulWidget {
       required this.onReport,
       required this.onFocus,
       required this.onEdit,
-      required this.onAdvisor});
+      this.onFeedback, required this.onAdvisor});
   final Map<DateTime, List<LiveRow>> days;
   final DateTime anchor;
   final bool weekly;
@@ -30,6 +30,7 @@ class LivePlanSheet extends StatefulWidget {
   final Future<void> Function(int) onAdd;
   final void Function(DateTime, bool) onChange;
   final VoidCallback onNew, onAdvisor;
+  final ValueChanged<LiveRow>? onFeedback;
   final ValueChanged<LiveRow> onFocus, onReport, onEdit;
   @override
   State<LivePlanSheet> createState() => _LivePlanSheetState();
@@ -120,7 +121,7 @@ class _LivePlanSheetState extends State<LivePlanSheet> {
           change: widget.change,
           onAdd: widget.onAdd,
           focus: widget.onFocus,
-          report: widget.onReport,
+          report: widget.onReport,onAdvisor:widget.onAdvisor,onFeedback:widget.onFeedback,
           exporting: exporting,
           onExport: (i) => export(i == 2, preview: i == 0),
           onDay: (date) => widget.onChange(date, false),
@@ -129,12 +130,11 @@ class _LivePlanSheetState extends State<LivePlanSheet> {
     final theme = Theme.of(context), c = theme.colorScheme;
     final first = days.keys.first, last = days.keys.last, now = DateTime.now();
     final selected = widget.anchor, weekly = widget.weekly;
-    int sum(int Function(LiveRow) value) =>
-        all.fold(0, (total, r) => total + value(r));
-    final goal = sum((r) => r.minutes), studied = sum((r) => r.studied);
+    final totals=PlanTotals(all);
+    final goal=totals.minutes, studied=totals.studied;
     void move(int delta) =>
         widget.onChange(shiftDay(selected, delta * (weekly ? 7 : 1)), weekly);
-    final fraction = goal > 0 ? (studied / goal).clamp(0.0, 1.0) : 0.0;
+    final fraction = goal > 0 ? (totals.credited / goal).clamp(0.0, 1.0) : 0.0;
     Widget metric(String name, int actual, int target) =>
         Column(mainAxisSize: MainAxisSize.min, children: [
           Text(name, style: theme.textTheme.bodySmall),
@@ -205,10 +205,11 @@ class _LivePlanSheetState extends State<LivePlanSheet> {
                 runSpacing: 6,
                 children: [
                   metric('دقیقه', studied, goal),
-                  metric('تست', sum((r) => r.solved), sum((r) => r.tests)),
+                  metric('تست', totals.solved, totals.tests),
                   metric(
-                      'تشریحی', sum((r) => r.answered), sum((r) => r.written))
+                      'تشریحی', totals.answered, totals.written)
                 ]),
+            if(studied!=totals.credited)Text(fa(totals.breakdown),textAlign:TextAlign.center),
             if (goal > 0) ...[
               const SizedBox(height: 12),
               LinearProgressIndicator(
@@ -313,7 +314,7 @@ class _LivePlanSheetState extends State<LivePlanSheet> {
                 alignment: WrapAlignment.spaceBetween,
                 children: [
                   Text(
-                      [if (!r.free) r.status, if (r.pending) 'در صف ارسال']
+                      [if (!r.free) fa(r.summary), if (r.pending) 'در صف ارسال']
                           .join(' · '),
                       style: theme.textTheme.bodySmall
                           ?.copyWith(color: r.complete ? c.secondary : ink)),

@@ -634,6 +634,8 @@ class _DailyReportScreenState extends State<DailyReportScreen>
     }
   }
 
+  final _reportScroll=ScrollController();
+  String? _lastSavedId;
   String? _draftDay;
   late String? _timerId=widget.timerId;
   Future<void> _save() async {
@@ -646,7 +648,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
       if(written<0||written>1000)throw ArgumentError('تعداد تشریحی باید بین ۰ تا ۱۰۰۰ باشد.');
       final day=_draftDay??dayKey(now);
       final row=reportTarget(widget.liveRows,day,_subject.text,_ref);
-      await _store.add(
+      final saved = await _store.add(
         timerId:_timerId,live:row?.link(written)??{'day':day,'answered':written},
         studentId: _studentId!,
         subject: _subject.text,
@@ -658,12 +660,17 @@ class _DailyReportScreenState extends State<DailyReportScreen>
       if (!mounted) return;
       setState(() {
         _activities = updated;
+        _lastSavedId = saved['event_id'] as String;
         _error = null;
       });
       widget.onActivitiesChanged?.call(updated);
       _ref=null;_draftDay=dayKey(DateTime.now());_timerId=null;_minutes.clear();_tests.text='۰';
       _written.text='۰';
       _subject.clear();
+      FocusScope.of(context).unfocus();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if(mounted && _reportScroll.hasClients) _reportScroll.jumpTo(0);
+      });
       final medal = StudyMedal.unlocked(
         before, StudyMomentum(studyEntriesFromActivities(updated), now),
       );
@@ -739,6 +746,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
     WidgetsBinding.instance.removeObserver(this);
     _subject.dispose();
     _minutes.dispose();
+    _reportScroll.dispose();
     _written.dispose();
     _tests.dispose();
     super.dispose();
@@ -748,8 +756,15 @@ class _DailyReportScreenState extends State<DailyReportScreen>
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('ثبت مطالعه')),
     body: ListView(
+      controller:_reportScroll,
       padding: EdgeInsets.fromLTRB(16, 8, 16, 28+MediaQuery.paddingOf(context).bottom),
       children: [
+        if(_lastSavedId!=null)
+          for(final item in _activities.where((a)=>a['event_id']==_lastSavedId))
+            ListTile(dense:true,
+              leading:Icon(item['sync_state']=='synced'?Icons.cloud_done:Icons.schedule),
+              title:Text('${item['subject']} · ${item['sync_state']=='synced'?'همگام شد':'ذخیره شد · در صف ارسال'}'),
+              subtitle:Text(fa("${item['duration_minutes']} دقیقه · ${item['test_count']} تست · ${item['live']?['answered']??0} تشریحی"))),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(13),
@@ -764,6 +779,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
                 return ReportTaskPicker(rows:rows,selected:selected,onChanged:(row)=>setState((){
                   _ref=row?.ref??'';
                   _subject.text=row?.reportSubject??'';
+                  _lastSavedId=null;
                   if(_timerId==null && row!=null)_minutes.text=row.minutes>row.studied?fa(row.minutes-row.studied):'';
                 }));
               }),
@@ -783,7 +799,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
                 onChanged:(_)=>setState((){if(_ref!='')_ref=null;}),
                 maxLength: 80,
                 decoration: const InputDecoration(
-                  labelText: 'نام درس',
+                  isDense:true,labelText: 'نام درس',
                   hintText: 'مثلاً زیست‌شناسی',
                   counterText: '',
                 ),
@@ -913,11 +929,11 @@ class _DailyReportScreenState extends State<DailyReportScreen>
           ),
         const SizedBox(height: 24),
         Text(
-          'فعالیت‌های ثبت‌شده (${_activities.length})',
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+          fa('فعالیت‌های ثبت‌شده (${_activities.length})'),
+          style: Theme.of(context).textTheme.titleMedium,
         ),
         const SizedBox(height: 8),
-        for (final activity in _activities.take(20))
+        for (final activity in _activities.where((a)=>_lastSavedId==null||a['event_id']!=_lastSavedId).take(20))
           Card(
             child: ListTile(
               title: Text((activity['timer_id']==null?'':'زمان‌سنج · ')+(activity['subject'] as String)),

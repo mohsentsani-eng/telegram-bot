@@ -141,9 +141,9 @@ void main() {
     await tap('ذخیره گزارش روی گوشی');
     await tap('برنامه من');
     await tap('امروز');
-    expect(find.text('انجام شد'), findsOneWidget);
+    expect(find.text('۱۰۰٪ · انجام شد'), findsOneWidget);
     await tap('هفته');
-    expect(find.text('۳/۳'),findsOneWidget);
+    expect(find.text('۳ از ۳ تشریحی'),findsOneWidget);
     final prefs=await SharedPreferences.getInstance();
     final data=jsonDecode(prefs.getString(legacyKey)!);
     expect(data['reports'].single['live']['ref'],'p-${data['tasks'].single['id']}');
@@ -399,8 +399,9 @@ void main() {
     final charts =
         tester.widgetList<ApexWeekChart>(find.byType(ApexWeekChart)).toList();
     expect(charts, hasLength(2));
-    expect(charts[0].days.map((day) => day.value), [0, 0, 0, 0, 0, 0, 270]);
-    expect(charts[1].days.map((day) => day.value), [0, 0, 0, 0, 0, 0, 156]);
+    final offset=(DateTime.now().weekday+1)%7;
+    expect(charts[0].days.map((day) => day.value), List.generate(7,(i)=>i==offset?270:0));
+    expect(charts[1].days.map((day) => day.value), List.generate(7,(i)=>i==offset?156:0));
   });
 
   testWidgets(

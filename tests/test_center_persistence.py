@@ -154,6 +154,9 @@ def test_empty_center_persists_after_restart_and_encrypted_restore(tmp_path):
     with center(env, tmp_path) as client, client() as phone, client() as manager:
         assert phone.post(sync, headers=headers, json={"activities": [event]}).status_code == 200
         assert phone.get(feedback, headers=headers).json()["feedback"][0]["message"] == "Synthetic feedback"
+        assert phone.get(feedback, headers=headers, params={"day":"2026-12-13"}).status_code == 422
+        assert phone.get(feedback, headers=headers, params={"day":"2026-12-13","ref":"p-other"}).json()["feedback"] == []
+        assert phone.get(feedback, params={"day":"2026-12-13","ref":"p-other"}).status_code == 401
         assert manager.post("/admin/login", data=auth).status_code == 303
         assert manager.get(reports).text.count(event["subject"]) == 1
     recovery = {**backup_env, "APEX_CENTER_DATA": str(restored)}

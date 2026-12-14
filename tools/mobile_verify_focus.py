@@ -49,6 +49,77 @@ def find_label(label, *, tap=True):
     raise RuntimeError(f"Missing {label!r} in {labels}")
 
 
+def check_alarm_mode():
+    """Only on the disposable emulator, after the v54 migration and PDF checks."""
+    from datetime import datetime, timedelta
+
+    assert adb("get-serialno").strip().startswith("emulator-")
+    shell("am", "force-stop", PACKAGE)
+    # This entire AVD is discarded. Confirm actual ringer state before reporting it.
+    subprocess.run(["adb", "shell", "cmd", "audio", "set-ringer-mode", "SILENT"],
+                   timeout=15, check=False)
+    pref = "shared_prefs/FlutterSharedPreferences.xml"
+    data = ElementTree.fromstring(adb("exec-out", "run-as", PACKAGE, "cat", pref))
+    slot = data.find("string[@name='flutter.apex360_offline_v1']")
+    original = json.loads(slot.text)
+    assert original["studentName"] == "Apex Fixture"
+    due = datetime.strptime(shell("date", "+%Y-%m-%dT%H:%M").strip(), "%Y-%m-%dT%H:%M") + timedelta(minutes=2)
+    original["tasks"].append(dict(id="bell55", title="Synthetic bell", date=due.date().isoformat(),
+                                  startMinute=due.hour*60 + due.minute, plannedMinutes=25, done=False))
+    slot.text = json.dumps(original)
+    for path, contents in [
+        (pref, ElementTree.tostring(data, encoding="unicode")),
+        ("shared_prefs/apex_plan_alarm.xml",
+         '<map><boolean name="alarm" value="true"/><int name="late" value="15"/><string name="sound">calm</string></map>'),
+    ]:
+        subprocess.run(["adb", "shell", f"run-as {PACKAGE} sh -c 'cat > {path}'"],
+                       input=contents, text=True, timeout=15, check=True)
+    shell("am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
+    find_label("باز کردن داشبورد آفلاین")
+    find_label("برنامهٔ امروز", tap=False)
+    shell("input", "keyevent", "223")
+    time.sleep(2)
+    assert re.search(r"mWakefulness=(Asleep|Dozing)", shell("dumpsys", "power"))
+    deadline = time.monotonic() + 140
+    while time.monotonic() < deadline:
+        dump = shell("dumpsys", "notification", "--noredact")
+        line = next((s for s in dump.splitlines() if "NotificationRecord(" in s and PACKAGE in s
+                     and "tag=personal/personal/p-bell55/start" in s), "")
+        if line:
+            assert "apex_plan_alarm_" in dump and "USAGE_ALARM" in dump
+            assert "category=alarm" in dump
+            if re.search(r"mode \(internal\)\s*=\s*SILENT", shell("dumpsys", "audio"), re.I):
+                print("PASS: ringer mode was SILENT at alarm delivery.")
+            else:
+                print("UNVERIFIED: silent ringer state needs a phone check.")
+            print("PASS: screen-off offline start used the alarm channel and USAGE_ALARM (emulator audio disabled).")
+            shell("input", "keyevent", "224")
+            shell("wm", "dismiss-keyguard")
+            shell("cmd", "statusbar", "expand-notifications")
+            time.sleep(1)
+            try:
+                for node in ui_tree().iter("node"):
+                    if node.get("package") != "com.android.systemui" or "۵ دقیقه دیگر" not in node.get("text", ""):
+                        continue
+                    l, t, r, b = map(int, re.findall(r"\d+", node.get("bounds")))
+                    shell("input", "tap", str((l+r)//2), str((t+b)//2))
+                    time.sleep(1)
+                    xml = adb("exec-out", "run-as", PACKAGE, "cat", "shared_prefs/apex_plan_alarm.xml")
+                    events = json.loads(ElementTree.fromstring(xml).find("string[@name='events']").text)
+                    row = events["personal/personal/p-bell55/start"]
+                    delta = row.get("snooze", 0) - int(shell("date", "+%s").strip())*1000
+                    assert 270000 <= delta <= 301000, "Five-minute snooze not rescheduled"
+                    print("PASS: tapped Android snooze and verified a five-minute deadline.")
+                    break
+                else:
+                    print("UNVERIFIED: notification action not visible in System UI.")
+            finally:
+                shell("cmd", "statusbar", "collapse")
+            return
+        time.sleep(2)
+    raise AssertionError("Offline alarm-mode notification missing")
+
+
 def main():
     assert adb("get-serialno").strip().startswith("emulator-")
     shell("wm", "size", "900x2300")
@@ -113,6 +184,7 @@ def main():
         find_label("پیش‌نمایش A4")
         find_label("برگه ۱ از", tap=False)
         print("PASS: installed APK rendered the offline Live Plan A4 PDF in Android.")
+        check_alarm_mode()
     finally:
         shell("input", "keyevent", "224")
         shell("wm", "size", "reset")

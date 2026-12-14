@@ -334,13 +334,14 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
     }
   }
 
+  DateTime? _lastProfile;
   bool _profileFresh=false;
   Future<void> _reloadProfile(MobileAuthService auth,int id) async {
     try {
       final profile=await auth.fetchStudentProfile(expectedId:id);
       if(!mounted||widget.studentId!=id)return;
       setState((){
-        _profileFresh=true;
+        _lastProfile=DateTime.now();_profileFresh=true;
         final identity=learningIdentity(profile['grade']?.toString()??'',profile['track']?.toString()??'',
          {'studentGrade':studentGrade,'studentTrack':studentTrack});
         studentGrade=identity.$1;studentTrack=identity.$2;
@@ -368,12 +369,14 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
       if (!mounted) return;
       await _syncPlanAlarms();
       final data = await auth.fetchCounselor(id);
-      if(mounted && !_profileFresh)await _reloadProfile(auth,id);
+      if(mounted && (!_profileFresh || _lastProfile==null ||
+          DateTime.now().difference(_lastProfile!).inMinutes>=5))await _reloadProfile(auth,id);
       if (mounted) {
         _assignment=data['assignment']?['id'] as int?;
         setState(() => _updateAdvisorPlan(data['plan'] as Map?));
         unawaited(_shareTargets());
         await _syncPlanAlarms();
+        if(data['plan']==null)await PlanReminders.replace(_scope,'advisor',[],reviews:[]);
         if(mounted && _activities.any((row)=>row['sync_state']=='pending')){
           final store=auth.activityStore();
           try{
@@ -1425,6 +1428,20 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
     return false;
   }
 
+  Future<void> _lessonFeedback(LiveRow row) async {
+    final id=widget.studentId;
+    final sample=widget.simulation && row.advisor;
+    final empty=id==null?'بازخورد اختصاصی با ورود دانش‌آموزی فعال می‌شود.':
+      row.pending?'پس از ارسال گزارش، بازخورد این نوبت اینجا نمایش داده می‌شود.':
+      'هنوز بازخوردی برای این نوبت ثبت نشده است.';
+    await showAdvisorFeedback(context,
+      sample?Future.value([<String,dynamic>{'subject':row.subject,'message':'نمونه · مرور کوتاه معادله را فردا هم تکرار کن.'}]):
+      id==null || row.eventIds.isEmpty ? Future.value(<PlanMap>[]):
+      MobileAuthService().fetchReportFeedback(id,day:row.day,ref:row.ref).then(
+        (list)=>list.where((item)=>row.eventIds.contains(item['event_id'])).toList()),
+      title:'بازخورد مشاور · ${row.title} · ${persianDate(row.day)}',empty:empty);
+  }
+
   Widget _livePlan()=>LivePlanSheet(days:_sheet(),minimum:_weekRows[_weekKey]??4,change:_writeCell,
         onAdd:(n)async{
           final key=_weekKey;
@@ -1433,7 +1450,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
           if(!await save() && mounted)setState(()=>_weekRows[key]=old??4);
         },anchor:_anchor,weekly:_weekly,
         onChange:(d,w)=>setState((){_anchor=d;_weekly=w;}),onNew:()=>_editLive(),
-        onEdit:_editLive,onAdvisor:_viewAdvisorPlan,onReport:_recordLive,
+        onEdit:_editLive,onAdvisor:_viewAdvisorPlan,onFeedback:_lessonFeedback,onReport:_recordLive,
         onFocus:(r)=>openFocus(initialMinutes:r.minutes>r.studied?(r.minutes-r.studied).clamp(1,720):25,
           autoStart:true,slot:r.slot,task:r.task,live:r));
 
@@ -1774,12 +1791,9 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
   Widget _todaySummary(){
     final rows=_rows(DateTime.now());
     final totals=PlanTotals(rows);
-    final goal=PlanGoal(rows);
     return ExpansionTile(
       title:Text('عملکرد امروز · ${persianDate(today)}'),
-      subtitle:Text(fa(['${totals.studied} دقیقه مطالعه',
-        if(goal.total>0)'در برنامه ${goal.credited} از ${goal.total} دقیقه',
-        '${totals.solved} تست','${totals.answered} تشریحی'].join(' · '))),
+      subtitle:Text(fa('${totals.breakdown} · ${totals.solved} تست · ${totals.answered} تشریحی')),
       children:[for(final row in rows)ListTile(
         title:Text(row.title),subtitle:Text(fa('${row.source} · ${row.status} · ${row.studied} از ${row.minutes} دقیقه')),
         onTap:row.free?null:()=>_recordLive(row),
@@ -1830,9 +1844,9 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
                     controller: subjectController,
                     onChanged:(_)=>setState((){_reportRef=''; linkedTaskIndex=null;completeLinkedTask=false;}),
                     maxLength: 80,
-                    decoration: const InputDecoration(labelText: 'نام درس', counterText: '', prefixIcon: Icon(Icons.auto_stories_outlined)),
+                    decoration: const InputDecoration(isDense:true,labelText: 'نام درس', counterText: '', prefixIcon: Icon(Icons.auto_stories_outlined)),
                   ),
-                  if(_timerId==null)MinuteChoices(
+                  if(_timerId==null && (_reportRef??'').isEmpty)MinuteChoices(
                     selected: minutes,
                     onSelect: (value) => setState(() {
                       minutes = value;
@@ -2103,11 +2117,11 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
     final now = DateTime.now();
     final todayChoice=_choice(_rows(now),now)?.row;
     final recentDates={for(int i=0;i<7;i++)dayKey(shiftDay(now,-i))};
-    final rows=[for(int i=0;i<=(now.weekday+1)%7;i++)..._rows(shiftDay(weekStart(now),i))];
+    final rows=[for(int i=0;i<7;i++)..._rows(shiftDay(weekStart(now),i))];
     final recentTasks=rows.where((r)=>!r.free).toList();
-    final completed=recentTasks.where((r)=>r.complete).length;
     final totals=PlanTotals(rows);
-    final total=totals.studied,planned=totals.minutes;
+    final completed=totals.completedCount;
+    final planned=totals.minutes;
     final bySubject=<String,int>{},testsBySubject=<String,int>{};
     for(final r in rows.where((r)=>r.active)){
       final name=canonicalSubject(r.subject);
@@ -2135,8 +2149,8 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
         StudyAchievements(momentum: momentum),
         Card(
           child: ListTile(
-            title: const Text('مجموع مطالعه هفتگی'),
-            trailing: Text(fa((total / 60).toStringAsFixed(1)).replaceAll('.', '٫') + ' ساعت'),
+            title: const Text('مطالعهٔ این هفته از شنبه تا جمعه'),
+            subtitle:Text(fa(totals.breakdown)),
           ),
         ),
         Card(

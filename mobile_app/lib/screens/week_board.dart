@@ -19,6 +19,8 @@ class WeekBoard extends StatefulWidget {
       required this.report,
       required this.focus,
       required this.onExport,
+      this.onAdvisor,
+      this.onFeedback,
       required this.exporting});
   final WeekMatrix grid;
   final CommitWeek change;
@@ -28,6 +30,8 @@ class WeekBoard extends StatefulWidget {
   final Future<void> Function(int) onAdd;
   final ValueChanged<int> onExport;
   final bool exporting;
+  final VoidCallback? onAdvisor;
+  final ValueChanged<LiveRow>? onFeedback;
   @override
   State<WeekBoard> createState() => _WeekBoardState();
 }
@@ -73,6 +77,7 @@ class _WeekBoardState extends State<WeekBoard> {
                 grid: grid,
                 day: d,
                 position: i,
+                feedback: widget.onFeedback != null,
                 original: row,
                 copy: copy,
                 moving: moving)));
@@ -86,6 +91,8 @@ class _WeekBoardState extends State<WeekBoard> {
       widget.report(row!);
     } else if (result == 'focus') {
       widget.focus(row!);
+    } else if (result == 'feedback') {
+      widget.onFeedback?.call(row!);
     } else if (result == 'day') {
       widget.onDay(date);
     } else if (result is WeekChange) {
@@ -156,7 +163,25 @@ class _WeekBoardState extends State<WeekBoard> {
                         ]),
                         for (final (i, t) in daily.indexed)
                           line(dayNames[grid.dates[i].weekday - 1], t),
-                        line('کل هفته', total, last: true)
+                        line('کل هفته', total, last: true),
+                        const SizedBox(height: 8),
+                        Text(fa(
+                            'گزارش هفته · ${total.completedCount} از ${total.plannedCount} تکلیف کامل')),
+                        Text(fa(total.breakdown), textAlign: TextAlign.center),
+                        const Text(
+                            'هر نوبت فقط تا سقف زمان خودش در هدف حساب می‌شود. درصد هر خانه میانگین پیشرفت هدف‌های همان نوبت است.',
+                            textAlign: TextAlign.center),
+                        for (final (d, col) in grid.columns.indexed)
+                          for (final r in col.values.where((r) =>
+                              r.state == LessonState.overdue ||
+                              r.state == LessonState.partial))
+                            ListTile(
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(fa(
+                                    '${dayNames[grid.dates[d].weekday - 1]} · ${r.title}')),
+                                subtitle: Text(fa(
+                                    '${r.summary} · ${r.studied} از ${r.minutes} دقیقه، ${r.solved} از ${r.tests} تست، ${r.answered} از ${r.written} تشریحی'))),
                       ]))));
         });
   }
@@ -266,6 +291,23 @@ class _WeekBoardState extends State<WeekBoard> {
                       ])
           ])),
       if (!wide && clipboard == null) summary(),
+      if (clipboard == null && !wide)
+        Row(children: [
+          Expanded(
+              child: TextButton.icon(
+                  icon: const Icon(Icons.view_day_outlined, size: 17),
+                  onPressed: () => widget.onDay(
+                      dayKey(first) == dayKey(weekStart(DateTime.now()))
+                          ? DateTime.now()
+                          : first),
+                  label: const Text('برنامهٔ زنده'))),
+          if (widget.onAdvisor != null)
+            Expanded(
+                child: TextButton.icon(
+                    icon: const Icon(Icons.support_agent, size: 17),
+                    onPressed: widget.onAdvisor,
+                    label: const Text('برنامهٔ مشاور'))),
+        ]),
       if (clipboard != null)
         Material(
             color: c.primaryContainer,
@@ -281,11 +323,11 @@ class _WeekBoardState extends State<WeekBoard> {
         final gutter = mini ? 20.0 : 32.0;
         final width = mini
             ? box.maxWidth
-            : math.max(box.maxWidth, gutter + 7 * math.max(111.0, 111 * scale));
+            : math.max(box.maxWidth, gutter + 7 * math.max(114.0, 114 * scale));
         final cellWidth = (width - gutter) / 7;
         final cellHeight = mini
             ? (wide ? 60.0 : 78.0) * math.max(1.0, scale)
-            : 119.0 * math.max(1.0, scale);
+            : 149.0 * math.max(1.0, scale);
         final datesRow = Row(children: [
           SizedBox(
               width: gutter,
@@ -418,19 +460,18 @@ class _WeekBoardState extends State<WeekBoard> {
                         icon: const Icon(Icons.add),
                         label: const FittedBox(
                             fit: BoxFit.scaleDown, child: Text('نوبت جدید'))))),
-            if (wide && scale < 1.4)
-              Text('عملکرد / هدف', style: theme.textTheme.bodySmall),
-            if (wide && scale < 1.4)
-              for (final item in [
-                (Colors.blue, 'برنامه'),
-                (Colors.orange, 'در جریان'),
-                (accent, 'کامل')
-              ]) ...[
-                const SizedBox(width: 14),
-                Icon(Icons.circle, size: 9, color: item.$1),
-                const SizedBox(width: 4),
-                Text(item.$2)
-              ],
+            if (wide && widget.onAdvisor != null)
+              TextButton.icon(
+                  icon: const Icon(Icons.support_agent, size: 18),
+                  onPressed: widget.onAdvisor,
+                  label: const Text('برنامهٔ مشاور')),
+            if (wide && scale < 1.2)
+              TextButton(
+                  onPressed: () => widget.onDay(
+                      dayKey(first) == dayKey(weekStart(DateTime.now()))
+                          ? DateTime.now()
+                          : first),
+                  child: const Text('برنامهٔ زنده')),
             IconButton(
                 tooltip: 'نمای کامل هفته',
                 icon: Icon(overview ? Icons.zoom_in : Icons.zoom_out_map),
@@ -451,17 +492,34 @@ class _Tile extends StatelessWidget {
   Widget build(BuildContext context) {
     final r = row, theme = Theme.of(context), c = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
-    final running = r.active || r.missingTime;
-    final accent = r.complete
-        ? (dark ? const Color(0xff6debc9) : const Color(0xff006857))
-        : running
-            ? (dark ? const Color(0xffffbf78) : const Color(0xff944606))
-            : c.primary;
-    final bg = r.complete
-        ? const Color(0xffe0f7ef)
-        : running
-            ? const Color(0xfffff1dc)
-            : const Color(0xffeaf3ff);
+    final state = r.state;
+    final (accent, bg, icon) = switch (state) {
+      LessonState.done => (
+          dark ? const Color(0xff70eba1) : const Color(0xff08723c),
+          const Color(0xffdff7e9),
+          Icons.check_circle
+        ),
+      LessonState.overdue => (
+          dark ? const Color(0xffffa7a5) : const Color(0xffae2433),
+          const Color(0xffffe8e9),
+          Icons.error_outline
+        ),
+      LessonState.partial => (
+          dark ? const Color(0xffffbf78) : const Color(0xff944606),
+          const Color(0xfffff1dc),
+          Icons.timelapse
+        ),
+      LessonState.free => (
+          c.onSurfaceVariant,
+          c.surfaceContainerHighest,
+          Icons.history
+        ),
+      LessonState.upcoming => (
+          dark ? const Color(0xff96caff) : const Color(0xff1358a0),
+          const Color(0xffeaf3ff),
+          Icons.schedule
+        ),
+    };
     Widget label(String value, double size,
             {bool bold = false, Color? color, TextDirection? dir}) =>
         Text(fa(value),
@@ -473,86 +531,77 @@ class _Tile extends StatelessWidget {
                 fontSize: size,
                 fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
                 color: color ?? c.onSurface));
-    String pair(int done, int planned) => fa('$done/$planned');
-    return Semantics(label:fa('${r.source} · ${r.title} · ${r.status} · ${r.studied} از ${r.minutes} دقیقه، ${r.solved} از ${r.tests} تست، ${r.answered} از ${r.written} تشریحی'),
-      child:DecoratedBox(
-        decoration: BoxDecoration(
-            color: dark
-                ? Color.alphaBlend(accent.withValues(alpha: .13), c.surface)
-                : bg,
-            borderRadius: BorderRadius.circular(9),
-            border: BorderDirectional(
-                start: BorderSide(color: accent, width: 2.5))),
-        child: Padding(
-            padding:
-                EdgeInsets.symmetric(vertical: 5, horizontal: mini ? 2 : 6),
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  if (!mini)
-                    Row(children: [
-                      Expanded(
-                          child: label(r.free ? 'آزاد' : liveTime(r), 11.5,
-                              color: accent,
-                              dir: r.start == null ? null : TextDirection.ltr)),
-                      if (r.advisor)
-                        Icon(Icons.support_agent, size: 14, color: accent)
-                    ]),
-                  label(r.subject, mini ? 10 : 13.5, bold: true),
-                  if (!mini && r.topic.isNotEmpty)
-                    label(r.topic, 12, color: c.onSurfaceVariant),
-                  if (!mini)
-                    label(
-                        r.missingTime
-                            ? 'زمان ثبت نشده'
-                            : '${r.studied} از ${r.minutes} دقیقه',
-                        11.5,
-                        bold: true,
-                        color: accent),
-                  if (!mini)
-                    FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerRight,
-                        child: Row(children: [
-                          label('تست ', 11.5),
-                          label(pair(r.solved, r.tests), 12,
-                              dir: TextDirection.ltr),
-                          label('  تشریحی ', 11.5),
-                          label(pair(r.answered, r.written), 12,
-                              dir: TextDirection.ltr)
-                        ])),
-                  if (mini && MediaQuery.sizeOf(context).width >= 720)
-                    label(
-                        r.missingTime
-                            ? 'زمان ثبت نشده'
-                            : '${r.studied} از ${r.minutes} دقیقه',
-                        11,
-                        color: accent)
-                  else if (mini)
-                    Icon(
-                        r.complete
-                            ? Icons.check_circle
-                            : running
-                                ? Icons.timelapse
-                                : Icons.circle_outlined,
-                        color: accent,
-                        size: 14),
-                  LinearProgressIndicator(
-                      minHeight: 3,
-                      value: r.fraction,
-                      borderRadius: BorderRadius.circular(4),
-                      color: accent,
-                      backgroundColor: accent.withValues(alpha: .13))
-                ]))));
+
+    return Semantics(
+        label: fa(
+            '${r.source} · ${r.title} · ${r.summary} · ${r.studied} از ${r.minutes} دقیقه، ${r.solved} از ${r.tests} تست، ${r.answered} از ${r.written} تشریحی'),
+        child: DecoratedBox(
+            decoration: BoxDecoration(
+                color: dark
+                    ? Color.alphaBlend(accent.withValues(alpha: .13), c.surface)
+                    : bg,
+                borderRadius: BorderRadius.circular(9),
+                border: BorderDirectional(
+                    start: BorderSide(color: accent, width: 2.5))),
+            child: Padding(
+                padding:
+                    EdgeInsets.symmetric(vertical: 5, horizontal: mini ? 2 : 6),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      if (!mini)
+                        Row(children: [
+                          Expanded(
+                              child: label(
+                                  r.free ? r.status : liveTime(r), 11.5,
+                                  color: accent,
+                                  dir: r.start == null
+                                      ? null
+                                      : TextDirection.ltr)),
+                          if (r.advisor)
+                            Icon(Icons.support_agent, size: 14, color: accent)
+                        ]),
+                      label(r.archived ? 'سابقهٔ مطالعه' : r.subject,
+                          mini ? 10 : 13.5,
+                          bold: true),
+                      if (!mini && !r.archived && r.topic.isNotEmpty)
+                        label(r.topic, 12, color: c.onSurfaceVariant),
+                      if (!mini) ...[
+                        for (final value in PlanTotals([r]).labels)
+                          FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerRight,
+                              child: label(value, 12)),
+                      ],
+                      FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: Row(children: [
+                            Icon(icon, size: mini ? 13 : 15, color: accent),
+                            const SizedBox(width: 3),
+                            label(mini && !r.free ? '${r.percent}٪' : r.summary,
+                                mini ? 10 : 11.5,
+                                color: accent, bold: true)
+                          ])),
+                      if (!r.free)
+                        LinearProgressIndicator(
+                            minHeight: 3,
+                            value: r.fraction,
+                            borderRadius: BorderRadius.circular(4),
+                            color: accent,
+                            backgroundColor: accent.withValues(alpha: .13))
+                    ]))));
   }
 }
 
 class _LessonEditor extends StatefulWidget {
+  final bool feedback;
   const _LessonEditor(
       {required this.grid,
       required this.day,
       required this.position,
+      required this.feedback,
       required this.original,
       required this.copy,
       required this.moving});
@@ -659,20 +708,31 @@ class _LessonEditorState extends State<_LessonEditor> {
                   if (r != null) ...[
                     Text(fa(
                         '${r.source} · ${r.status} · ${r.studied} از ${r.minutes} دقیقه، ${r.solved} از ${r.tests} تست، ${r.answered} از ${r.written} تشریحی')),
+                    if (r.missingTime) const Text('زمان ثبت نشده'),
+                    if (!r.free && !today)
+                      Text(r.day.compareTo(dayKey(DateTime.now())) > 0
+                          ? 'شروع و ثبت عملکرد در روز تعیین‌شده فعال می‌شود.'
+                          : 'این نوبت در تاریخچه است.'),
                     Wrap(spacing: 6, children: [
                       if (today && !r.free) ...[
-                        if (!r.complete)
-                          FilledButton.tonal(
-                              onPressed: () => Navigator.pop(context, 'focus'),
-                              child: const Text('شروع مطالعه')),
+                        FilledButton.tonal(
+                            onPressed: () => Navigator.pop(context, 'focus'),
+                            child: const Text('شروع مطالعه')),
                         FilledButton(
                             onPressed: () => Navigator.pop(context, 'report'),
                             child: const Text('ثبت مطالعه'))
                       ],
-                      TextButton.icon(
-                          icon: const Icon(Icons.copy_rounded),
-                          onPressed: () => Navigator.pop(context, 'copy'),
-                          label: const Text('کپی')),
+                      if (widget.feedback)
+                        TextButton.icon(
+                            icon: const Icon(Icons.comment_outlined),
+                            label: const Text('بازخورد مشاور'),
+                            onPressed: () =>
+                                Navigator.pop(context, 'feedback')),
+                      if (!r.archived)
+                        TextButton.icon(
+                            icon: const Icon(Icons.copy_rounded),
+                            onPressed: () => Navigator.pop(context, 'copy'),
+                            label: const Text('کپی')),
                       if (canEdit)
                         TextButton.icon(
                             icon: const Icon(Icons.open_with_rounded),
@@ -730,19 +790,40 @@ class _LessonEditorState extends State<_LessonEditor> {
                         child: Text(widget.moving
                             ? 'انتقال به این خانه'
                             : 'ذخیره در جدول')),
-                  if(r?.task!=null)
-                    TextButton.icon(icon:const Icon(Icons.delete_outline),label:const Text('حذف از برنامه'),
-                      onPressed:()async{
-                        final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>Directionality(
-                          textDirection:TextDirection.rtl,child:AlertDialog(
-                            title:const Text('این نوبت حذف شود؟'),content:const Text('گزارش‌های مطالعه باقی می‌مانند.'),
-                            actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('لغو')),
-                             FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حذف'))])));
-                        if(confirmed==true&&context.mounted){
-                          final WeekChange deletion=(original:r,values:<String,dynamic>{},days:<int>{},position:widget.position,moving:false);
-                          Navigator.pop(context,deletion);
-                        }
-                      }),
+                  if (r?.task != null)
+                    TextButton.icon(
+                        icon: const Icon(Icons.delete_outline),
+                        label: const Text('حذف از برنامه'),
+                        onPressed: () async {
+                          final confirmed = await showDialog<bool>(
+                              context: context,
+                              builder: (ctx) => Directionality(
+                                  textDirection: TextDirection.rtl,
+                                  child: AlertDialog(
+                                      title: const Text('این نوبت حذف شود؟'),
+                                      content: const Text(
+                                          'گزارش‌های مطالعه باقی می‌مانند.'),
+                                      actions: [
+                                        TextButton(
+                                            onPressed: () =>
+                                                Navigator.pop(ctx, false),
+                                            child: const Text('لغو')),
+                                        FilledButton(
+                                            onPressed: () =>
+                                                Navigator.pop(ctx, true),
+                                            child: const Text('حذف'))
+                                      ])));
+                          if (confirmed == true && context.mounted) {
+                            final WeekChange deletion = (
+                              original: r,
+                              values: <String, dynamic>{},
+                              days: <int>{},
+                              position: widget.position,
+                              moving: false
+                            );
+                            Navigator.pop(context, deletion);
+                          }
+                        }),
                   TextButton(
                       onPressed: () => Navigator.pop(context),
                       child: const Text('بستن'))

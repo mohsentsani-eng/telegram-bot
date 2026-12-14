@@ -33,7 +33,7 @@ class MobileAuthService {
     final digest = await Sha256().hash(der);
     final id = digest.bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
     final tls = SecurityContext(withTrustedRoots: false)..setTrustedCertificatesBytes(pem);
-    final client = IOClient(HttpClient(context: tls)..findProxy = (_) => 'DIRECT');
+    final client = IOClient(HttpClient(context: tls)..idleTimeout=const Duration(seconds: 3)..findProxy = (_) => 'DIRECT');
     final account = MobileAuthService._(client, conferenceId: id);
     try {
       await account.checkCentralWorkflow(requireAdvisor: true, studentCode: true);
@@ -632,11 +632,28 @@ class MobileAuthService {
     return raw == null ? null : jsonDecode(raw) as Map<String, dynamic>;
   }
 
-  Future<List<Map<String, dynamic>>> fetchReportFeedback(int studentId) async {
-    final response = await _studentGet(
-      'study-activities/feedback',
-      studentId: studentId,
-    );
+  Future<List<Map<String, dynamic>>> fetchReportFeedback(int studentId, {String? day, String? ref}) async {
+    final filter = day == null || ref == null || ref.isEmpty ? '' :
+        '?${Uri(queryParameters:{'day':day,'ref':ref}).query}';
+    // A conference TLS connection may be stale after a network transition.
+    // Retry only this read, and only in the same authenticated session.
+    final generation = _sessionGeneration;
+    Future<http.Response> read() => _studentGet(
+      'study-activities/feedback$filter', studentId: studentId);
+    final http.Response response;
+    try {
+      response = await read();
+    } on Exception catch (error) {
+      if (_loggingOut || generation != _sessionGeneration ||
+          (error is! TimeoutException && error is! http.ClientException && error is! SocketException)) {
+        rethrow;
+      }
+      return _decodeFeedback(await read());
+    }
+    return _decodeFeedback(response);
+  }
+
+  List<Map<String,dynamic>> _decodeFeedback(http.Response response) {
     if (response.statusCode != 200) {
       throw StateError('دریافت بازخورد ممکن نشد.');
     }

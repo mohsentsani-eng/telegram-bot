@@ -222,11 +222,12 @@ def run(pilot=False):
             wait('report-synced')
             # Keep the original counselor tab open through the network outage.
             advisor.locator('#personalPlan').get_by_text('Fixture personal task',exact=True).wait_for(timeout=15000)
-            advisor.locator('#weekMatrix button[data-state="partial"]').wait_for(timeout=15000)
+            advisor.locator('#weekMatrix button:is([data-state="partial"],[data-state="overdue"])').wait_for(timeout=15000)
             advisor.goto(portal)
             result = advisor.locator("tr").filter(has=advisor.locator("form[action$='/feedback']"))
             sheet = advisor.locator('#weekMatrix')
-            assert sheet.locator('button[data-state="partial"]').count()==1
+            assert sheet.locator('button:is([data-state="partial"],[data-state="overdue"])').count()==1
+            assert '٪' in sheet.locator('button[data-state]').first.inner_text()
             assert '۳ از ۴ تشریحی' in sheet.locator('tfoot tr').first.inner_text()
             assert '۶ از ۱۲ تست' in sheet.locator('tfoot tr').last.inner_text()
             assert '۳۱ از' in sheet.inner_text() and '۶ از ۱۲' in sheet.inner_text() and '۳ از ۴' in sheet.inner_text()

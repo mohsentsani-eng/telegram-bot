@@ -14,6 +14,23 @@ import 'package:taranom_hamdeli/services/mobile_auth_service.dart';
 import 'record_fixture.dart';
 
 void main() {
+  test('retry feedback only for the same authenticated account and lesson', () async {
+    final origin = Uri.parse(const String.fromEnvironment('API_BASE_URL')).origin;
+    FlutterSecureStorage.setMockInitialValues({
+      'mobile_session_origin':origin, 'mobile_access_token':'test', 'cached_student_id':'41',
+    });
+    var calls=0;
+    final auth=MobileAuthService(client:MockClient((request)async{
+      expect(request.url.queryParameters,{'day':'2026-12-14','ref':'c-2-3'});
+      if(++calls==1) throw TimeoutException('network changed');
+      return http.Response('{"feedback":[]}',200);
+    }));
+    expect(await auth.fetchReportFeedback(41,day:'2026-12-14',ref:'c-2-3'),isEmpty);
+    expect(calls,2);
+    await expectLater(auth.fetchReportFeedback(42),throwsStateError);
+    expect(calls,2);
+  },skip:const String.fromEnvironment('API_BASE_URL').isEmpty);
+
   testWidgets('advisor draft restores for its own assignment only',
       (tester) async {
     final origin =

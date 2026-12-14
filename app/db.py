@@ -994,7 +994,7 @@ def write_mobile_feedback(student_id, event_id, counselor_id, message):
         c.close()
 
 
-def mobile_report_feedback(student_id):
+def mobile_report_feedback(student_id, day=None, ref=None):
     c = conn()
     try:
         return [dict(row) for row in c.execute(
@@ -1005,8 +1005,10 @@ def mobile_report_feedback(student_id):
                  ON a.id=f.assignment_id AND a.student_id=r.student_id
                JOIN counselors co ON co.id=a.counselor_id
                WHERE r.student_id=? AND a.active=1 AND co.active=1
+                 AND (? IS NULL OR (json_extract(nullif(r.live_json,''), '$.day')=?
+                                    AND json_extract(nullif(r.live_json,''), '$.ref')=?))
                ORDER BY f.updated_at DESC,r.id DESC LIMIT 45""",
-            (student_id,),
+            (student_id,day,day,ref),
         )]
     finally:
         c.close()

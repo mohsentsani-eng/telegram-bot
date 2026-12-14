@@ -217,6 +217,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
             ...current,
             'assignment_id': assignmentId,
             'messages': thread['messages'],
+            'last_sync':DateTime.now().toUtc().toIso8601String(),
           });
       final eligible = _rows('queue')
           .where((row) => row['assignment_id'] == assignmentId)
@@ -308,39 +309,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
             }
           ])
         : _auth.fetchReportFeedback(widget.studentId!);
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: SafeArea(
-            child: ListView(
-          padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
-          children: [
-            Text('بازخوردهای مشاور',
-                style: Theme.of(context).textTheme.titleLarge),
-            FutureBuilder<List<Map<String, dynamic>>>(
-              future: feedback,
-              builder: (context, snapshot) {
-                if (snapshot.hasError)
-                  return const Text(
-                      'دریافت بازخورد ممکن نشد. اتصال را بررسی کن.');
-                if (!snapshot.hasData) return const LinearProgressIndicator();
-                if (snapshot.data!.isEmpty)
-                  return const Text('هنوز بازخوردی ثبت نشده است.');
-                return Column(children: [
-                  for (final item in snapshot.data!)
-                    ListTile(
-                      title: Text(item['subject'] as String),
-                      subtitle: Text(item['message'] as String),
-                    ),
-                ]);
-              },
-            ),
-          ],
-        )),
-      ),
-    );
+    await showAdvisorFeedback(context,feedback);
   }
 
   static const _requiresAccount =
@@ -884,6 +853,9 @@ class _AdvisorScreenState extends State<AdvisorScreen>
     final c = theme.colorScheme;
     final chat = (!_local && assignmentId!=null) || widget.simulation;
     final nextMeeting=_upcoming().firstOrNull;
+    final lastSync=assignmentId!=null && _data['assignment_id']==assignmentId?
+        DateTime.tryParse(_data['last_sync']?.toString()??'')?.toLocal():null;
+    final pending=queue.where((r)=>r['assignment_id']==assignmentId).length;
     final title = widget.simulation
         ? 'مشاور نمونه'
         : _assignment?['name']?.toString() ?? 'مشاور من';
@@ -996,6 +968,15 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                             child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
+                                  if(!_local && assignmentId!=null)
+                                    Padding(padding:const EdgeInsets.symmetric(vertical:4),
+                                      child:Wrap(spacing:8,runSpacing:4,children:[
+                                        Icon(_offline?Icons.cloud_off_outlined:Icons.cloud_done_outlined,
+                                          color:_offline?c.onSurfaceVariant:c.secondary,size:17),
+                                        Text(lastSync==null?'هنوز همگام نشده':'آخرین همگام‌سازی · ${_meetingTime(lastSync)}',
+                                          style:theme.textTheme.bodySmall),
+                                        if(pending>0) Text(fa('$pending پیام در صف'),style:theme.textTheme.bodySmall),
+                                      ])),
                                   if(nextMeeting!=null)
                                     InkWell(onTap:_recording || _audioBusy?null:_showMeetings,
                                       child:Padding(padding:const EdgeInsets.symmetric(vertical:6),
@@ -1343,6 +1324,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                                                         ? Icons
                                                             .stop_circle_outlined
                                                         : Icons.mic_none,
+                                                    semanticLabel:'گزارش صوتی',
                                                     color: _recording
                                                         ? c.error
                                                         : c.secondary)),
@@ -1516,3 +1498,43 @@ class _AdvisorBubble extends StatelessWidget {
                                 ])))))));
   }
 }
+
+Future<void> showAdvisorFeedback(BuildContext context,
+  Future<List<Map<String,dynamic>>> feedback,
+  {String title = 'بازخوردهای مشاور',String empty='هنوز بازخوردی ثبت نشده است.'}) async {
+    await showModalBottomSheet<void>(
+      useSafeArea:true,
+      context: context,
+      showDragHandle: true,
+      builder: (context) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+            child: ListView(
+          shrinkWrap:true,
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+          children: [
+            Text(title,
+                style: Theme.of(context).textTheme.titleLarge),
+            FutureBuilder<List<Map<String, dynamic>>>(
+              future: feedback,
+              builder: (context, snapshot) {
+                if (snapshot.hasError)
+                  return const Text(
+                      'دریافت بازخورد ممکن نشد. اتصال را بررسی کن.');
+                if (!snapshot.hasData) return const LinearProgressIndicator();
+                if (snapshot.data!.isEmpty)
+                  return Text(empty);
+                return Column(children: [
+                  for (final item in snapshot.data!)
+                    ListTile(
+                      title: Text(item['subject'] as String),
+                      subtitle: Text(item['message'] as String),
+                    ),
+                ]);
+              },
+            ),
+          ],
+        )),
+      ),
+    );
+  }

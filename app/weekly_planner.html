@@ -8,6 +8,7 @@
 #planner td button:hover{outline:2px solid #1684c6}
 #planner td button[data-state=wait]{background:#eaf3ff;color:#154892}
 #planner td button[data-state=partial]{background:#fff0d9;color:#904405}
+#planner td button[data-state=overdue]{background:#ffe8e9;color:#ae2433}
 #planner td button[data-state=done]{background:#d7f6ec;color:#006652}
 #planner .bar,#weekEdit .bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
 #weekEdit{max-width:min(490px,87vw);padding:20px;border:0;border-radius:16px;color:#14354e}
@@ -109,6 +110,19 @@ addEventListener('DOMContentLoaded',()=>{
     const th=document.createElement('th');th.textContent=day;header.append(th);
   }
   const tip=el('weekTip').textContent;
+  const localClock=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tehran',year:'numeric',
+    month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  function progress(actual,target,date,end,checked=false){
+    const stamp=Object.fromEntries(localClock.formatToParts(new Date()).map(x=>[x.type,x.value]));
+    const today=[stamp.year,stamp.month,stamp.day].join('-');
+    const due=date && (date<today || (date===today && end!=null && +stamp.hour*60 + Number(stamp.minute)>=end));
+    const ratios=target.map((n,k)=>n>0?Math.min(1,actual[k]/n):null).filter(n=>n!=null);
+    const complete=ratios.length?ratios.every(v=>v>=1):checked;
+    const percent=complete?100:Math.min(99,Math.floor(ratios.reduce((x,y)=>x+y,0)/Math.max(1,ratios.length)*100));
+    const state=complete?'done':due?'overdue':actual.some(Boolean)||checked?'partial':'wait';
+    const caption={done:'✓ انجام شد',overdue:'عقب‌افتاده',partial:'در جریان',wait:'در انتظار'}[state];
+    return {state,caption:fa(percent+'٪ · '+caption)};
+  }
   function paint(){
     const body=el('weekMatrix').tBodies[0];
     body.replaceChildren();
@@ -121,9 +135,10 @@ addEventListener('DOMContentLoaded',()=>{
         if(item){
           const a=item.actual??[0,0,0];
           const target=[item.end-item.start,item.tests,item.written];
-          b.dataset.state=a.every((v,k)=>v>=target[k])?'done':a.some(Boolean)?'partial':'wait';
+          const result=progress(a,target,item.date,item.end);
+          b.dataset.state=result.state;
           b.textContent=fa([clock(item.start)+' – '+clock(item.end),[item.subject,item.topic].filter(Boolean).join(' · '),
-            ...['دقیقه','تست','تشریحی'].map((u,k)=>a[k]+' از '+target[k]+' '+u)].join('\n'));
+            ...['دقیقه','تست','تشریحی'].map((u,k)=>a[k]+' از '+target[k]+' '+u),result.caption].join('\n'));
         }
         b.onclick=()=>open(j,n);
         cell.append(b);
@@ -147,7 +162,7 @@ addEventListener('DOMContentLoaded',()=>{
     }
     const weekly=foot.insertRow().insertCell();weekly.colSpan=7;
     weekly.style.cssText='padding:10px;font-weight:bold;background:#e6faf3;color:#056553';
-    weekly.textContent='جمع هفته · '+totals(grid.values()).join(' · ');
+    weekly.textContent='برنامهٔ مشاور · جمع هفته · '+totals(grid.values()).join(' · ');
     el('moreRows').disabled=total>=100;
     el('cancelPaste').hidden=!paste;
     el('weekTip').textContent=paste?'یک خانهٔ خالی را انتخاب کنید.':tip;
@@ -193,7 +208,12 @@ addEventListener('DOMContentLoaded',()=>{
       for(const [at,y] of draft){
         if(at!==k&&day===y.day&&x.start<y.end&&y.start<x.end)return error('تداخل ساعت در '+days[day]);
       }
-      draft.set(k,{...x,day,row:i,actual:grid.get(k)?.actual});
+      // A replacement or paste must never inherit an unrelated report.
+      const prior=grid.get(k);
+      const same=prior && !paste && prior.subject===x.subject && prior.topic===x.topic &&
+        prior.start===x.start && prior.end===x.end;
+      draft.set(k,{...x,day,row:i,actual:same?prior.actual:undefined,
+        ref:same?prior.ref:undefined,date:prior?.date});
     }
     if(draft.size>60)return error('حداکثر ۶۰ نوبت در هر برنامه مجاز است.');
     grid.clear();draft.forEach((v,k)=>grid.set(k,v));paste=null;
@@ -226,10 +246,19 @@ addEventListener('DOMContentLoaded',()=>{
         if(!x.ref)continue;
         const values=actual(x);
         if(String(x.actual)!==String(values)){x.actual=values;changed=true;}
+        const next=progress(values,[x.end-x.start,x.tests,x.written],x.date,x.end);
+        if(el('weekMatrix').querySelector('[data-cell="'+key(x.day,x.row)+'"]')?.dataset.state!==next.state)changed=true;
       }
       if(changed)paint();
       const fragment=document.createDocumentFragment();
       if(personal.length){
+        const summary=document.createElement('p');
+        const shared=[...grid.values()].map(x=>({goals:[x.end-x.start,x.tests,x.written],
+          values:x.actual??[0,0,0]})).concat(personal.map(x=>({goals:[x.minutes,x.tests,x.written],values:actual(x)})));
+        summary.textContent='نوبت‌های مشاور و برنامهٔ شخصی اشتراک‌گذاری‌شده · '+
+          ['دقیقه','تست','تشریحی'].map((u,k)=>fa(shared.reduce((n,x)=>n+x.values[k],0)+' از '+
+            shared.reduce((n,x)=>n+x.goals[k],0)+' '+u)).join(' · ');
+        fragment.append(summary);
         const heading=document.createElement('h4');
         heading.textContent='برنامهٔ شخصی دانش‌آموز · عملکرد از هدف';
         fragment.append(heading);
@@ -240,8 +269,8 @@ addEventListener('DOMContentLoaded',()=>{
         personal.sort((a,b)=>a.day.localeCompare(b.day)||(a.start??1440)-(b.start??1440));
         for(const x of personal){
           const a=actual(x),target=[x.minutes,x.tests,x.written];
-          const complete=target.some(Boolean)?a.every((v,k)=>v>=target[k]):x.checked;
-          const state=complete?'انجام شد':x.checked&&x.minutes&&!a[0]?'زمان ثبت نشده':a.some(Boolean)?'در جریان':'در انتظار';
+          const result=progress(a,target,x.day,x.start==null?null:x.start+x.minutes,x.checked);
+          const state=result.caption+(x.checked&&x.minutes&&!a[0]?' · زمان ثبت نشده':'');
           const tr=table.insertRow();
           for(const text of [x.day,x.position==null?'—':x.position+1,x.start==null?'بدون ساعت':clock(x.start),
             [x.subject,x.topic].filter(Boolean).join(' · '),...a.map((v,k)=>v+' از '+target[k]),state]){

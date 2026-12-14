@@ -632,9 +632,13 @@ def receive_counselor_plan(plan_id: int, authorization: str | None = Header(defa
 
 
 @router.get("/student/study-activities/feedback")
-def student_report_feedback(authorization: str | None = Header(default=None)):
+def student_report_feedback(authorization: str | None = Header(default=None),
+                            day: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
+                            ref: str | None = Query(None, min_length=1, max_length=160)):
     student = _authenticated_student(authorization)
-    return {"feedback": db.mobile_report_feedback(student["id"])}
+    if (day is None) != (ref is None):
+        raise HTTPException(422, "incomplete_lesson_reference")
+    return {"feedback": db.mobile_report_feedback(student["id"], day, ref)}
 
 
 @router.get("/student/study-plan")

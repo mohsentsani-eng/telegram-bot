@@ -33,12 +33,12 @@ String? reportDay(PlanMap r) {
 }
 
 Iterable<PlanMap> uniqueReports(Iterable<PlanMap> records) sync* {
-  final ids = <String>{},timers=<String>{};
+  final ids = <String>{}, timers = <String>{};
   for (final r in records) {
     final id = r['event_id'];
     if (id is String && id.isNotEmpty && !ids.add(id)) continue;
-    final timer=r['timer_id'];
-    if(timer is String && timer.isNotEmpty && !timers.add(timer))continue;
+    final timer = r['timer_id'];
+    if (timer is String && timer.isNotEmpty && !timers.add(timer)) continue;
     yield r;
   }
 }
@@ -65,6 +65,8 @@ int _count(Object? n) => n is int && n >= 0 ? n : 0;
 
 /// One occurrence, projected from the existing calendars and local report stores.
 /// The row is never persisted as a second, independently editable plan.
+enum LessonState { done, partial, overdue, upcoming, free }
+
 class LiveRow {
   LiveRow(this.day, this.ref, this.subject,
       {this.topic = '',
@@ -103,15 +105,34 @@ class LiveRow {
               studied >= minutes &&
               solved >= tests &&
               answered >= written));
+  final Set<String> eventIds = {};
+  bool archived = false;
+  LessonState stateAt(DateTime now) {
+    if (free) return LessonState.free;
+    if (complete) return LessonState.done;
+    final today = dayKey(now);
+    final passed = day.compareTo(today) < 0 ||
+        (day == today &&
+            start != null &&
+            now.hour * 60 + now.minute >= start! + minutes);
+    if (passed) return LessonState.overdue;
+    return active || missingTime ? LessonState.partial : LessonState.upcoming;
+  }
+
+  LessonState get state => stateAt(DateTime.now());
   String get status => missingTime
       ? 'زمان ثبت نشده'
-      : free
-          ? 'ثبت آزاد'
-          : complete
-              ? 'انجام شد'
-              : active
-                  ? 'در جریان'
-                  : 'در انتظار';
+      : switch (state) {
+          LessonState.done => 'انجام شد',
+          LessonState.partial => missingTime ? 'زمان ثبت نشده' : 'در جریان',
+          LessonState.overdue => 'عقب‌افتاده',
+          LessonState.upcoming => 'در انتظار',
+          LessonState.free => archived ? 'سابقه' : 'ثبت آزاد',
+        };
+  int get percent => complete ? 100 : (fraction * 100).floor().clamp(0, 99);
+  String get summary => free
+      ? status
+      : '${percent}٪ · ${state == LessonState.overdue ? "عقب‌افتاده" : status}';
   double get fraction {
     if (complete) return 1;
     final parts = [
@@ -148,7 +169,8 @@ LiveRow? matchLive(List<LiveRow> rows, String subject, {String? ref}) {
 }
 
 List<LiveRow> dailyPlan(
-    DateTime date, List<PlanMap> tasks, Map? plan, Iterable<PlanMap> reports,{ActiveCurriculum? curriculum}) {
+    DateTime date, List<PlanMap> tasks, Map? plan, Iterable<PlanMap> reports,
+    {ActiveCurriculum? curriculum}) {
   final day = dayKey(date);
   final slots = personalSlots(tasks);
   final rows = <LiveRow>[];
@@ -182,14 +204,15 @@ List<LiveRow> dailyPlan(
         written: block.length > 6 ? _count(block[6]) : 0));
   }
   for (final t in (plan?['tasks'] as List? ?? []).whereType<Map>()) {
-    if (localDay(t['due']?.toString()??'') != day) continue;
+    if (localDay(t['due']?.toString() ?? '') != day) continue;
     rows.add(LiveRow(
         day, 'h-${plan?['id']}-${t['index']}', t['title'].toString(),
         checked: t['completed'] == true, minutes: _count(t['plannedMinutes'])));
   }
   // Project after resolving original indices. A filtered slot cannot steal
   // a report belonging to an earlier lesson in the same publication.
-  if(curriculum!=null)rows.removeWhere((r)=>!curriculum.allows(r.subject,day:day));
+  if (curriculum != null)
+    rows.removeWhere((r) => !curriculum.allows(r.subject, day: day));
   for (final r in uniqueReports(reports)) {
     final meta = r['live'] as Map?;
     if (reportDay(r) != day) continue;
@@ -204,7 +227,12 @@ List<LiveRow> dailyPlan(
         : null;
     if (row == null) {
       row = LiveRow(day, '', subject, topic: meta?['topic']?.toString() ?? '');
+      row.archived =
+          curriculum != null && !curriculum.allows(subject, day: day);
       rows.add(row);
+    }
+    if (r['event_id'] case final String id) {
+      if (id.isNotEmpty) row.eventIds.add(id);
     }
     row.studied += _count(r['minutes'] ?? r['duration_minutes']);
     row.solved += _count(r['tests'] ?? r['test_count']);
@@ -234,6 +262,18 @@ Map? publishedForWeek(Map? plan, DateTime date) {
 class PlanTotals {
   PlanTotals(Iterable<LiveRow> lessons) {
     for (final r in lessons) {
+      if (r.free) {
+        freeMinutes += r.studied;
+      } else {
+        plannedCount++;
+        if (r.complete) completedCount++;
+        if (r.advisor) {
+          advisor += r.minutes;
+        } else {
+          personal += r.minutes;
+        }
+        credited += r.studied.clamp(0, r.minutes);
+      }
       minutes += r.minutes;
       studied += r.studied;
       tests += r.tests;
@@ -242,6 +282,19 @@ class PlanTotals {
       answered += r.answered;
     }
   }
+  int personal = 0,
+      advisor = 0,
+      credited = 0,
+      freeMinutes = 0,
+      plannedCount = 0,
+      completedCount = 0;
+  int get extra => studied - credited - freeMinutes;
+  String get breakdown => [
+        'کل مطالعه $studied دقیقه',
+        'در هدف $credited از $minutes',
+        if (extra > 0) 'بیش از هدف $extra',
+        if (freeMinutes > 0) 'خارج از برنامه $freeMinutes',
+      ].join(' · ');
   int minutes = 0,
       studied = 0,
       tests = 0,
@@ -352,49 +405,61 @@ List<PlanMap> applyWeekChange(
   return result;
 }
 
-
-class PlanGoal {
-  int personal=0, advisor=0, credited=0;
-  int get total => personal+advisor;
-  PlanGoal(Iterable<LiveRow> rows){
-    for(final row in rows.where((r)=>!r.free && r.minutes>0)){
-      if(row.advisor){advisor+=row.minutes;}else{personal+=row.minutes;}
-      credited+=row.studied.clamp(0,row.minutes);
-    }
-  }
+class PlanGoal extends PlanTotals {
+  PlanGoal(super.lessons);
+  int get total => minutes;
 }
 
-
 /// Resolve the same curriculum and stable references for alarms as for the grid.
-({List<StudySlot> slots,List<String> reviews}) reminderAgenda(
-    ActiveCurriculum curriculum,{List<PlanMap>? personal,Map? advisor,
-    Iterable<LiveRow> completed=const []}){
-  final done=completed.where((r)=>r.complete).toList();
-  if(personal!=null){
-    final open=personal.where((t)=>curriculum.personal(t) &&
-      !done.any((r)=>identical(r.task,t)));
-    return (slots:personalSlots(personal).where((s)=>s.date!.compareTo(curriculum.firstDay)>=0 &&
-      curriculum.allows(s.subject)&& !done.any((r)=>r.ref==s.id)).toList(),
-      reviews:reviewDates(open,now:DateTime.parse(curriculum.firstDay)));
+({List<StudySlot> slots, List<String> reviews}) reminderAgenda(
+    ActiveCurriculum curriculum,
+    {List<PlanMap>? personal,
+    Map? advisor,
+    Iterable<LiveRow> completed = const []}) {
+  final done = completed.where((r) => r.complete).toList();
+  if (personal != null) {
+    final open = personal.where((t) =>
+        curriculum.personal(t) && !done.any((r) => identical(r.task, t)));
+    return (
+      slots: personalSlots(personal)
+          .where((s) =>
+              s.date!.compareTo(curriculum.firstDay) >= 0 &&
+              curriculum.allows(s.subject) &&
+              !done.any((r) => r.ref == s.id))
+          .toList(),
+      reviews: reviewDates(open, now: DateTime.parse(curriculum.firstDay))
+    );
   }
-  final homework=<Map>[
-    for(final t in (advisor?['tasks'] as List? ?? []).whereType<Map>())
-      if(curriculum.allows(t['title'].toString()) &&
-        !done.any((r)=>r.ref=='h-${advisor?['id']}-${t['index']}'))
-        {...t,'due':localDay(t['due'].toString())}
+  final homework = <Map>[
+    for (final t in (advisor?['tasks'] as List? ?? []).whereType<Map>())
+      if (curriculum.allows(t['title'].toString()) &&
+          !done.any((r) => r.ref == 'h-${advisor?['id']}-${t['index']}'))
+        {...t, 'due': localDay(t['due'].toString())}
   ];
-  return (slots:counselorSlots(advisor).where((s)=>curriculum.allows(s.subject)).toList(),
-      reviews:reviewDates(homework,advisor:true,now:DateTime.parse(curriculum.firstDay)));
+  return (
+    slots: counselorSlots(advisor)
+        .where((s) => curriculum.allows(s.subject))
+        .toList(),
+    reviews: reviewDates(homework,
+        advisor: true, now: DateTime.parse(curriculum.firstDay))
+  );
 }
 
 /// Resolve exactly one occurrence, or explicit free study. Never guess which
 /// of two identically named lessons was meant, or move a stale timer link.
-LiveRow? reportTarget(Iterable<LiveRow> rows,String day,String subject,String? ref){
-  if(ref=='')return null;
-  final matches=rows.where((r)=>!r.free && r.day==day &&
-    subjectKey(r.reportSubject)==subjectKey(subject)).toList();
-  final found=matchLive(matches,subject,ref:ref);
-  if(ref!=null && found==null)throw ArgumentError('تکلیف تغییر کرده است. دوباره انتخاب کن.');
-  if(matches.length>1 && found==null)throw ArgumentError('نوبت این درس را از برنامه انتخاب کن.');
+LiveRow? reportTarget(
+    Iterable<LiveRow> rows, String day, String subject, String? ref) {
+  if (ref == '') return null;
+  final matches = rows
+      .where((r) =>
+          !r.free &&
+          r.day == day &&
+          subjectKey(r.reportSubject) == subjectKey(subject))
+      .toList();
+  final found = matchLive(matches, subject, ref: ref);
+  if (ref != null && found == null)
+    throw ArgumentError('تکلیف تغییر کرده است. دوباره انتخاب کن.');
+  if (matches.length > 1 && found == null)
+    throw ArgumentError('نوبت این درس را از برنامه انتخاب کن.');
   return found;
 }
