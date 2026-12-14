@@ -20,10 +20,52 @@ class PlanAlarm : BroadcastReceiver() {
         private fun prefs(c: Context) = c.getSharedPreferences("apex_plan_alarm", Context.MODE_PRIVATE)
         private fun events(c: Context) = JSONObject(prefs(c).getString("events", "{}") ?: "{}")
         fun enabled(c: Context) = prefs(c).getBoolean("enabled", true)
-        fun sound(c: Context) = prefs(c).getString("sound", "calm") ?: "calm"
+        fun sound(c: Context): String {
+            val value = prefs(c).getString("sound", "calm") ?: "calm"
+            return if (value == "persian") "calm" else value
+        }
+        fun ringing(c: Context) = prefs(c).getBoolean("alarm", false)
+        fun attributes(c: Context) = AudioAttributes.Builder()
+            .setUsage(if (ringing(c)) AudioAttributes.USAGE_ALARM else AudioAttributes.USAGE_NOTIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+
+        fun exact(c: Context, alarm: AlarmManager, at: Long, pending: PendingIntent) {
+            if (ringing(c)) {
+                val show = PendingIntent.getActivity(c,46,Intent(c,MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE)
+                alarm.setAlarmClock(AlarmManager.AlarmClockInfo(at,show),pending)
+            } else alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pending)
+        }
+        fun decorate(c: Context, builder: Notification.Builder): Notification {
+            if (Build.VERSION.SDK_INT < 26) builder.setSound(uri(c),attributes(c))
+            if (ringing(c)) {
+                builder.setCategory(Notification.CATEGORY_ALARM).setPriority(Notification.PRIORITY_HIGH)
+                if (Build.VERSION.SDK_INT >= 26) builder.setTimeoutAfter(45000L)
+            }
+            return builder.build().apply {
+                if (ringing(c) && Build.VERSION.SDK_INT >= 26 && uri(c) != null) {
+                    flags = flags or Notification.FLAG_INSISTENT
+                }
+            }
+        }
+
+        // A snooze for a focus or one-off notification never changes study time.
+        fun timedNote(c:Context, builder:Notification.Builder, original:Intent, id:Int):Notification {
+            val key = original.dataString ?: return decorate(c,builder)
+            fun action(name:String) = PendingIntent.getBroadcast(c,id,
+                Intent(c,PlanAlarm::class.java).setAction(name).setData(Uri.parse(key))
+                  .putExtra("id",id),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            builder.addAction(android.R.drawable.ic_media_pause,"توقف",action("dismissTimer"))
+            builder.addAction(android.R.drawable.ic_lock_idle_alarm,"۵ دقیقه دیگر",action("laterTimer"))
+            return decorate(c,builder)
+        }
+        fun cancelRepeat(c:Context, original:Intent, id:Int) {
+            val callback=Intent(c,PlanAlarm::class.java).setAction("repeatTimer").setData(original.data)
+            val repeat=PendingIntent.getBroadcast(c,id,callback,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE)
+            if (repeat!=null) c.getSystemService(AlarmManager::class.java).cancel(repeat)
+        }
         fun uri(c: Context): Uri? = when (val value = sound(c)) {
             "calm" -> Uri.parse("android.resource://${c.packageName}/raw/apex_calm")
-            "persian" -> Uri.parse("android.resource://${c.packageName}/raw/apex_study_voice")
             "silent" -> null
             "default" -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
             else -> Uri.parse(value)
@@ -45,7 +87,7 @@ class PlanAlarm : BroadcastReceiver() {
         }
 
         fun setOptions(c: Context, enabled: Boolean, sound: String,
-                       lead: Int = before(c), delay: Int = late(c), hour: Int = reviewHour(c)) {
+                       lead: Int = before(c), delay: Int = late(c), hour: Int = reviewHour(c), alarmMode:Boolean = ringing(c)) {
             require(lead in 1..60 && delay in 1..60 && hour in 0..23)
             val rows = events(c)
             val now = System.currentTimeMillis()
@@ -81,7 +123,7 @@ class PlanAlarm : BroadcastReceiver() {
                     }
                 }
             }
-            prefs(c).edit().putBoolean("enabled", enabled).putString("sound", sound)
+            prefs(c).edit().putBoolean("alarm",alarmMode).putBoolean("enabled", enabled).putString("sound", sound)
                 .putInt("before",lead).putInt("late",delay).putInt("reviewHour",hour).apply()
             if (!enabled) for (key in rows.keys()) {
                 rows.getJSONObject(key).remove("snooze")
@@ -98,12 +140,12 @@ class PlanAlarm : BroadcastReceiver() {
         fun channel(c: Context, focus: Boolean = false): String {
             val sound = uri(c)
             val prefix = if (focus) "apex_timer_" else "apex_plan_"
-            val id = prefix + java.util.UUID.nameUUIDFromBytes(sound.toString().toByteArray())
+            val id = prefix + (if (ringing(c)) "alarm_" else "") + java.util.UUID.nameUUIDFromBytes(sound.toString().toByteArray())
             if (Build.VERSION.SDK_INT >= 26) {
-                val name = if (focus) "پایان مطالعه" else "یادآوری برنامه"
-                val priority = if (focus) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_DEFAULT
+                val name = (if (focus) "پایان مطالعه" else "یادآوری برنامه") + (if (ringing(c)) " · زنگ" else "")
+                val priority = if (focus || ringing(c)) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_DEFAULT
                 val channel = NotificationChannel(id, name, priority)
-                channel.setSound(sound, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
+                channel.setSound(sound, attributes(c))
                 c.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
             }
             return id
@@ -239,7 +281,7 @@ class PlanAlarm : BroadcastReceiver() {
             }.filter { it > 0 }.minOrNull()
             if (next == null || !enabled(c)) { alarm.cancel(pending); return }
             if (Build.VERSION.SDK_INT < 31 || alarm.canScheduleExactAlarms()) {
-                try { alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next,pending); return } catch (_: SecurityException) {}
+                try { exact(c,alarm,next,pending); return } catch (_: SecurityException) {}
             }
             alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next,pending)
         }
@@ -249,23 +291,49 @@ class PlanAlarm : BroadcastReceiver() {
             val snooze = Intent(c,PlanAlarm::class.java).setAction("snooze").setData(Uri.Builder().scheme("apex-plan").authority("later")
                 .appendPath(key).appendPath(delivery.toString()).build())
             val later = PendingIntent.getBroadcast(c,45,snooze,PendingIntent.FLAG_IMMUTABLE)
+            val stop = PendingIntent.getBroadcast(c,45,Intent(snooze).setAction("stop"),PendingIntent.FLAG_IMMUTABLE)
             val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c,channel(c)) else Notification.Builder(c).setSound(uri(c))
-            c.getSystemService(NotificationManager::class.java).notify(key,45,builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            c.getSystemService(NotificationManager::class.java).notify(key,45,decorate(c,builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                 .setContentTitle("برنامهٔ مطالعه").setContentText(messages[row.getString("phase")])
                 .setVisibility(Notification.VISIBILITY_PRIVATE).setContentIntent(open).setAutoCancel(true)
-                .addAction(android.R.drawable.ic_lock_idle_alarm,"۵ دقیقه دیگر",later).build())
+                .addAction(android.R.drawable.ic_media_pause,"توقف",stop)
+                .addAction(android.R.drawable.ic_lock_idle_alarm,"۵ دقیقه دیگر",later)))
         }
     }
 
     override fun onReceive(c: Context, intent: Intent) {
         val rows = events(c)
         val now = System.currentTimeMillis()
-        if (!enabled(c)) return
+        if (!enabled(c) && intent.getIntExtra("id",0)!=42) return
         if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
             StudyReminder.restore(c, now)
         }
         when (intent.action) {
-            "snooze" -> {
+            "dismissTimer","laterTimer","repeatTimer" -> {
+                val id=intent.getIntExtra("id",0)
+                if(id!=42 && id!=44)return
+                val callback=Intent(c,PlanAlarm::class.java).setData(intent.data)
+                    .setAction("repeatTimer").putExtra("id",id)
+                val manager=c.getSystemService(NotificationManager::class.java)
+                manager.cancel(intent.dataString,id)
+                cancelRepeat(c,intent,id)
+                if(intent.action=="laterTimer"){
+                    val alarm=c.getSystemService(AlarmManager::class.java)
+                    val repeat=PendingIntent.getBroadcast(c,id,callback,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                    try {
+                        if(Build.VERSION.SDK_INT>=31 && !alarm.canScheduleExactAlarms())throw SecurityException()
+                        exact(c,alarm,now+5*MIN,repeat)
+                    } catch(_:SecurityException){alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,now+5*MIN,repeat)}
+                }else if(intent.action=="repeatTimer" && allowed(c)){
+                    val open=PendingIntent.getActivity(c,0,Intent(c,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE)
+                    val b=if(Build.VERSION.SDK_INT>=26)Notification.Builder(c,channel(c,id==42)) else Notification.Builder(c)
+                    manager.notify(intent.dataString,id,timedNote(c,b.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                        .setContentTitle(if(id==42)"پایان مطالعه" else "یادآوری مطالعه")
+                        .setContentIntent(open).setAutoCancel(true),intent,id))
+                }
+                return
+            }
+            "snooze","stop" -> {
                 val paths = intent.data?.pathSegments ?: return
                 val key = paths.firstOrNull() ?: return
                 val row = rows.optJSONObject(key) ?: return
@@ -276,7 +344,8 @@ class PlanAlarm : BroadcastReceiver() {
                 val nextPhase = messages.keys.mapNotNull { phase ->
                     rows.optJSONObject(prefix + phase)?.optLong("due")
                 }.filter { it > now }.minOrNull()
-                if (nextPhase == null || nextPhase > until + 30000L) {
+                row.remove("snooze")
+                if (intent.action=="snooze" && (nextPhase == null || nextPhase > until + 30000L)) {
                     row.put("snooze", until)
                 }
                 c.getSystemService(NotificationManager::class.java).cancel(key,45)

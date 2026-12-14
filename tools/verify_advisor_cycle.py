@@ -112,6 +112,13 @@ def run(pilot=False):
         manager.locator("a[href$='/reports']").click()
         reports=manager.url
         student_id=reports.split('/')[-2]
+        if not pilot:
+            profile=manager.locator("form[action$='/curriculum']")
+            profile.locator('[name=grade]').fill("۱۰")
+            profile.locator('[name=track]').fill("تجربی")
+            profile.locator("button").click()
+            assert profile.locator('[name=grade]').input_value()=="۱۰"
+            assert profile.locator('[name=track]').input_value()=="تجربی"
         assign=manager.locator("form[action$='/assign-counselor']")
         if pilot:
             option = assign.locator('select option').filter(has_text='مشاور ساختگی Staging')

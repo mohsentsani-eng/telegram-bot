@@ -103,7 +103,7 @@ void main() {
     await tapInList(tester, find.text('انتقال ۲ دقیقه به گزارش'));
     final subject = find.widgetWithText(TextField, 'نام درس');
     expect(tester.widget<TextField>(subject).controller!.text, 'ریاضی');
-    expect(find.text('این تکلیف را کامل انجام دادم'), findsOneWidget);
+    expect(find.text('با ثبت عملکرد، وضعیت تکلیف خودکار به‌روز می‌شود.'), findsOneWidget);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString(legacyKey), fixture);
   });
@@ -383,11 +383,10 @@ void main() {
     expect(stored['studentName'], legacyData['studentName']);
     expect(stored['studentGrade'], legacyData['studentGrade']);
     expect(stored['studentTrack'], legacyData['studentTrack']);
-    final originalTask = (legacyData['tasks'] as List).single as Map;
-    expect((stored['tasks'] as List).single, {...originalTask, 'done': true});
-    await tester.ensureVisible(find.text('مطالعهٔ آزاد'));
-    await tester.pumpAndSettle();
-    expect(find.text('مطالعهٔ آزاد'), findsOneWidget);
+    // A check opens the shared draft. No minutes or medals before save.
+    expect(stored['tasks'],legacyData['tasks']);
+    expect(find.text('ثبت گزارش روزانه'),findsOneWidget);
+    expect(find.text('اتصال گزارش به تکلیف برنامه'),findsOneWidget);
   });
 
   testWidgets('weekly charts aggregate minutes and tests from legacy reports', (
@@ -416,11 +415,10 @@ void main() {
       final reportAction = find.text('ثبت مطالعه');
       await tapInList(tester, reportAction);
       expect(find.text('اتصال گزارش به تکلیف برنامه'), findsOneWidget);
-      final done = find.text('این تکلیف را کامل انجام دادم');
-      await tapInList(tester, done);
+      expect(find.text('با ثبت عملکرد، وضعیت تکلیف خودکار به‌روز می‌شود.'),findsOneWidget);
       final save = find.text('ذخیره گزارش روی گوشی');
       await tester.dragUntilVisible(
-          save.hitTestable(), find.byType(ListView), const Offset(0, 120));
+          save.hitTestable(), find.byType(ListView), const Offset(0, -120));
       await tester.tap(save);
       await tester.pumpAndSettle();
 

@@ -37,9 +37,11 @@ def issue(student_id, *, new_student=None, enrollment_key=None):
             # Positive identifiers belong to Telegram. Existing foreign keys and
             # bot flows keep their current schema while this account works independently.
             internal_id = -(secrets.randbelow(2**62 - 1) + 1)
+            if len(new_student) == 3:
+                new_student = (*new_student, "")
             student_id = c.execute(
-                """INSERT INTO students(telegram_id,first_name,last_name,grade,referral_source)
-                   VALUES (?,?,?,?, 'apex360')""", (internal_id, *new_student),
+                """INSERT INTO students(telegram_id,first_name,last_name,grade,track,referral_source)
+                   VALUES (?,?,?,?,?, 'apex360')""", (internal_id, *new_student),
             ).lastrowid
         student = c.execute(
             "SELECT telegram_id FROM students WHERE id=? AND registered=1", (student_id,),

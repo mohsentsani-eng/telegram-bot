@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.Ringtone
+import android.media.AudioManager
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
@@ -23,6 +24,19 @@ class MainActivity : FlutterActivity() {
     private var preview: Ringtone? = null
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == 453) {
+            val selected = data?.data
+            try {
+                if (resultCode == RESULT_OK && selected != null && selected.scheme == "content") {
+                    contentResolver.takePersistableUriPermission(selected, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    if(RingtoneManager.getRingtone(this,selected)==null)throw IllegalArgumentException()
+                    PlanAlarm.setOptions(this,PlanAlarm.enabled(this),selected.toString())
+                }
+                soundResult?.success(PlanAlarm.sound(this))
+            } catch (_:Exception){soundResult?.error("clip","Audio unavailable",null)}
+            soundResult=null
+            return
+        }
         if (requestCode != 451) { super.onActivityResult(requestCode, resultCode, data); return }
         val uri: Uri? = data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
         if (resultCode == RESULT_OK && uri != null && uri.scheme == "content") {
@@ -59,7 +73,12 @@ class MainActivity : FlutterActivity() {
                         call.argument<Number>("start")!!.toLong(), call.argument<String>("focusScope")!!, call.argument<Boolean>("completed") == true)
                     result.success(null)
                 }
-                "planOptions" -> result.success(mapOf("enabled" to PlanAlarm.enabled(this), "before" to PlanAlarm.before(this),
+                 "planOptions" -> result.success(mapOf(
+                    "alarm" to PlanAlarm.ringing(this),
+                    "alarmMuted" to (getSystemService(AudioManager::class.java).getStreamVolume(AudioManager.STREAM_ALARM)==0),
+                    "silent" to (getSystemService(AudioManager::class.java).ringerMode!=AudioManager.RINGER_MODE_NORMAL),
+                    "dnd" to (notifications.currentInterruptionFilter!=NotificationManager.INTERRUPTION_FILTER_ALL),
+                    "enabled" to PlanAlarm.enabled(this), "before" to PlanAlarm.before(this),
                     "late" to PlanAlarm.late(this), "reviewHour" to PlanAlarm.reviewHour(this), "sound" to PlanAlarm.sound(this),
                     "allowed" to PlanAlarm.allowed(this), "exact" to (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms())))
                 "planSet" -> {
@@ -67,8 +86,18 @@ class MainActivity : FlutterActivity() {
                     PlanAlarm.setOptions(this, call.argument<Boolean>("enabled")!!, call.argument<String>("sound")!!,
                         call.argument<Int>("before") ?: PlanAlarm.before(this),
                         call.argument<Int>("late") ?: PlanAlarm.late(this),
-                        call.argument<Int>("reviewHour") ?: PlanAlarm.reviewHour(this))
+                        call.argument<Int>("reviewHour") ?: PlanAlarm.reviewHour(this),
+                        call.argument<Boolean>("alarm") ?: PlanAlarm.ringing(this))
                     result.success(null)
+                }
+                "voiceFile" -> {
+                    val picker=Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("audio/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                    try {
+                        if(soundResult!=null)throw IllegalStateException()
+                        startActivityForResult(picker,453)
+                        soundResult=result
+                    }catch(_:RuntimeException){result.error("clip","Audio picker unavailable",null)}
                 }
                 "planSound" -> {
                     val picker = Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
@@ -86,6 +115,7 @@ class MainActivity : FlutterActivity() {
                     try {
                         val uri = PlanAlarm.uri(this)
                         preview = if (uri == null) null else RingtoneManager.getRingtone(this,uri)
+                        preview?.audioAttributes=PlanAlarm.attributes(this)
                         preview?.play()
                         result.success(preview?.isPlaying == true)
                     } catch (_: RuntimeException) {
@@ -121,7 +151,7 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "settings" -> {
-                    val intent = if (Build.VERSION.SDK_INT >= 31 && FocusReminder.enabled(this) && !alarms.canScheduleExactAlarms()) {
+                    val intent = if (Build.VERSION.SDK_INT >= 31 && PlanAlarm.allowed(this) && !alarms.canScheduleExactAlarms()) {
                         Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + packageName))
                     } else {
                         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + packageName))
@@ -140,6 +170,7 @@ class MainActivity : FlutterActivity() {
                     val pending = PendingIntent.getBroadcast(this, 0, intent,
                         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                     val at = call.argument<Number>("at")?.toLong()
+                    PlanAlarm.cancelRepeat(this,intent,42)
                     PlanAlarm.focusDeadline(this, scope, at)
                     if (at == null) {
                         alarms.cancel(pending)
@@ -150,7 +181,7 @@ class MainActivity : FlutterActivity() {
                         var exact = Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()
                         if (exact) {
                             try {
-                                alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
+                                PlanAlarm.exact(this,alarms,at,pending)
                             } catch (denied: SecurityException) {
                                 exact = false
                             }

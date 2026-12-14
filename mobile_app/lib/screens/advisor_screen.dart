@@ -21,12 +21,14 @@ class AdvisorScreen extends StatefulWidget {
     this.onSignIn,
     this.simulation = false,
     this.demoScope,
-    required this.onPlan,this.onPlanDetails,
+    required this.onPlan,this.onPlanDetails,this.onReport,this.reportSummary,
     this.navigation,
     this.auth,
   });
 
   final Widget? navigation;
+  final VoidCallback? onReport;
+  final String? reportSummary;
   final int? studentId;
   final VoidCallback? onSignIn;
   final bool simulation;
@@ -880,7 +882,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
     };
     final theme = Theme.of(context);
     final c = theme.colorScheme;
-    final chat = !_local || widget.simulation;
+    final chat = (!_local && assignmentId!=null) || widget.simulation;
     final nextMeeting=_upcoming().firstOrNull;
     final title = widget.simulation
         ? 'مشاور نمونه'
@@ -890,7 +892,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
         : _local
             ? 'یادداشت صوتی روی گوشی'
             : _offline
-                ? 'آفلاین · ذخیره‌شده'
+                ? (_assignment==null?'آفلاین · بدون اطلاعات مشاور':'آفلاین · ذخیره‌شده')
                 : _assignment == null
                     ? (_ready?'در انتظار تخصیص مشاور':'در حال بررسی اتصال')
                     : 'متصل به مرکز';
@@ -988,7 +990,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                   if (!typing)
                     ConstrainedBox(
                         constraints: BoxConstraints(
-                            maxHeight: box.maxHeight * (compact ? .28 : .38)),
+                            maxHeight: box.maxHeight * (compact ? .34 : .43)),
                         child: SingleChildScrollView(
                             padding: const EdgeInsets.fromLTRB(12, 2, 12, 4),
                             child: Column(
@@ -998,39 +1000,18 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                                     InkWell(onTap:_recording || _audioBusy?null:_showMeetings,
                                       child:Padding(padding:const EdgeInsets.symmetric(vertical:6),
                                         child:Text('جلسهٔ بعد · ${_meetingTime(nextMeeting)}',style:theme.textTheme.labelLarge))),
-                                  Wrap(spacing: 6, runSpacing: 2, children: [
-                                    if (_plan == null)
-                                      FilledButton.tonalIcon(
-                                        onPressed: _recording || _audioBusy
-                                            ? null
-                                            : _openPlan,
-                                        icon: const Icon(
-                                            Icons.calendar_month_outlined),
-                                        label: Text(_local && !widget.simulation
-                                            ? 'برنامهٔ شخصی'
-                                            : 'برنامهٔ امروز و هفته'),
-                                      ),
-                                    if (_local && !widget.simulation)
-                                      OutlinedButton.icon(
-                                          onPressed: () => _details(
-                                              'برنامهٔ مشاور',
-                                              [_requiresAccount]),
-                                          icon: const Icon(
-                                              Icons.assignment_outlined),
-                                          label: const Text('برنامهٔ مشاور')),
-                                    OutlinedButton.icon(
-                                        onPressed: _recording || _audioBusy
-                                            ? null
-                                            : _showMeetings,
-                                        icon: const Icon(Icons.event_outlined),
-                                        label: const Text('جلسات مشاوره')),
-                                    OutlinedButton.icon(
-                                        onPressed: _recording || _audioBusy
-                                            ? null
-                                            : _showFeedback,
-                                        icon: const Icon(
-                                            Icons.rate_review_outlined),
-                                        label: const Text('بازخوردهای مشاور')),
+                                  Wrap(spacing:4,runSpacing:2,children:[
+                                    if(_plan==null)TextButton.icon(
+                                      icon:const Icon(Icons.calendar_today_outlined,size:17),
+                                      label:Text(_local&&!widget.simulation?'برنامهٔ شخصی':'برنامهٔ امروز و هفته'),
+                                      onPressed:_recording||_audioBusy?null:_openPlan),
+                                    if(_local&&!widget.simulation)TextButton(
+                                      onPressed:()=>_details('برنامهٔ مشاور',[_requiresAccount]),
+                                      child:const Text('برنامهٔ مشاور')),
+                                    TextButton(onPressed:_recording||_audioBusy?null:_showMeetings,
+                                      child:const Text('جلسات مشاوره')),
+                                    TextButton(onPressed:_recording||_audioBusy?null:_showFeedback,
+                                      child:const Text('بازخوردهای مشاور')),
                                   ]),
                                   if (_plan
                                       case final Map<String, dynamic> plan)
@@ -1056,12 +1037,18 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                                           ? null
                                           : _openPlan,
                                     ),
+                                  if(widget.onReport!=null)ListTile(
+                                    dense:true,contentPadding:const EdgeInsets.symmetric(horizontal:8),
+                                    leading:Icon(Icons.insights_rounded,color:c.secondary),
+                                    title:Text(widget.reportSummary??'گزارش عملکرد امروز'),
+                                    trailing:const Icon(Icons.edit_note_rounded),
+                                    onTap:_busy||_recording||_audioBusy?null:widget.onReport),
                                 ]))),
                   if (_busy && !_confirming) const LinearProgressIndicator(),
                   if (_refreshing)
                     const LinearProgressIndicator(
                         semanticsLabel: 'دریافت پیام و برنامه'),
-                  Expanded(child: LayoutBuilder(builder:(_,space)=>
+                  Flexible(fit:chat && shown.length>=4?FlexFit.tight:FlexFit.loose,child: LayoutBuilder(builder:(_,space)=>
                       SingleChildScrollView(
                           reverse: chat,
                           keyboardDismissBehavior:
@@ -1077,9 +1064,9 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                                       onPressed: widget.onSignIn,
                                       child:
                                           const Text('رفتن به ورود دانش‌آموز')),
-                                if (_ready && assignmentId == null && !_local)
+                                if (_ready && assignmentId == null && !_local && !_offline)
                                   const Text(
-                                    'برای ارسال پیام، حساب باید مشاور تخصیص‌یافته داشته باشد.',
+                                    'هنوز مشاوری به حسابت اختصاص داده نشده است. پس از تخصیص، پیام‌ها و برنامه اینجا نمایش داده می‌شوند.',
                                   ),
                                 if (messages.isEmpty &&
                                     _ready &&
@@ -1180,7 +1167,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                   if (_ready)
                     ConstrainedBox(
                         constraints: BoxConstraints(
-                            maxHeight: box.maxHeight * (typing ? .67 : .50)),
+                            maxHeight: box.maxHeight * (typing ? .67 : .46)),
                         child: Material(
                             color: c.surface,
                             elevation: 4,
@@ -1323,7 +1310,10 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                                       Row(children: [
                                         if (!chat && _draft == null)
                                           Expanded(
-                                              child: FilledButton.tonalIcon(
+                                              child: Tooltip(
+                                                message: _recording ? 'پایان ضبط' : 'ضبط صدا، تا ۳ دقیقه',
+                                                excludeFromSemantics: true,
+                                                child: FilledButton.tonalIcon(
                                                   onPressed: _audioBusy || _busy
                                                       ? null
                                                       : _recording
@@ -1335,7 +1325,7 @@ class _AdvisorScreenState extends State<AdvisorScreen>
                                                       : Icons.mic_none),
                                                   label: Text(_recording
                                                       ? 'پایان ضبط'
-                                                      : 'ضبط صدا، تا ۳ دقیقه'))),
+                                                      : 'ضبط صدا، تا ۳ دقیقه')))),
                                         if (chat) ...[
                                           if (_draft == null &&
                                               _attachment == null)

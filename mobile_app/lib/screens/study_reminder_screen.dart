@@ -33,6 +33,7 @@ class _StudyReminderScreenState extends State<StudyReminderScreen> with WidgetsB
   late int _minutes = widget.suggestion.at == null ? 30 : 0;
   bool _enabled = true, _busy = true, _allowed = true, _exact = true;
   String _sound = 'calm';
+  bool _alarm=false,_muted=false,_silent=false,_dnd=false;
   int _before=10,_late=5,_reviewHour=17;
   Future<void> _options() async {
     final values = await _channel.invokeMapMethod<String, dynamic>('planOptions');
@@ -41,6 +42,10 @@ class _StudyReminderScreenState extends State<StudyReminderScreen> with WidgetsB
       _before=values['before'] as int? ?? 10;
       _late=values['late'] as int? ?? 5;
       _reviewHour=values['reviewHour'] as int? ?? 17;
+      _alarm=values['alarm']==true;
+      _muted=values['alarmMuted']==true;
+      _silent=values['silent']==true;
+      _dnd=values['dnd']==true;
       _enabled = values['enabled'] == true;
       _sound = values['sound'] as String? ?? 'calm';
       _allowed = values['allowed'] == true;
@@ -48,18 +53,20 @@ class _StudyReminderScreenState extends State<StudyReminderScreen> with WidgetsB
     });
   }
 
-  Future<void> _change({int? before,int? late,int? hour,bool? enabled, String? sound, bool pick = false, bool preview = false}) async {
+  Future<void> _change({bool? alarm,bool voice=false,int? before,int? late,int? hour,bool? enabled, String? sound, bool pick = false, bool preview = false}) async {
     if (_busy) return;
     setState(() { _busy = true; _notice = null; });
     try {
-      if (pick) {
+      if(voice){
+        await _channel.invokeMethod('voiceFile');
+      }else if (pick) {
         await _channel.invokeMethod('planSound');
       } else if (preview) {
         final playing = await _channel.invokeMethod<bool>('planPreview');
         if (playing != true && mounted) setState(() => _notice = 'پیش‌شنیدن این صدا روی دستگاه ممکن نشد.');
       } else {
-        await _channel.invokeMethod('planSet', {'before':before??_before,'late':late??_late,'reviewHour':hour??_reviewHour,'enabled':enabled ?? _enabled, 'sound':sound ?? _sound});
-        if (enabled == true) await _channel.invokeMethod('permission');
+        await _channel.invokeMethod('planSet', {'alarm':alarm??_alarm,'before':before??_before,'late':late??_late,'reviewHour':hour??_reviewHour,'enabled':enabled ?? _enabled, 'sound':sound ?? _sound});
+        if (enabled == true || (alarm==true&&!_allowed)) await _channel.invokeMethod('permission');
       }
       await _options();
     } catch (_) {
@@ -139,6 +146,12 @@ class _StudyReminderScreenState extends State<StudyReminderScreen> with WidgetsB
       SwitchListTile(title: const Text('یادآوری برنامه‌ها'), value: _enabled,
         subtitle: Text('${fa(_before)} دقیقه پیش از شروع، سر وقت، پس از ${fa(_late)} دقیقه تأخیر و موقع پایان'),
         onChanged: _busy ? null : (v) => _change(enabled:v)),
+      SwitchListTile(title:const Text('زنگ مطالعه'),
+        value:_alarm,onChanged:_busy?null:(v)=>_change(alarm:v),
+        subtitle:Text(_alarm?'از صدای آلارم گوشی حتی در حالت سایلنت استفاده می‌شود.':'حالت معمولی · تابع صدای اعلان گوشی')),
+      if(_dnd)const Text('مزاحم نشوید فعال است. پخش زنگ به اجازهٔ آلارم در تنظیمات گوشی بستگی دارد.'),
+      if(_alarm&&(_muted||_sound=='silent'))const Text('زنگ بی‌صداست. صدای آلارم و صدای انتخابی را بررسی کن.'),
+      if(_silent&&!_alarm)const Text('گوشی در حالت سایلنت یا لرزش است.'),
       ExpansionTile(title:const Text('زمان‌بندی اعلان‌ها'),children:[
         for(final setting in [
           ('پیش از شروع',_before,[5,10,15,20,30,45,60],(int v)=>_change(before:v)),
@@ -158,19 +171,17 @@ class _StudyReminderScreenState extends State<StudyReminderScreen> with WidgetsB
           if (!_exact || !_allowed) await _channel.invokeMethod('settings');
         }, child: const Text('تنظیمات گوشی'))),
       ListTile(title: const Text('صدای یادآوری'), subtitle: Text(switch (_sound) {
-        'calm' => 'آهنگ آرام آپکس', 'persian' => 'گفتار فارسی آفلاین · مصنوعی', 'silent' => 'بی‌صدا', 'default' => 'صدای معمول گوشی', _ => 'صدای انتخابی گوشی'}),
+        'calm' => 'آهنگ آرام آپکس', 'silent' => 'بی‌صدا', 'default' => 'صدای معمول گوشی', _ => 'صدای انتخابی گوشی'}),
         trailing: IconButton(tooltip: 'پیش‌شنیدن', onPressed: _busy || _sound == 'silent' ? null : () => _change(preview:true),
           icon: const Icon(Icons.volume_up_outlined))),
       Wrap(spacing: 8, children: [
         TextButton(onPressed: _busy ? null : () => _change(sound:'calm'), child: const Text('آهنگ آرام')),
-        TextButton(onPressed: _busy ? null : () => _change(sound:'persian'), child: const Text('گفتار فارسی')),
+        TextButton(onPressed: _busy ? null : () => _change(voice:true), child: const Text('صدای ضبط‌شده')),
         TextButton(onPressed: _busy ? null : () => _change(pick:true), child: const Text('انتخاب صدا')),
         TextButton(onPressed: _busy ? null : () => _change(sound:'default'), child: const Text('صدای معمول')),
         TextButton(onPressed: _busy ? null : () => _change(sound:'silent'), child: const Text('بی‌صدا')),
       ]),
-      if (_sound == 'persian')
-        const Text('این صدای رایانه‌ای روی گوشی پخش می‌شود. برای شنیدن، بلندگو را بزن.'),
-      const Text('برای صدای خودت، ضبط کوتاهت را از صداهای اعلان گوشی انتخاب کن.'),
+      const Text('یک ضبط کوتاه فارسی از روی گوشی انتخاب کن و با دکمهٔ بلندگو گوش بده. برای یادآوری آفلاین، فایل را روی گوشی نگه دار.'),
       const Divider(),
       Text('یادآور جداگانه', style: Theme.of(context).textTheme.titleMedium),
       Text(widget.suggestion.message),

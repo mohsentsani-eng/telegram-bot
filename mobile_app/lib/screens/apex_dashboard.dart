@@ -30,7 +30,7 @@ class ApexDashboard extends StatelessWidget {
     required this.momentum,
     required this.onPlan,
     required this.onReport,
-    required this.onToggleTask,
+    required this.onToggleTask,this.onStudyRow,
     required this.onFocus,
     required this.onMood,
   });
@@ -48,6 +48,7 @@ class ApexDashboard extends StatelessWidget {
   final int nextMinutes;
   final VoidCallback? onPractice;
   final void Function(Map<String, dynamic>, bool) onToggleTask;
+  final ValueChanged<LiveRow>? onStudyRow;
 
   @override
   Widget build(BuildContext context) {
@@ -162,7 +163,7 @@ class ApexDashboard extends StatelessWidget {
           Text(fa(dateLabel),style:theme.textTheme.labelMedium),
           IconButton(tooltip:'تقویم',icon:const Icon(Icons.calendar_today_outlined,size:20),onPressed:onPlan),
         ]),
-        DayTimeline(rows:rows,onToggle:onToggleTask,now:DateTime.now(),onAdvisor:onAdvisor??onPlan),
+        DayTimeline(rows:rows,onStudyRow:onStudyRow,onToggle:onToggleTask,now:DateTime.now(),onAdvisor:onAdvisor??onPlan),
         if (rows.isEmpty)
           Align(
             alignment: AlignmentDirectional.centerStart,

@@ -145,6 +145,7 @@ class _WeekBoardState extends State<WeekBoard> {
                               icon: const Icon(Icons.close))
                         ]),
                         Text(dates),
+                        const Text('عملکرد ثبت‌شده از هدف برنامه'),
                         const SizedBox(height: 12),
                         Row(children: [
                           for (final s in ['روز', 'دقیقه', 'تست', 'تشریحی'])
@@ -452,9 +453,9 @@ class _Tile extends StatelessWidget {
     final dark = theme.brightness == Brightness.dark;
     final running = r.active || r.missingTime;
     final accent = r.complete
-        ? (dark ? const Color(0xff6debc9) : const Color(0xff007766))
+        ? (dark ? const Color(0xff6debc9) : const Color(0xff006857))
         : running
-            ? (dark ? const Color(0xffffbf78) : const Color(0xffa65304))
+            ? (dark ? const Color(0xffffbf78) : const Color(0xff944606))
             : c.primary;
     final bg = r.complete
         ? const Color(0xffe0f7ef)
@@ -473,7 +474,8 @@ class _Tile extends StatelessWidget {
                 fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
                 color: color ?? c.onSurface));
     String pair(int done, int planned) => fa('$done/$planned');
-    return DecoratedBox(
+    return Semantics(label:fa('${r.source} · ${r.title} · ${r.status} · ${r.studied} از ${r.minutes} دقیقه، ${r.solved} از ${r.tests} تست، ${r.answered} از ${r.written} تشریحی'),
+      child:DecoratedBox(
         decoration: BoxDecoration(
             color: dark
                 ? Color.alphaBlend(accent.withValues(alpha: .13), c.surface)
@@ -514,10 +516,10 @@ class _Tile extends StatelessWidget {
                         alignment: Alignment.centerRight,
                         child: Row(children: [
                           label('تست ', 11.5),
-                          label(pair(r.solved, r.tests), 11.5,
+                          label(pair(r.solved, r.tests), 12,
                               dir: TextDirection.ltr),
                           label('  تشریحی ', 11.5),
-                          label(pair(r.answered, r.written), 11.5,
+                          label(pair(r.answered, r.written), 12,
                               dir: TextDirection.ltr)
                         ])),
                   if (mini && MediaQuery.sizeOf(context).width >= 720)
@@ -542,7 +544,7 @@ class _Tile extends StatelessWidget {
                       borderRadius: BorderRadius.circular(4),
                       color: accent,
                       backgroundColor: accent.withValues(alpha: .13))
-                ])));
+                ]))));
   }
 }
 

@@ -1,3 +1,4 @@
+import 'active_curriculum.dart';
 import 'plan_reminders.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 
@@ -147,7 +148,7 @@ LiveRow? matchLive(List<LiveRow> rows, String subject, {String? ref}) {
 }
 
 List<LiveRow> dailyPlan(
-    DateTime date, List<PlanMap> tasks, Map? plan, Iterable<PlanMap> reports) {
+    DateTime date, List<PlanMap> tasks, Map? plan, Iterable<PlanMap> reports,{ActiveCurriculum? curriculum}) {
   final day = dayKey(date);
   final slots = personalSlots(tasks);
   final rows = <LiveRow>[];
@@ -186,6 +187,9 @@ List<LiveRow> dailyPlan(
         day, 'h-${plan?['id']}-${t['index']}', t['title'].toString(),
         checked: t['completed'] == true, minutes: _count(t['plannedMinutes'])));
   }
+  // Project after resolving original indices. A filtered slot cannot steal
+  // a report belonging to an earlier lesson in the same publication.
+  if(curriculum!=null)rows.removeWhere((r)=>!curriculum.allows(r.subject,day:day));
   for (final r in uniqueReports(reports)) {
     final meta = r['live'] as Map?;
     if (reportDay(r) != day) continue;
@@ -358,4 +362,39 @@ class PlanGoal {
       credited+=row.studied.clamp(0,row.minutes);
     }
   }
+}
+
+
+/// Resolve the same curriculum and stable references for alarms as for the grid.
+({List<StudySlot> slots,List<String> reviews}) reminderAgenda(
+    ActiveCurriculum curriculum,{List<PlanMap>? personal,Map? advisor,
+    Iterable<LiveRow> completed=const []}){
+  final done=completed.where((r)=>r.complete).toList();
+  if(personal!=null){
+    final open=personal.where((t)=>curriculum.personal(t) &&
+      !done.any((r)=>identical(r.task,t)));
+    return (slots:personalSlots(personal).where((s)=>s.date!.compareTo(curriculum.firstDay)>=0 &&
+      curriculum.allows(s.subject)&& !done.any((r)=>r.ref==s.id)).toList(),
+      reviews:reviewDates(open,now:DateTime.parse(curriculum.firstDay)));
+  }
+  final homework=<Map>[
+    for(final t in (advisor?['tasks'] as List? ?? []).whereType<Map>())
+      if(curriculum.allows(t['title'].toString()) &&
+        !done.any((r)=>r.ref=='h-${advisor?['id']}-${t['index']}'))
+        {...t,'due':localDay(t['due'].toString())}
+  ];
+  return (slots:counselorSlots(advisor).where((s)=>curriculum.allows(s.subject)).toList(),
+      reviews:reviewDates(homework,advisor:true,now:DateTime.parse(curriculum.firstDay)));
+}
+
+/// Resolve exactly one occurrence, or explicit free study. Never guess which
+/// of two identically named lessons was meant, or move a stale timer link.
+LiveRow? reportTarget(Iterable<LiveRow> rows,String day,String subject,String? ref){
+  if(ref=='')return null;
+  final matches=rows.where((r)=>!r.free && r.day==day &&
+    subjectKey(r.reportSubject)==subjectKey(subject)).toList();
+  final found=matchLive(matches,subject,ref:ref);
+  if(ref!=null && found==null)throw ArgumentError('تکلیف تغییر کرده است. دوباره انتخاب کن.');
+  if(matches.length>1 && found==null)throw ArgumentError('نوبت این درس را از برنامه انتخاب کن.');
+  return found;
 }

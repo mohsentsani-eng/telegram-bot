@@ -1,3 +1,4 @@
+import '../services/active_curriculum.dart';
 import '../theme/education_profile.dart';
 import '../theme/apex_motion.dart';
 import 'growth_space.dart';
@@ -128,7 +129,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
   int? _timerMinutes;
   String? _timerSubject,_timerId,_timerDay,_timerRef;
   List<LiveRow> _reportRows(DateTime date){
-    final list=widget.readRows?.call(date)??dailyPlan(date,[],publishedForWeek(_advisorPlan,date),_activities);
+    final list=widget.readRows?.call(date)??dailyPlan(date,[],publishedForWeek(_advisorPlan,date),_activities,curriculum:ActiveCurriculum(_grade,_track));
     return list.where((r)=>!r.free).toList();
   }
   int _timerRevision = 0;
@@ -157,7 +158,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
       final counselor = await auth.cachedCounselor(id);
       final plan = counselor?['plan'] as Map<String, dynamic>?;
       final now=DateTime.now();
-      final subjects=dailyPlan(now,[],publishedForWeek(plan,now),_activities)
+      final subjects=dailyPlan(now,[],publishedForWeek(plan,now),_activities,curriculum:ActiveCurriculum.fromProfile(profile))
           .where((r)=>r.advisor&&!r.complete).map((r)=>r.subject).toList();
       final mood = await WellbeingScreen.savedMood(
         MobileAuthService().wellbeingScope(id),

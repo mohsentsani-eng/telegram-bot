@@ -25,6 +25,7 @@ void main() {
     addTearDown(() => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
     await t.pumpWidget(const MaterialApp(home: StudyReminderScreen(scope: 'fixture', suggestion: (message: 'یادآور', at: null))));
     await t.pumpAndSettle();
+    await t.scrollUntilVisible(find.text('تنظیم یادآور'),240,scrollable:find.byType(Scrollable).first);
     await t.ensureVisible(find.text('تنظیم یادآور'));
     await t.tap(find.text('تنظیم یادآور'));
     await t.pumpAndSettle();
@@ -39,6 +40,7 @@ void main() {
   testWidgets('calm chime can be previewed, muted and selected again', (t) async {
     const channel = MethodChannel('apex360/focus');
     var sound = 'calm';
+    var alarm=false;
     var lead=10,delay=5,hour=17;
     final previews = <String>[];
     t.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
@@ -46,8 +48,12 @@ void main() {
         case 'studyStatus':
           return 0;
         case 'planOptions':
-          return {'enabled': true, 'allowed': true, 'exact': true, 'sound': sound,'before':lead,'late':delay,'reviewHour':hour};
+          return {'enabled': true, 'allowed': true, 'exact': true, 'sound': sound,'alarm':alarm,'before':lead,'late':delay,'reviewHour':hour};
+        case 'voiceFile':
+          sound='content://fixture/recording';
+          return sound;
         case 'planSet':
+          alarm=call.arguments['alarm'];
           sound = call.arguments['sound'];
           lead=call.arguments['before'];
           delay=call.arguments['late'];
@@ -67,13 +73,18 @@ void main() {
     await t.tap(find.byTooltip('پیش‌شنیدن'));
     await t.pumpAndSettle();
     expect(previews, ['calm']);
-    await t.tap(find.text('گفتار فارسی'));
+    await t.tap(find.text('زنگ مطالعه'));
     await t.pumpAndSettle();
-    expect(sound, 'persian');
-    expect(find.textContaining('آفلاین · مصنوعی'), findsOneWidget);
+    expect(alarm,isTrue);
+    await t.ensureVisible(find.text('صدای ضبط‌شده'));
+    await t.tap(find.text('صدای ضبط‌شده'));
+    await t.pumpAndSettle();
+    expect(sound,'content://fixture/recording');
+    expect(find.text('صدای انتخابی گوشی'), findsOneWidget);
     await t.tap(find.byTooltip('پیش‌شنیدن'));
     await t.pumpAndSettle();
-    expect(previews, ['calm', 'persian']);
+    expect(previews, ['calm','content://fixture/recording']);
+    await t.ensureVisible(find.text('بی‌صدا'));
     await t.tap(find.text('بی‌صدا'));
     await t.pumpAndSettle();
     expect(sound, 'silent');
@@ -89,6 +100,8 @@ void main() {
       await t.pumpAndSettle();
     }
     expect([lead,delay,hour],[20,3,19]);
+    await t.drag(find.byType(ListView).first,const Offset(0,800));
+    await t.pumpAndSettle();
     expect(find.textContaining('۲۰ دقیقه پیش از شروع'),findsOneWidget);
   });
 

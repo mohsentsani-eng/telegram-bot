@@ -351,6 +351,7 @@ def student_accounts(req: Request):
       <label>نام<input name="first_name" maxlength="80" required></label>
       <label>نام خانوادگی<input name="last_name" maxlength="80" required></label>
       <label>پایه<input name="grade" maxlength="25" required></label>
+      <label>رشته<input name="track" maxlength="50"></label>
       <button>ثبت دانش‌آموز و صدور کد</button>
     </form>""")
 
@@ -378,7 +379,7 @@ def _issued_student_account(result):
 def create_student_account(req: Request, csrf: str = Form(..., max_length=128),
                            first_name: str = Form(..., max_length=80),
                            last_name: str = Form(..., max_length=80),
-                           grade: str = Form(..., max_length=25)):
+                           grade: str = Form(..., max_length=25), track: str = Form("", max_length=50)):
     if (g := guard(req)):
         return g
     _check_student_account_token(req, csrf)
@@ -389,11 +390,42 @@ def create_student_account(req: Request, csrf: str = Form(..., max_length=128),
     req.session.pop("student_account_csrf", None)
     try:
         issued = student_credentials.issue(
-            None, new_student=fields, enrollment_key=hashlib.sha256(csrf.encode()).hexdigest(),
+            None, new_student=(*fields, track.strip()), enrollment_key=hashlib.sha256(csrf.encode()).hexdigest(),
         )
     except student_credentials.DuplicateEnrollment:
         raise HTTPException(409, "registration_already_submitted")
     return _issued_student_account(issued)
+
+
+
+@app.post("/admin/student/{student_id}/curriculum")
+def update_curriculum(req: Request, student_id:int, csrf:str=Form(...,max_length=128),
+                      grade:str=Form(...,max_length=25), track:str=Form("",max_length=50),
+                      revision:str=Form(...,max_length=64)):
+    if (g := guard(req)):
+        return g
+    _check_student_account_token(req, csrf)
+    if not grade.strip():
+        raise HTTPException(422,"grade_required")
+    with closing(db.conn()) as c, c:
+        c.execute("BEGIN IMMEDIATE")
+        row=c.execute("SELECT grade,track FROM students WHERE id=? AND registered=1",(student_id,)).fetchone()
+        if not row:
+            raise HTTPException(404,"student_unavailable")
+        if not secrets.compare_digest(_profile_revision(student_id,row).encode(), revision.encode()):
+            raise HTTPException(409,"profile_changed_reload")
+        before=[row["grade"],row["track"]]
+        after=[grade.strip(),track.strip()]
+        if before!=after:
+            c.execute("UPDATE students SET grade=?,track=? WHERE id=?",(*after,student_id))
+            c.execute("""INSERT INTO audit_logs(actor_type,action,entity_type,entity_id,old_value,new_value)
+                         VALUES ('admin','curriculum_change','student',?,?,?)""",
+                      (str(student_id),json.dumps(before),json.dumps(after)))
+    return RedirectResponse(f"/admin/student/{student_id}/reports",status_code=303)
+
+
+def _profile_revision(student_id, row):
+    return hashlib.sha256(json.dumps([student_id,row["grade"],row["track"]]).encode()).hexdigest()
 
 
 @app.post("/admin/student/{student_id}/credentials", response_class=HTMLResponse)
@@ -1209,6 +1241,14 @@ def student_reports(req: Request, student_id: int):
     <form method="post" action="/admin/student/{student_id}/note" class="card">
       <label>یادداشت مشاور/مدیر</label><textarea name="note" required></textarea>
       <button>ثبت یادداشت</button>
+    </form>
+    <form method="post" action="/admin/student/{student_id}/curriculum" class="card">
+      <input type="hidden" name="csrf" value="{esc(account_csrf)}">
+      <input type="hidden" name="revision" value="{_profile_revision(student_id,s)}">
+      <h2>پایه و رشتهٔ دانش‌آموز</h2>
+      <label>پایه<input name="grade" maxlength="25" required value="{esc(s['grade'])}"></label>
+      <label>رشته<input name="track" maxlength="50" value="{esc(s['track'] or '')}"></label>
+      <button>ذخیرهٔ پایه و رشته</button>
     </form>
     <form method="post" action="/admin/student/{student_id}/credentials" class="card">
       <input type="hidden" name="csrf" value="{esc(account_csrf)}">

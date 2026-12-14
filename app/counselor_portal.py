@@ -159,6 +159,42 @@ def dashboard(req: Request, missing_reports: bool = False):
 <div class="warn">جزئیات حساس دانش‌آموز در پیام تلگرام ارسال نمی‌شود؛ اطلاعات پرونده فقط در پنل امن دیده می‌شود.</div>"""
     return _page("داشبورد مشاور", body, co)
 
+def _active_lesson(student, lesson, day):
+    # Filter the display only. Do not renumber immutable schedule references.
+    if day and day < datetime.now(ZoneInfo("Asia/Tehran")).date().isoformat():
+        return True
+    grade = re.sub(r"^پایه\s*", "", (student["grade"] or "").translate(PLAN_DIGITS).strip()).split(" ")[0]
+    grades = ("اول", "دوم", "سوم", "چهارم", "پنجم", "ششم", "هفتم", "هشتم", "نهم", "دهم", "یازدهم", "دوازدهم")
+    level = grades.index(grade) + 1 if grade in grades else int(grade) if re.fullmatch(r"[1-9]|1[0-2]", grade) else 0
+    if not level:
+        return True
+    def clean(name):
+        return re.sub(r"[\s‌ـ\u064B-\u065F\u200E\u200F]", "", name.replace("ي","ی").replace("ك","ک"))
+    title = re.split(r"[·:،|–—(\-/]|\s+(?:فصل|درس|مبحث|پایه)\s+", lesson)[0]
+    key = re.sub(r"(?:[۱-۹1-9]|هفتم|هشتم|نهم|دهم|یازدهم|دوازدهم)$","",clean(title))
+    if level >= 10 and key in {"علوم","علومعمومی","علومتجربی","مطالعاتاجتماعی","اجتماعی","مطالعات","علومپایه","پیامهایآسمان","کاروفناوری","هدیههایآسمان"}:
+        return False
+    track = clean(student["track"] or "")
+    key = {"زیست":"زیستشناسی","گسسته":"ریاضیاتگسسته","فنونادبی":"علوموفنونادبی"}.get(key,key)
+    if level < 10:
+        return key not in {"زیستشناسی","فیزیک","شیمی","حسابان","هندسه","زمینشناسی","آمارواحتمال",
+                           "ریاضیاتگسسته","جامعهشناسی","ریاضیوآمار","منطق","فلسفه","علوموفنونادبی",
+                           "روانشناسی","اقتصاد","جغرافیایایران"}
+    if level==10 and key in {"حسابان","آمارواحتمال","ریاضیاتگسسته","زمینشناسی","فلسفه","روانشناسی"}:
+        return False
+    if not any(t in track for t in ("تجربی","ریاضی","انسانی","معارف")):
+        return True
+    if key in ("زیستشناسی","زمینشناسی"):
+        return "تجربی" in track and (key!="زمینشناسی" or level==11)
+    if key in ("هندسه","حسابان","آمارواحتمال","ریاضیاتگسسته"):
+        return "ریاضی" in track and (key!="آمارواحتمال" or level==11) and (key!="ریاضیاتگسسته" or level==12)
+    if key in ("فیزیک","شیمی"):
+        return "ریاضی" in track or "تجربی" in track
+    if key in ("جامعهشناسی","ریاضیوآمار","منطق","اقتصاد","فلسفه","روانشناسی","علوموفنونادبی"):
+        return ("انسانی" in track or "معارف" in track) and (key not in ("منطق","اقتصاد") or level==10) and (key!="روانشناسی" or level==11)
+    return key!="جغرافیایایران" or level==10
+
+
 def _week_results(c, student_id, saturday):
     return c.execute("""
         SELECT json_extract(live_json, '$.ref') ref,json_extract(live_json, '$.day') day,
@@ -177,7 +213,7 @@ def week_status(req: Request, student_id: int, saturday: date, assignment: int, 
     response.headers["Cache-Control"] = "no-store"
     with closing(db.conn()) as c:
         c.execute("BEGIN")
-        row = c.execute("""SELECT p.cells FROM student_counselor_assignments a
+        row = c.execute("""SELECT p.cells,s.grade,s.track FROM student_counselor_assignments a JOIN students s ON s.id=a.student_id
             JOIN counselors co ON a.counselor_id=co.id AND co.active=1
             LEFT JOIN mobile_personal_plan p ON p.assignment_id=a.id
             WHERE a.student_id=? AND a.counselor_id=? AND a.active=1 AND a.id=?""",
@@ -186,7 +222,7 @@ def week_status(req: Request, student_id: int, saturday: date, assignment: int, 
             raise HTTPException(403)
         results = _week_results(c, student_id, saturday)
         days = [(saturday + timedelta(days=i)).isoformat() for i in range(7)]
-        personal = [cell for cell in json.loads(row["cells"] or "[]") if cell["day"] in days]
+        personal = [cell for cell in json.loads(row["cells"] or "[]") if cell["day"] in days and _active_lesson(row,cell["subject"],cell["day"])]
         return {"personal":personal,"results":[dict(r) for r in results if r["ref"]]}
 
 
@@ -298,7 +334,7 @@ def student_page(req: Request, student_id: int, live_week: date | None = None, b
         plan_status += "".join(
             f"<br>{_esc(task['due'])} · {_esc(task['title'])} · "
             + ("انجام شد" if task["completed"] else "در انتظار انجام")
-            for task in plan["tasks"]
+            for task in plan["tasks"] if _active_lesson(s,task["title"],task["due"])
         )
         progress = {(r["ref"], r["day"]): r for r in week_results}
         plan_status += (f'<form method="get"><label>هفتهٔ برنامه زنده <input type="date" name="live_week" '
@@ -311,6 +347,8 @@ def student_page(req: Request, student_id: int, live_week: date | None = None, b
                 continue
             topic, tests, written = block[4:7] if len(block) >= 7 else ("", 0, 0)
             when = (saturday + timedelta(days=PLAN_DAYS.index(day))).isoformat()
+            if not _active_lesson(s,subject,when):
+                continue
             result = progress.get((f"c-{plan['id']}-{i}", when))
             goals = (end-start, tests, written)
             actual = tuple(result[k] if result else 0 for k in ("minutes", "tests", "answered"))

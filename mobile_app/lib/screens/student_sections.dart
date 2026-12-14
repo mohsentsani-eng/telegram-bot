@@ -1,3 +1,4 @@
+import '../services/active_curriculum.dart';
 import 'report_task_picker.dart';
 import '../services/plan_reminders.dart';
 import '../services/live_plan.dart';
@@ -38,6 +39,7 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
     with WidgetsBindingObserver {
   final _auth = MobileAuthService();
   Map<String, dynamic>? _counselor;
+  ActiveCurriculum _curriculum=ActiveCurriculum('','');
   List<Map<String, dynamic>> _personalTasks = [];
   List<Map<String, dynamic>> _personalReports = [], _centralReports = [];
   bool _personalReadFailed = false;
@@ -62,6 +64,27 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
     final plan = counselor?['plan'] as Map?;
     widget.onPlanChanged?.call(plan?.cast<String, dynamic>());
     widget.onNewPlan?.call(plan != null && plan['received_at'] == null);
+  }
+
+  Future<void> _homeworkReport(int assignment, Map<String,dynamic> plan, Map<String,dynamic> task) async {
+    final day=localDay(task['due'].toString());
+    final date=DateTime.tryParse(day);
+    if(date==null)return;
+    final ref='h-${plan['id']}-${task['index']}';
+    final rows=dailyPlan(date,_personalTasks,plan,[..._personalReports,..._centralReports],curriculum:_curriculum);
+    final target=rows.where((r)=>r.ref==ref).firstOrNull;
+    if(target==null)return;
+    if(!target.active || target.studied<target.minutes){
+      await Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>Directionality(
+        textDirection:TextDirection.rtl,child:DailyReportScreen(
+          liveRows:rows.where((r)=>!r.free).toList(),initialRef:ref,initialDay:day,timerSubject:target.reportSubject,
+          onActivitiesChanged:(items){if(mounted)setState(()=>_centralReports=items);}))));
+      if(!mounted)return;
+    }
+    final result=dailyPlan(date,_personalTasks,plan,[..._personalReports,..._centralReports],curriculum:_curriculum)
+      .where((r)=>r.ref==ref).firstOrNull;
+    if(result==null || !result.active || result.studied<result.minutes)return;
+    await _recordTask(assignment,plan['id'] as int,task['index'] as int);
   }
 
   Future<void> _recordTask(int assignment, int plan, int index) async {
@@ -164,10 +187,12 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
       final id = await _auth.cachedStudentId();
       if (id == null) throw StateError('حساب دانش‌آموز در دسترس نیست.');
       try {
+        final profile=await _auth.cachedLearningProfile(id);
         final personal = await readPersonalPlanAndReports(_auth.studyToolScope(id));
         final reports = await _auth.activityStore().read(id);
         if (!mounted) return;
         setState(() {
+          _curriculum=ActiveCurriculum.fromProfile(profile);
           _personalTasks = personal.tasks;
           _personalReports = personal.reports;
           _centralReports = reports;
@@ -237,7 +262,7 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
     final assignment = _counselor?['assignment'] as Map<String, dynamic>?;
     final plan = _counselor?['plan'] as Map<String, dynamic>?;
     final schedule = plan?['schedule'] as List<dynamic>? ?? [];
-    final tasks = (plan?['tasks'] as List? ?? []).cast<Map<String, dynamic>>();
+    final tasks = (plan?['tasks'] as List? ?? []).cast<Map<String, dynamic>>().where(_curriculum.homework).toList();
     final assignmentId = assignment?['id'] as int?;
     final planId = plan?['id'] as int?;
     bool queued(Map<String, dynamic> task) => _pending.any((entry) =>
@@ -246,7 +271,7 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
     final today = DateUtils.dateOnly(now);
     final selectedDate = _dateFilter;
     final compareDay = selectedDate ?? today;
-    final rows=dailyPlan(compareDay,_personalTasks,publishedForWeek(plan,compareDay),[..._personalReports,..._centralReports]);
+    final rows=dailyPlan(compareDay,_personalTasks,publishedForWeek(plan,compareDay),[..._personalReports,..._centralReports],curriculum:_curriculum);
     final advisorMinutes=PlanTotals(rows.where((r)=>r.advisor)).minutes;
     final mine=PlanTotals(rows.where((r)=>r.task!=null)).minutes;
     final local=PlanTotals(dailyPlan(compareDay,[],null,_personalReports)).studied;
@@ -385,7 +410,7 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
           ],
           const ApexSection('برنامهٔ شخصی دانش‌آموز'),
           if (_personalReadFailed) const Text('خواندن برنامهٔ شخصی از گوشی ممکن نشد.'),
-          for (final task in _personalTasks.where((task) => selectedDate == null || localDay(task['date'].toString()) == _dateKey(selectedDate)))
+          for (final task in _personalTasks.where(_curriculum.personal).where((task) => selectedDate == null || localDay(task['date'].toString()) == _dateKey(selectedDate)))
             Card(color: Lesson.of(task['title'].toString()).paper(context),child: ListTile(
               leading: SubjectMark(task['title'].toString()),
               trailing: Icon(task['done'] == true ? Icons.check_circle_outline : Icons.person_outline),
@@ -394,8 +419,8 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
             )),
           const ApexSection('برنامهٔ ارسالی مشاور'),
           for (final block in ((publishedForWeek(plan,compareDay)?['schedule'] as List?)??const []).cast<List<dynamic>>().where(
-            (block) => selectedDate == null ||
-                block[0].toString().replaceAll('سه شنبه', 'سه‌شنبه') == _dayName(selectedDate),
+            (block) => _curriculum.allows(block[3].toString(),day:dayKey(compareDay)) && (selectedDate == null ||
+                block[0].toString().replaceAll('سه شنبه', 'سه‌شنبه') == _dayName(selectedDate)),
           ))
             Card(
               color: Lesson.of(block[3].toString()).paper(context),
@@ -425,8 +450,8 @@ class _StudyPlanScreenState extends State<StudyPlanScreen>
                   ? const Icon(Icons.check_circle_outline, semanticLabel: 'انجام شد')
                   : TextButton(
                       onPressed: _loading || _confirming || queued(task) || assignmentId == null || planId == null ? null
-                          : () => _recordTask(assignmentId, planId, task['index'] as int),
-                      child: const Text('انجام شد'),
+                          : () => _homeworkReport(assignmentId, plan!, task),
+                      child: const Text('ثبت عملکرد'),
                     ),
             ),
           if (plan != null)
@@ -512,7 +537,11 @@ class _DailyReportScreenState extends State<DailyReportScreen>
     if (widget.timerMinutes != null) _minutes.text = fa(widget.timerMinutes);
     if (widget.timerSubject != null) _subject.text = widget.timerSubject!;
     _ref=widget.initialRef;
-    _draftDay=widget.initialDay;
+    _draftDay=widget.initialDay??dayKey(DateTime.now());
+    if(widget.timerMinutes==null && _ref!=null){
+      final selected=widget.liveRows.where((r)=>r.ref==_ref && r.day==_draftDay).firstOrNull;
+      if(selected!=null)_minutes.text=selected.minutes>selected.studied?fa(selected.minutes-selected.studied):'';
+    }
     _subject.addListener(_paceChanged);
     _tests.addListener(_paceChanged);
     _minutes.addListener(_paceChanged);
@@ -616,10 +645,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
       final written=int.tryParse(latinDigits(_written.text.trim()))??-1;
       if(written<0||written>1000)throw ArgumentError('تعداد تشریحی باید بین ۰ تا ۱۰۰۰ باشد.');
       final day=_draftDay??dayKey(now);
-      final matches=widget.liveRows.where((r)=>r.day==day && subjectKey(r.reportSubject)==subjectKey(_subject.text)).toList();
-      final row=_ref==''?null:matchLive(matches,_subject.text,ref:_ref);
-      if((_ref??'').isNotEmpty && row==null)throw ArgumentError('تکلیف تغییر کرده است. دوباره انتخاب کن.');
-      if(_ref!='' && matches.length>1 && row==null) throw ArgumentError('نوبت این درس را از برنامه انتخاب کن.');
+      final row=reportTarget(widget.liveRows,day,_subject.text,_ref);
       await _store.add(
         timerId:_timerId,live:row?.link(written)??{'day':day,'answered':written},
         studentId: _studentId!,
@@ -635,7 +661,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
         _error = null;
       });
       widget.onActivitiesChanged?.call(updated);
-      _ref=null;_draftDay=null;_timerId=null;_minutes.clear();_tests.text='۰';
+      _ref=null;_draftDay=dayKey(DateTime.now());_timerId=null;_minutes.clear();_tests.text='۰';
       _written.text='۰';
       _subject.clear();
       final medal = StudyMedal.unlocked(
@@ -652,7 +678,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
                   const AvaCompanion(celebrating: true, size: 38),
                   const SizedBox(width: 8),
                 ],
-                const Expanded(child: Text('فعالیت روی گوشی ذخیره شد؛ هنوز به سرور ارسال نشده است.')),
+                const Expanded(child: Text('روی گوشی ذخیره شد · در انتظار ارسال')),
               ]),
             ],
           ),
@@ -730,6 +756,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+              if(_draftDay!=null && _draftDay!=dayKey(DateTime.now())) Text('تاریخ مطالعه · ${fa(_draftDay)}'),
               Text(_timerId==null?'ثبت دستی':'انتقال از زمان‌سنج · زمان را بررسی کن'),
               Builder(builder:(_){
                 final rows=widget.liveRows.where((r)=>!r.free && r.day==(_draftDay??dayKey(DateTime.now()))).toList();
@@ -737,6 +764,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
                 return ReportTaskPicker(rows:rows,selected:selected,onChanged:(row)=>setState((){
                   _ref=row?.ref??'';
                   _subject.text=row?.reportSubject??'';
+                  if(_timerId==null && row!=null)_minutes.text=row.minutes>row.studied?fa(row.minutes-row.studied):'';
                 }));
               }),
               if (_timerId==null && (widget.liveRows.isEmpty || _ref=='')) Wrap(
@@ -778,7 +806,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
                     ),
                 ],
               ),
-              MinuteChoices(
+              if(_timerId==null)MinuteChoices(
                 selected: int.tryParse(latinDigits(_minutes.text.trim())),
                 onSelect: (value) => setState(() => _minutes.text = fa(value)),
               ),
@@ -830,15 +858,15 @@ class _DailyReportScreenState extends State<DailyReportScreen>
               _syncing
                   ? 'در حال ارسال'
                   : _pending > 0
-                  ? '$_pending گزارش در صف ارسال'
+                  ? '${fa(_pending)} گزارش در صف ارسال'
                   : _activities.isEmpty
                   ? 'هنوز گزارشی ثبت نشده'
-                  : 'ارسال گزارش‌ها تأیید شده',
+                  : 'گزارش‌ها همگام شدند',
             ),
             subtitle: Text(
               _retryNeeded
                   ? 'ارسال در آخرین تلاش کامل نشد. گزارش‌ها روی گوشی محفوظ‌اند.'
-                  : 'گزارش‌ها با اتصال دوباره ارسال می‌شوند.',
+                  : _pending>0?'گزارش‌ها با اتصال دوباره ارسال می‌شوند.':'گزارش‌ها روی این گوشی ذخیره می‌شوند.',
             ),
           ),
         ),
@@ -903,7 +931,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>
               ),
               trailing: Text(
                 activity['sync_state'] == 'synced'
-                    ? 'تأیید سرور'
+                    ? 'همگام شد'
                     : 'در صف ارسال',
               ),
             ),

@@ -116,6 +116,15 @@ def test_empty_center_persists_after_restart_and_encrypted_restore(tmp_path):
         assigned = manager.post(f"/admin/student/{sid}/assign-counselor", data={
             "counselor_id": counselor, "csrf": csrf(manager.get(reports))})
         assert assigned.status_code == 303
+        changed = f"/admin/student/{sid}/curriculum"
+        form = manager.get(reports).text.split(f'action="{changed}"')[1].split('</form>')[0]
+        profile = dict(re.findall(r'name="(csrf|revision)" value="([^"]+)"', form))
+        profile.update(grade="۱۰",track="تجربی")
+        assert manager.post(changed,data={**profile, "csrf":"wrong"}).status_code==403
+        assert manager.post(changed,data=profile).status_code==303
+        assert manager.post(changed,data={**profile, "grade":"۹"}).status_code==409
+        with closing(sqlite3.connect(folder / "center.sqlite3")) as conn:
+            assert conn.execute("SELECT COUNT(*) FROM audit_logs WHERE entity_id=? AND action='curriculum_change'",(str(sid),)).fetchone()[0]==1
         portal = f"/counselor/student/{sid}"
         token = csrf(advisor.get(portal))
         assert advisor.post(portal + "/plan", data={"csrf": token, "title": "Synthetic plan",
@@ -124,6 +133,8 @@ def test_empty_center_persists_after_restart_and_encrypted_restore(tmp_path):
         activation = phone.post(API + "/auth/student-code", json={
             "code": code, "password": password, "new_password": permanent})
         headers = {"Authorization": "Bearer " + activation.json()["access_token"]}
+        student_profile=phone.get(API+"/student/profile",headers=headers).json()
+        assert (student_profile["grade"],student_profile["track"])==("۱۰","تجربی")
         context = API + "/student/counselor"
         plan = phone.get(context, headers=headers).json()["plan"]
         assert plan["title"] == "Synthetic plan"

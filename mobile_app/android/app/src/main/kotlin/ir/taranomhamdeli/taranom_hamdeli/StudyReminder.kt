@@ -36,6 +36,7 @@ class StudyReminder : BroadcastReceiver() {
             val manager = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val intent = Intent(c, StudyReminder::class.java).setData(
                 Uri.Builder().scheme("apex-study").authority("reminder").appendPath(scope).build())
+            PlanAlarm.cancelRepeat(c,intent,44)
             if (at != null) {
                 require(at > System.currentTimeMillis() && at <= System.currentTimeMillis() + 86400000L)
                 val id = PlanAlarm.channel(c)
@@ -53,7 +54,7 @@ class StudyReminder : BroadcastReceiver() {
             }
             try {
                 if (Build.VERSION.SDK_INT < 31 || alarm.canScheduleExactAlarms()) {
-                    alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
+                    PlanAlarm.exact(c,alarm,at,pending)
                 } else alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
             } catch (_: SecurityException) {
                 alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
@@ -73,9 +74,9 @@ class StudyReminder : BroadcastReceiver() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, PlanAlarm.channel(c))
             else Notification.Builder(c).setSound(PlanAlarm.uri(c))
-        val note = builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle("یادآوری مطالعه")
+        val note = PlanAlarm.timedNote(c,builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle("یادآوری مطالعه")
             .setContentText("برای قدم بعدی، برنامه‌ات را ببین.").setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setAutoCancel(true).setContentIntent(open).build()
+            .setAutoCancel(true).setContentIntent(open),intent,44)
         c.getSystemService(NotificationManager::class.java).notify(intent.dataString, 44, note)
     }
 }

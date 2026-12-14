@@ -28,10 +28,10 @@ class FocusReminder : BroadcastReceiver() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(context, channel(context))
             else Notification.Builder(context).setSound(PlanAlarm.uri(context))
-        val note = builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+        val note = PlanAlarm.timedNote(context,builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("زمان مطالعه تمام شد")
             .setContentText("زمان‌سنج را باز کن تا زمان مطالعه را به گزارش منتقل کنی.")
-            .setAutoCancel(true).setContentIntent(open).build()
+            .setAutoCancel(true).setContentIntent(open),intent,42)
         context.getSystemService(NotificationManager::class.java).notify(intent.dataString, 42, note)
     }
 }

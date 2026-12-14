@@ -13,11 +13,12 @@ class DayTimeline extends StatelessWidget {
       {super.key,
       required this.rows,
       required this.onToggle,
-      required this.onAdvisor,
+      required this.onAdvisor,this.onStudyRow,
       required this.now});
   final List<LiveRow> rows;
   final void Function(Map<String, dynamic>, bool) onToggle;
   final VoidCallback onAdvisor;
+  final ValueChanged<LiveRow>? onStudyRow;
   final DateTime now;
 
   @override
@@ -152,9 +153,9 @@ class DayTimeline extends StatelessWidget {
                                 contentPadding: pad,
                                 secondary: mark,
                                 title: content,
-                                value: item.done || row.checked,
+                                value: item.done,
                                 activeColor: colors.secondary,
-                                onChanged: item.done && row.active
+                                onChanged: item.done
                                     ? null
                                     : (v) => onToggle(task, v ?? false));
                           return ListTile(
@@ -166,7 +167,7 @@ class DayTimeline extends StatelessWidget {
                                       ? Icons.check_circle_rounded
                                       : Icons.chevron_left_rounded,
                                   color: accent),
-                              onTap: onAdvisor);
+                              onTap: item.done||onStudyRow==null?onAdvisor:()=>onStudyRow!(row));
                         }),
                       ))
                     ]))

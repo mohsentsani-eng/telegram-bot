@@ -1,3 +1,5 @@
+import 'live_plan.dart';
+import 'active_curriculum.dart';
 import 'plan_reminders.dart';
 import 'dart:io';
 import 'package:http/io_client.dart';
@@ -353,9 +355,18 @@ class MobileAuthService {
       value: jsonEncode(data),
     );
     if (!_loggingOut && await cachedStudentId() == studentId) {
-      await PlanReminders.replace('personal_${studyToolScope(studentId)}', 'advisor',
-          counselorSlots(data['plan'] as Map?),
-          reviews: reviewDates(data['plan']?['tasks'] as List? ?? const [], advisor:true));
+      final curriculum=ActiveCurriculum.fromProfile(await cachedLearningProfile(studentId));
+      final now=DateTime.now();
+      final plan=publishedForWeek(data['plan'] as Map?,now);
+      final rows=dailyPlan(now,[],plan,await activityStore().read(studentId),curriculum:curriculum);
+      final agenda=reminderAgenda(curriculum,advisor:plan,completed:rows);
+      if(!_loggingOut && await cachedStudentId()==studentId){
+        final scope='personal_${studyToolScope(studentId)}';
+        await PlanReminders.replace(scope,'advisor',agenda.slots,reviews:agenda.reviews);
+        for(final row in rows.where((r)=>r.slot!=null&&r.active)){
+          await PlanReminders.started(scope,row.slot!,now,scope,completed:row.complete);
+        }
+      }
     }
     return data;
   }

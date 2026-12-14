@@ -69,6 +69,8 @@ def main():
         for phase, offset in (("before", -15), ("late", 3)):
             assert events[f"personal/personal/p-{phase}/{phase}"]["offset"] == offset
         print("PASS: custom lead, delay and review time applied to the offline agenda.")
+        assert "old-science" not in xml and "old-social" not in xml
+        print("PASS: preserved grade-ten fixture excluded obsolete lessons from the active alarm queue.")
         assert "Untimed" not in xml
         print("PASS: two untimed tasks scheduled a single private day reminder.")
         shell("input", "keyevent", "223")
@@ -93,8 +95,8 @@ def main():
             time.sleep(3)
         else:
             raise AssertionError("Offline scheduled plan phases were not all delivered with the screen off")
-        assert "android.resource://" + PACKAGE + "/raw/apex_study_voice" in notifications, "Missing selected offline Persian channel sound"
-        print("PASS: selected offline Persian resource is configured on the Android channel.")
+        assert "android.resource://" + PACKAGE + "/raw/apex_calm" in notifications, "Synthetic preference did not migrate to local chime"
+        print("PASS: legacy synthetic voice migrated to the offline chime on Android.")
         print("PASS: before, start, not-started and end plan notifications delivered offline while asleep.")
         shell("input", "keyevent", "224")
         shell("wm", "dismiss-keyguard")
