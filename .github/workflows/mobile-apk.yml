@@ -43,7 +43,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          cache: true
+          cache: false
       - name: Generate missing Android platform scaffold
         working-directory: mobile_app
         run: flutter create --platforms=android --project-name=taranom_hamdeli --org=ir.taranomhamdeli .
@@ -80,7 +80,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          cache: true
+          cache: false
       - name: Generate missing Android platform scaffold
         working-directory: mobile_app
         run: flutter create --platforms=android --project-name=taranom_hamdeli --org=ir.taranomhamdeli .
@@ -124,6 +124,7 @@ jobs:
           flutter build apk --debug
           --target-platform=android-arm,android-arm64,android-x64
           --dart-define=API_BASE_URL=https://apex360-staging-staging.up.railway.app
+          --dart-define=APEX_CONFERENCE_TOOLS=true
           --dart-define=APEX_TELEGRAM_BOT_USERNAME=TaranomApexTestBot
       - name: Verify signed APKs and native library compatibility
         working-directory: mobile_app
@@ -138,7 +139,7 @@ jobs:
           python3 ../tools/mobile_audit_apk.py "$apk" universal
           "$tools/zipalign" -c -P 16 4 "$apk"
           metadata="$("$tools/aapt" dump badging "$apk")"
-          grep -F "package: name='ir.taranomhamdeli.taranom_hamdeli' versionCode='85' versionName='0.54.0'" <<< "$metadata"
+          grep -F "package: name='ir.taranomhamdeli.taranom_hamdeli' versionCode='86' versionName='0.55.0'" <<< "$metadata"
           grep -Fx "targetSdkVersion:'36'" <<< "$metadata"
           grep -F "uses-permission: name='android.permission.RECORD_AUDIO'" <<< "$metadata"
           manifest="$("$tools/aapt" dump xmltree "$apk" AndroidManifest.xml)"
@@ -163,7 +164,7 @@ jobs:
       - name: Upload universal handset and emulator APK
         uses: actions/upload-artifact@v4
         with:
-          name: candidate-apex360-0.54.0-85-universal
+          name: candidate-apex360-0.55.0-86-universal
           path: mobile_app/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 14
@@ -175,13 +176,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: candidate-apex360-0.53.0-84-universal
-          path: release53
-          run-id: 49159234027
+          name: candidate-apex360-0.54.0-85-universal
+          path: release54
+          run-id: 49218265347
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@v4
         with:
-          name: candidate-apex360-0.54.0-85-universal
+          name: candidate-apex360-0.55.0-86-universal
           path: current
       - &enable-kvm
         name: Enable Android emulator acceleration
@@ -244,12 +245,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: candidate-apex360-0.54.0-85-*
+          pattern: candidate-apex360-0.55.0-86-*
           path: verified
           merge-multiple: true
       - uses: actions/upload-artifact@v4
         with:
-          name: apex360-0.54.0-85-staging
+          name: apex360-0.55.0-86-staging
           path: verified/*.apk
           if-no-files-found: error
           retention-days: 14
