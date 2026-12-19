@@ -99,6 +99,12 @@ jobs:
               packaging {
                   jniLibs.useLegacyPackaging = true
               }
+              buildTypes.getByName("release") {
+                  signingConfig = signingConfigs.getByName("debug")
+                  isDebuggable = false
+                  isShrinkResources = false
+                  isMinifyEnabled = false
+              }
               signingConfigs.getByName("debug") {
                   storeFile = file(System.getenv("RUNNER_TEMP") + "/apex360.keystore")
                   enableV2Signing = true
@@ -107,7 +113,7 @@ jobs:
           }
           GRADLE
           printf '\nforce-version-code-ignoring-abi=true\n' >> android/gradle.properties
-      - name: Configure stable debug signing
+      - name: Configure the existing Apex360 signing identity
         env:
           APEX_KEYSTORE: ${{ secrets.APEX360_DEBUG_KEYSTORE_BASE64 }}
         run: |
@@ -121,10 +127,11 @@ jobs:
       - name: Build installable APK
         working-directory: mobile_app
         run: >-
-          flutter build apk --debug
+          flutter build apk --release --no-tree-shake-icons
           --target-platform=android-arm,android-arm64,android-x64
           --dart-define=API_BASE_URL=https://apex360-staging-staging.up.railway.app
-          --dart-define=APEX_CONFERENCE_TOOLS=true
+          --dart-define=APEX_PILOT=true
+          --dart-define=APEX_CONFERENCE_TOOLS=false
           --dart-define=APEX_TELEGRAM_BOT_USERNAME=TaranomApexTestBot
       - name: Verify signed APKs and native library compatibility
         working-directory: mobile_app
@@ -135,16 +142,17 @@ jobs:
           tools="$(dirname "$tools")"
           expected="$(sha256sum "$RUNNER_TEMP/apex360-signer.der" | cut -d ' ' -f 1)"
           test "$expected" = "$APEX_CERT_SHA256"
-          apk="build/app/outputs/flutter-apk/app-debug.apk"
+          apk="build/app/outputs/flutter-apk/app-release.apk"
           python3 ../tools/mobile_audit_apk.py "$apk" universal
           "$tools/zipalign" -c -P 16 4 "$apk"
           metadata="$("$tools/aapt" dump badging "$apk")"
-          grep -F "package: name='ir.taranomhamdeli.taranom_hamdeli' versionCode='86' versionName='0.55.0'" <<< "$metadata"
+          grep -F "package: name='ir.taranomhamdeli.taranom_hamdeli' versionCode='87' versionName='0.56.0'" <<< "$metadata"
           grep -Fx "targetSdkVersion:'36'" <<< "$metadata"
+          grep -F "uses-permission: name='android.permission.INTERNET'" <<< "$metadata"
           grep -F "uses-permission: name='android.permission.RECORD_AUDIO'" <<< "$metadata"
           manifest="$("$tools/aapt" dump xmltree "$apk" AndroidManifest.xml)"
           grep -E 'android:extractNativeLibs.*0xffffffff$' <<< "$manifest"
-          if grep -E 'android:testOnly.*0xffffffff$' <<< "$manifest"; then
+          if grep -E 'android:(testOnly|debuggable|usesCleartextTraffic|allowBackup).*0xffffffff$' <<< "$manifest"; then
             exit 1
           fi
           signature="$("$tools/apksigner" verify --verbose --print-certs "$apk")"
@@ -164,8 +172,8 @@ jobs:
       - name: Upload universal handset and emulator APK
         uses: actions/upload-artifact@v4
         with:
-          name: candidate-apex360-0.55.0-86-universal
-          path: mobile_app/build/app/outputs/flutter-apk/app-debug.apk
+          name: candidate-apex360-0.56.0-87-universal
+          path: mobile_app/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
   verify-upgrade:
@@ -174,15 +182,16 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - &prior-apk
+        uses: actions/download-artifact@v4
         with:
-          name: candidate-apex360-0.54.0-85-universal
-          path: release54
-          run-id: 49218265347
+          name: candidate-apex360-0.55.0-86-universal
+          path: release55
+          run-id: 50446530789
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@v4
         with:
-          name: candidate-apex360-0.55.0-86-universal
+          name: candidate-apex360-0.56.0-87-universal
           path: current
       - &enable-kvm
         name: Enable Android emulator acceleration
@@ -205,7 +214,7 @@ jobs:
   recheck-conference:
     if: github.ref == 'refs/heads/build/apex360-v22' && startsWith(github.event.head_commit.message, 'Retest conference APK ')
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -225,7 +234,8 @@ jobs:
           git diff --exit-code "$sha" HEAD -- mobile_app app requirements.txt tools/mobile_conference.py tools/mobile_test_api.py
           version=$(awk '$1=="version:" {print $2}' mobile_app/pubspec.yaml)
           gh run download "$run" -n "candidate-apex360-${version/+/-}-universal" -D current
-          echo "$expected  current/app-debug.apk" | sha256sum --check
+          echo "$expected  current/app-release.apk" | sha256sum --check
+      - *prior-apk
       - *enable-kvm
       - *prepare-conference
       - uses: reactivecircus/android-emulator-runner@v2
@@ -234,9 +244,7 @@ jobs:
           target: google_apis_ps16k
           arch: x86_64
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 6144
-          script: |
-            adb install current/app-debug.apk
-            "$RUNNER_TEMP/conference/bin/python" tools/mobile_verify_conference.py
+          script: bash tools/mobile_verify_upgrade.sh
   verified-apk:
     needs: verify-upgrade
     # Set this repository variable to the exact candidate SHA after physical-device acceptance.
@@ -245,12 +253,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: candidate-apex360-0.55.0-86-*
+          pattern: candidate-apex360-0.56.0-87-*
           path: verified
           merge-multiple: true
       - uses: actions/upload-artifact@v4
         with:
-          name: apex360-0.55.0-86-staging
+          name: apex360-0.56.0-87-staging
           path: verified/*.apk
           if-no-files-found: error
           retention-days: 14

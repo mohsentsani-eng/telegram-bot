@@ -118,6 +118,9 @@ def page(title: str, body: str) -> HTMLResponse:
     </div>
     """
 
+    if db.CENTER_ID:
+        nav = nav.replace("</div>", '<a href="/admin/pilot">اتصال گوشی به مرکز</a></div>', 1)
+
     css = """
     body{font-family:Tahoma,Arial,sans-serif;max-width:1400px;margin:24px auto;
          padding:0 16px;background:#f6f7fb;color:#222;line-height:1.8}

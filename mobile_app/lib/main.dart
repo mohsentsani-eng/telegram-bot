@@ -80,7 +80,7 @@ class _AuthenticationGate extends StatefulWidget {
 }
 
 class _AuthenticationGateState extends State<_AuthenticationGate> {
-  final _auth = MobileAuthService();
+  MobileAuthService get _auth => MobileAuthService();
   bool? _authenticated;
 
   @override
@@ -91,9 +91,10 @@ class _AuthenticationGateState extends State<_AuthenticationGate> {
 
   Future<void> _restore() async {
     try {
+      await MobileAuthService.restorePairing();
       final valid = await _auth.restoreSession();
       if (mounted) setState(() => _authenticated = valid);
-    } on Exception {
+    } catch (_) {
       // A device storage error must not block the separate offline dashboard.
       if (mounted) setState(() => _authenticated = false);
     }

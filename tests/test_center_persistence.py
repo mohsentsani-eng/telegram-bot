@@ -285,3 +285,114 @@ def test_center_iran_week_offline_backfill_and_followup():
     assert "بدون گزارش" in db.mobile_followup_reason(None)
     assert not db.mobile_followup_reason(dict(one, prior_days=2))
     assert not db.mobile_followup_reason(dict(one, minutes=190, study_days=4))
+
+
+def test_pilot_ten_students_two_counselors(tmp_path):
+    """Use only the loopback center, including its real portals, HTTPS and storage."""
+    import base64
+    import hashlib
+    import math
+    import struct
+    from concurrent.futures import ThreadPoolExecutor
+    from contextlib import ExitStack
+    from zoneinfo import ZoneInfo
+    from app.counselor_portal import PLAN_DAYS
+
+    folder = tmp_path / "pilot"
+    folder.mkdir(mode=0o700)
+    env = dict(APEX_CENTER_DATA=str(folder), APEX_CENTER_ID=str(uuid.uuid4()),
+               APEX_CENTER_ORIGIN=ORIGIN, ADMIN_USERNAME="pilot",
+               ADMIN_PASSWORD=secrets.token_urlsafe(34), ADMIN_SECRET=secrets.token_urlsafe(48))
+    cli(env, "init")
+    with center(env, tmp_path) as client, client() as manager, ExitStack() as stack:
+        assert manager.get("/admin/pilot?download=true").status_code == 303
+        assert manager.post("/admin/login", data={"username":"pilot","password":env["ADMIN_PASSWORD"]}).status_code == 303
+        card = manager.get("/admin/pilot?download=true")
+        pin = hashlib.sha256(card.content).hexdigest()[:16].upper()
+        assert pin in manager.get("/admin/pilot").text.replace(" ", "")
+        assert card.json() == {"version":1,"center":env["APEX_CENTER_ID"],"origin":ORIGIN}
+        assert manager.get(API + "/health",headers={"X-Apex-Center":"mismatch"}).status_code == 409
+        coaches = []
+        for i in range(2):
+            name = f"Pilot coach {i}"
+            assert manager.post("/admin/counselors/add", data={"name":name}).status_code == 303
+            with closing(sqlite3.connect(folder/"center.sqlite3")) as c:
+                cid = c.execute("SELECT id FROM counselors WHERE name=?", (name,)).fetchone()[0]
+            login = {"username":f"pilot{i}", "password":secrets.token_hex(18)}
+            assert manager.post("/admin/counselors/account", data={**login,"counselor_id":cid}).status_code == 303
+            coach = stack.enter_context(client())
+            assert coach.post("/counselor/login",data=login).status_code == 303
+            assert coach.get("/admin/pilot?download=true").status_code == 303
+            coaches.append((cid,coach))
+        enroll = "/admin/student-accounts"
+        roster = []
+        day = datetime.now(ZoneInfo("Asia/Tehran")).date()
+        weekday = PLAN_DAYS[(day.weekday()+2)%7]
+        ctx = API + "/student/counselor"
+        for i in range(10):
+            cid, coach = coaches[i%2]
+            other = coaches[1-i%2][1]
+            name = f"Mock{i:02}"
+            issued = manager.post(enroll, data={"csrf":csrf(manager.get(enroll)), "first_name":name,
+                                  "last_name":"Pilot","grade":"۱۰","track":"تجربی"})
+            code, password = re.findall(r"<bdi>([^<]+)</bdi>", issued.text)
+            sid = int(re.search(r"/admin/student/(\d+)/reports", issued.text)[1])
+            admin_view = f"/admin/student/{sid}/reports"
+            portal = f"/counselor/student/{sid}"
+            assert manager.post(f"/admin/student/{sid}/assign-counselor",
+                 data={"csrf":csrf(manager.get(admin_view)), "counselor_id":cid}).status_code == 303
+            token = csrf(coach.get(portal))
+            assert name not in other.get(portal).text
+            plan = {"csrf":token,"title":name,"schedule":f"{weekday} | 14:00 | 14:40 | شیمی | {name} | 8 | 3"}
+            assert coach.post(portal + "/plan", data=plan).status_code == 303
+            phone = stack.enter_context(client())
+            phone.headers["X-Apex-Center"] = card.json()["center"]
+            assert phone.get(API+"/capabilities").json()["center_id"] == card.json()["center"]
+            auth = phone.post(API+"/auth/student-code",json={"code":code,"password":password,
+                              "new_password":secrets.token_hex(16)})
+            assert auth.status_code == 200
+            phone.headers["Authorization"]="Bearer " + auth.json()["access_token"]
+            received = phone.get(ctx).json()
+            assert received["plan"]["title"] == name
+            pid = received["plan"]["id"]
+            assert phone.post(f"{ctx}/plans/{pid}/receipt").status_code == 200
+            event = dict(event_id=secrets.token_hex(16), subject="شیمی", activity_type="study",
+                         duration_minutes=25+i, test_count=6, created_at=datetime.now(timezone.utc).isoformat(),
+                         live=dict(day=day.isoformat(),ref=f"c-{pid}-0",minutes=40,tests=8,written=3,answered=2))
+            roster.append((phone,coach,other,portal,admin_view,token,received["assignment"]["id"],event,name))
+
+        def replay(row):
+            phone, *_, event, name = row
+            for _ in range(2):
+                response = phone.post(API+"/student/study-activities/sync",json={"activities":[event]})
+                assert response.json() == {"accepted_event_ids":[event["event_id"]]}
+            return name
+
+        with ThreadPoolExecutor(max_workers=10) as pool:
+            assert len(set(pool.map(replay,roster))) == 10
+        aac = base64.b64decode("//FgQAOf/N4CAExhdmM2MS4xOS4xMDEAAjBADg==") * 16
+        for i,(phone,coach,other,portal,admin_view,token,aid,event,name) in enumerate(roster):
+            assert manager.get(admin_view).text.count("شیمی")==1
+            assert f"{25+i} دقیقه" in coach.get(portal).text
+            assert coach.post(portal+"/feedback",data={"csrf":token, "event_id":event["event_id"],
+                         "message":"Review "+name}).status_code==303
+            feedback = phone.get(API+"/student/study-activities/feedback").json()["feedback"]
+            assert [f["message"] for f in feedback]==["Review "+name]
+            wave = b"".join(struct.pack("<h",int(3000*math.sin(2*math.pi*(300+i*30)*n/16000))) for n in range(16000))
+            wav = struct.pack("<4sI4s4sIHHIIHH4sI",b"RIFF",len(wave)+36,b"WAVE",b"fmt ",16,1,1,16000,
+                              32000,2,16,b"data",len(wave))+wave
+            msg = {"assignment_id":aid,"event_id":secrets.token_hex(16),"text":name,
+                   "audio":base64.b64encode(wav).decode("ascii")}
+            sent=phone.post(ctx+"/messages",json=msg).json()["message_id"]
+            assert phone.post(ctx+"/messages",json=msg).json()["message_id"]==sent
+            voice = f"{portal}/messages/{sent}/audio"
+            assert coach.get(voice).content == wav and other.get(voice).status_code==404
+            assert roster[(i+1)%10][0].get(f"{ctx}/messages/{sent}/audio").status_code==404
+            reply = {"assignment_id":aid,"reply_to":sent,"csrf":token,"event_id":secrets.token_hex(16),"text":"OK "+name}
+            assert coach.post(portal+"/messages", data=reply, files={"audio":("v.aac",aac,"audio/aac")}).status_code==303
+            thread = phone.get(ctx+"/messages").json()["messages"]
+            assert [m["text"] for m in thread] == ["OK "+name,name]
+            assert phone.get(f"{ctx}/messages/{thread[0]['id']}/audio").content==aac
+        with closing(sqlite3.connect(folder/"center.sqlite3")) as c:
+            assert c.execute("SELECT count(*),sum(duration_minutes) FROM mobile_study_activities").fetchone()==(10,295)
+            assert c.execute("SELECT count(*) FROM mobile_report_feedback").fetchone()==(10,)

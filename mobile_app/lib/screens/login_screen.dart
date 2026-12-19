@@ -42,6 +42,51 @@ class _LoginScreenState extends State<LoginScreen> {
   String? _status;
   String? _error;
 
+  Future<void> _pairCenter() async {
+    if (_busy) return;
+    setState(() { _busy = true; _error = null; });
+    try {
+      final result = await FilePicker.platform.pickFiles(type: FileType.any);
+      if (result == null || !mounted) return;
+      final file = result.files.single;
+      if (file.path == null || file.size > 8192) throw const FormatException();
+      final raw = await File(file.path!).readAsBytes();
+      if (!mounted) return;
+      var code = '';
+      final confirmation = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          scrollable: true,
+          title: const Text('تأیید مدیر مرکز'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text('مدیر باید کد تطبیق را حضوری از روی پنل خودش وارد کند. از کد همراه فایل استفاده نکن.'),
+            TextField(
+              autocorrect: false, enableSuggestions: false,
+              textDirection: TextDirection.ltr,
+              maxLength: 19, onChanged: (value) => code = value,
+              decoration: const InputDecoration(labelText: 'کد تطبیق مرکز'),
+            ),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, code), child: const Text('تأیید اتصال')),
+          ],
+        ),
+      );
+      if (!mounted || confirmation == null) return;
+      await MobileAuthService.pairCenter(raw, confirmation);
+      _clearForm();
+    } catch (error) {
+      if (mounted) setState(() => _error = switch (error) {
+        StateError() => error.message,
+        FormatException() => 'فایل اتصال معتبر نیست. فایل مرکز را انتخاب کن.',
+        _ => 'اتصال امن تأیید نشد. شبکه و فایل مرکز را با مدیر بررسی کن.',
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _pairConference() async {
     if (_busy) return;
     setState(() { _busy = true; _connection = null; });
@@ -68,7 +113,11 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _login({bool telegram = false}) async {
     if (_busy) return;
-    if (_conferenceTools && !telegram && _code.text.trim().toUpperCase() == ConferenceScreen.demoCode) {
+    if (!telegram && _code.text.trim().toUpperCase() == ConferenceScreen.demoCode) {
+      if (!_conferenceTools) {
+        setState(() => _error = 'کد اختصاصی مرکز را وارد کن.');
+        return;
+      }
       if (_password.text != ConferenceScreen.demoPassword) {
         setState(() => _error = 'رمز حساب نمونه درست نیست.');
         return;
@@ -196,7 +245,9 @@ class _LoginScreenState extends State<LoginScreen> {
               if(_conferenceTools) TextButton(onPressed: () => Navigator.pop(sheet, 'pair'), child: const Text('انتخاب گواهی همایش')),
               if (_auth.conferenceId != null)
                 TextButton(onPressed: () => Navigator.pop(sheet, 'leave'), child: const Text('بازگشت به سامانهٔ مرکز')),
-              if (_auth.isConfigured)
+              if (MobileAuthService.pilot)
+                TextButton(onPressed: () => Navigator.pop(sheet, 'center'), child: const Text('انتخاب فایل اتصال مرکز')),
+              if (_auth.isConfigured && !_auth.needsCenter)
                 TextButton(onPressed: () => Navigator.pop(sheet, 'check'), child: const Text('بررسی اتصال سامانه')),
             ]),
             if(_conferenceTools)const ListTile(title: Text('حساب نمونهٔ آفلاین'), subtitle: SelectableText('DEMO-42  ·  ApexDemo-42!', textDirection: TextDirection.ltr)),
@@ -208,6 +259,8 @@ class _LoginScreenState extends State<LoginScreen> {
     );
     if (!mounted || choice == null) return;
     switch (choice) {
+      case 'center':
+        await _pairCenter();
       case 'pair':
         await _pairConference();
         if (mounted && _connection != null && _auth.conferenceId == null) {
@@ -237,7 +290,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final connected = _auth.isConfigured && !_local;
+    final connected = _auth.isConfigured && !_local && !_auth.needsCenter;
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -252,7 +305,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                 children: [
                   Summit(altitude:.27,child:Stack(children:[
-                    Padding(padding:EdgeInsets.fromLTRB(12,21,16,MediaQuery.textScalerOf(context).scale(14)>17?146:115),
+                    Padding(padding:EdgeInsets.fromLTRB(12,21,16,_auth.needsCenter?70:MediaQuery.textScalerOf(context).scale(14)>17?146:115),
                       child:Align(alignment:AlignmentDirectional.centerStart,
                         child:FractionallySizedBox(widthFactor:.60,child:Column(
                           crossAxisAlignment:CrossAxisAlignment.start,children:[
@@ -267,7 +320,8 @@ class _LoginScreenState extends State<LoginScreen> {
                             ]))),
                           Text('ترنم همدلی',style:theme.textTheme.labelMedium),
                           const SizedBox(height:6),
-                          Text('فراتر از مطالعه، به سوی رشد.',style:theme.textTheme.titleSmall),
+                          if (!_auth.needsCenter || MediaQuery.textScalerOf(context).scale(14)<=17)
+                            Text('فراتر از مطالعه، به سوی رشد.',style:theme.textTheme.titleSmall),
                         ])))),
                     Positioned(left:3,top:2,child:IconButton(
                       tooltip:'تنظیمات', icon:const Icon(Icons.settings_outlined,size:22),
@@ -275,8 +329,14 @@ class _LoginScreenState extends State<LoginScreen> {
                       onPressed:_busy?null:_settings))
                   ])),
                   const SizedBox(height:10),
-                  ApexSection(_local ? 'ورود آزمایشی همایش' : 'ورود به فضای دانش‌آموز'),
-                  if (!connected)
+                  if (!_auth.needsCenter) ApexSection(_local ? 'ورود آزمایشی همایش' : 'ورود به فضای دانش‌آموز'),
+                  if (_auth.needsCenter) ...[
+                    FilledButton.icon(onPressed: _busy ? null : _pairCenter,
+                      icon: const Icon(Icons.link_rounded), label: const Text('اتصال به مرکز')),
+                  ] else if (_auth.center != null)
+                    Text(Uri.parse(_auth.center!.origin).host, textDirection: TextDirection.ltr,
+                      textAlign: TextAlign.center, style: theme.textTheme.labelLarge)
+                  else if (!connected)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
                       child: Text(
@@ -297,7 +357,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         labelText: 'کد ورود آزمایشی',
                       ),
                     ),
-                  if (!_local) ...[
+                  if (!_local && !_auth.needsCenter) ...[
                     TextField(
                       controller: _code,
                       enabled: !_busy,
@@ -347,7 +407,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                   const SizedBox(height: 8),
-                  FilledButton.icon(
+                  if (!_auth.needsCenter) FilledButton.icon(
                     onPressed: _busy ? null : () => _login(),
                     icon: const Icon(Icons.login_rounded),
                     label: Text(
@@ -372,6 +432,8 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                   ),
+                  if (_auth.needsCenter)
+                    const Text('برای اتصال، فایل و کد تطبیق را حضوری از مدیر مرکز بگیر.'),
                   ExpansionTile(title: Text(_changingPassword ? 'تغییر رمز عبور' : 'گزینه‌های دیگر ورود و مشاور'), children: [
                   FilledButton.tonalIcon(
                     onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
@@ -396,7 +458,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: Text(_changingPassword ? 'بازگشت به ورود' : 'تغییر رمز عبور'),
                     ),
                     const Text('کد و رمز اولیه یا رمز تازه را از مرکز بگیر.'),
-                    if (_auth.conferenceId == null) TextButton(
+                    if (_auth.conferenceId == null && _auth.center == null) TextButton(
                       onPressed: _busy ? null : () => _login(telegram: true),
                       child: const Text('ورود با تلگرام'),
                     ),

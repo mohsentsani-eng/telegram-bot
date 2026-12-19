@@ -29,8 +29,8 @@ test "$(adb shell getconf PAGE_SIZE | tr -d '\r')" = 16384
 adb shell cmd connectivity airplane-mode enable
 adb shell svc wifi disable
 adb shell svc data disable
-code=85
-apk="release54/app-debug.apk"
+code=86
+apk="release55/app-debug.apk"
 adb install "$apk"
 adb shell dumpsys package "$pkg" | grep -E "^[[:space:]]*versionCode=$code([[:space:]]|$)"
 adb shell am start -W -n "$pkg/.MainActivity"
@@ -86,23 +86,28 @@ PYDATA
 # Synthetic sound and non-default lead, delay and review time, checked after upgrade.
 printf '%s' '<map><string name="sound">persian</string><int name="before" value="15"/><int name="late" value="3"/><int name="reviewHour" value="19"/></map>' | adb shell "run-as $pkg sh -c 'cat > shared_prefs/apex_plan_alarm.xml'"
 before=$(adb exec-out run-as "$pkg" cat "$prefs" | sha256sum)
-adb install -r current/app-debug.apk
+adb install -r current/app-release.apk
 package_info=$(adb shell dumpsys package "$pkg")
-grep -E '^[[:space:]]*versionCode=86([[:space:]]|$)' <<< "$package_info"
-grep -E '^[[:space:]]*versionName=0\.55\.0[[:space:]]*$' <<< "$package_info"
+grep -E '^[[:space:]]*versionCode=87([[:space:]]|$)' <<< "$package_info"
+grep -E '^[[:space:]]*versionName=0\.56\.0[[:space:]]*$' <<< "$package_info"
 check_app_started
-after=$(adb exec-out run-as "$pkg" cat "$prefs" | sha256sum)
+# This is a throwaway Google APIs AVD, never a handset. Keep the APK non-debuggable.
+[[ "$(adb get-serialno)" == emulator-* ]]
+adb root
+adb wait-for-device
+test "$(adb shell id -u | tr -d '\r')" = 0
+after=$(adb exec-out cat "/data/user/0/$pkg/$prefs" | sha256sum)
 test "$before" = "$after"
 echo "Upgrade from code $code preserved the synthetic offline record."
 if downgrade=$(adb install -r "$apk" 2>&1); then
-    echo "Android unexpectedly installed build $code over build 86." >&2
+    echo "Android unexpectedly installed build $code over build 87." >&2
     exit 1
 fi
 printf "%s\n" "$downgrade"
 grep -Fq 'INSTALL_FAILED_VERSION_DOWNGRADE' <<< "$downgrade"
 python3 tools/mobile_verify_focus.py
 adb uninstall "$pkg"
-adb install current/app-debug.apk
+adb install current/app-release.apk
 check_app_started
 echo "Clean installation and offline launch succeeded."
 

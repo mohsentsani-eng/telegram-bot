@@ -29,11 +29,16 @@ void main() {
         if (ca != null) SecurityContext.defaultContext.setTrustedCertificates(ca);
       } else {
         await expectLater(MobileAuthService.connectConference(await File('$path/other/apex-conference.pem').readAsBytes()), throwsA(isA<HandshakeException>()));
-        await MobileAuthService.connectConference(await File('$path/cert.pem').readAsBytes());
+        final raw = await File('$path/apex-center.json').readAsBytes();
+        final code = await File('$path/pairing.txt').readAsString();
+        await expectLater(MobileAuthService.pairCenter(raw, 'wrong'), throwsStateError);
+        expect(MobileAuthService().needsCenter, isTrue);
+        await MobileAuthService.pairCenter(raw, code);
+        expect(MobileAuthService().center?.origin, MobileAuthService.conferenceUrl);
       }
       return MobileAuthService();
     }, createHttpClient: network.createHttpClient);
-    expect(auth.conferenceId, pilot ? isNull : isNotNull);
+    expect(auth.conferenceId, isNull);
     addTearDown(MobileAuthService.leaveConference);
     tester.view.physicalSize = const Size(1024, 2400);
     tester.view.devicePixelRatio = 1;

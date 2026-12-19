@@ -3,6 +3,8 @@
 Does not provision resources, read the bot DB, run Telegram or seed demo accounts.
 """
 import argparse
+import hashlib
+import json
 from contextlib import closing
 from datetime import datetime, timezone
 import os
@@ -139,6 +141,19 @@ def snapshot(path, identity, archive, *, restore=False):
                 os.link(pending, archive)
 
 
+def center_card(origin, identity, certificate=None):
+    """Public enrollment metadata. Never include a password, token or private key."""
+    data = {"version": 1, "origin": origin, "center": str(UUID(identity))}
+    if certificate:
+        import ssl
+        if not re.fullmatch(r"-----BEGIN CERTIFICATE-----[A-Za-z0-9+/=\r\n]+-----END CERTIFICATE-----", certificate.strip()):
+            raise ValueError("Provide one public TLS certificate")
+        ssl.PEM_cert_to_DER_cert(certificate)
+        data["certificate"] = certificate.strip()
+    raw = json.dumps(data, sort_keys=True, separators=(",", ":")).encode("ascii")
+    return raw, hashlib.sha256(raw).hexdigest()[:16].upper()
+
+
 def secure_app(path, identity):
     from starlette.middleware.trustedhost import TrustedHostMiddleware
     from starlette.responses import Response
@@ -164,6 +179,29 @@ def secure_app(path, identity):
     app.include_router(family_router)
     db.CENTER_ID = identity
     app.state.student_code_only = True
+    app.state.center_id = identity
+    public_cert = os.getenv("APEX_CENTER_PUBLIC_CERT")
+    raw, fingerprint = center_card(origin, identity,
+                                   Path(public_cert).read_text("ascii") if public_cert else None)
+    from fastapi import Request
+    from app.admin import guard, page
+
+    @app.get("/admin/pilot")
+    def pilot(request: Request, download: bool = False):
+        if (redirect := guard(request)):
+            return redirect
+        if download:
+            return Response(raw, media_type="application/json", headers={
+                "Content-Disposition": 'attachment; filename="apex-center.json"'})
+        groups = " ".join(fingerprint[i:i+4] for i in range(0, 16, 4))
+        return page("اتصال پایلوت", f"""<div class="card"><h2>اتصال گوشی به مرکز</h2>
+            <p><bdi>{origin}</bdi></p>
+            <p>۱. <a href="/admin/pilot?download=true">فایل اتصال مرکز</a> را روی گوشی دانش‌آموز باز کنید.
+            در اپ «اتصال به مرکز» را بزنید و این فایل را انتخاب کنید.</p>
+            <p>۲. کد تطبیق را فقط حضوری از همین صفحه وارد کنید. کد را همراه فایل نفرستید.</p>
+            <p class="n"><bdi>{groups}</bdi></p>
+            <p>۳. پس از تأیید نام میزبان، ورود را با حساب اختصاصی دانش‌آموز انجام دهید.</p>
+            <a href="/admin/student-accounts">صدور حساب دانش‌آموز</a></div>""")
 
     def unavailable():
         return JSONResponse({"detail": "center_unavailable"}, status_code=503,
@@ -186,6 +224,8 @@ def secure_app(path, identity):
     async def center_security(request, call_next):
         if request.url.scheme != "https" or request.headers.get("host") != host:
             return Response(status_code=400)
+        if request.headers.get("x-apex-center", identity) != identity:
+            return Response(status_code=409, headers={"Cache-Control": "no-store"})
         if request.url.path in ("/docs", "/openapi.json", "/redoc", "/docs/oauth2-redirect"):
             return Response(status_code=404)
         if request.method not in ("GET", "HEAD"):

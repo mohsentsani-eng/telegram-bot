@@ -11,7 +11,7 @@ import sys
 import tempfile
 import time
 
-from mobile_verify_focus import PACKAGE, adb, shell, find_label, ui_tree
+from mobile_verify_focus import PACKAGE, adb, shell, find_label, ui_tree, read_fixture
 
 
 def picker(filename):
@@ -74,7 +74,7 @@ def fill_student_form(log_text):
     find_label("مشاور من")
     find_label("برنامه آزمایشی مشاور", tap=False)
     find_label("اولین نوبت برایم بنویس", tap=False)
-    xml = adb("exec-out", "run-as", PACKAGE, "cat", "shared_prefs/apex_plan_alarm.xml")
+    xml = read_fixture("shared_prefs/apex_plan_alarm.xml")
     events = json.loads(ElementTree.fromstring(xml).find("string[@name='events']").text)
     phases = [(row["slot"]["weekday"], row["phase"]) for key, row in events.items()
               if "/advisor/c-" in key and row["due"] > 0]
@@ -92,7 +92,7 @@ def run():
     with tempfile.TemporaryDirectory() as tmp, ExitStack() as done:
         log = Path(tmp) / "session.log"
         output = done.enter_context(log.open("w"))
-        proc = subprocess.Popen([sys.executable, "-m", "tools.mobile_conference", "--usb", "--minutes", "5"],
+        proc = subprocess.Popen([sys.executable, "-m", "tools.mobile_conference", "--usb", "--pilot-card", "--minutes", "5"],
                                 stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
         def stop():
             if proc.poll() is None:
@@ -112,15 +112,25 @@ def run():
         done.callback(shell, "wm", "size", "reset")
         shell("pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS")
         shell("am", "start", "-W", "-n", PACKAGE+"/.MainActivity")
-        find_label("تنظیمات")
-        find_label("اتصال به سامانه")
-        find_label("انتخاب گواهی همایش")
+        find_label("اتصال به مرکز")
         picker(filename)
-        shell("input", "swipe", "420", "450", "420", "1750", "350")
-        # Pairing inserts a banner above the expansion tile; its details can collapse.
-        # This banner appears only after the pinned client's capabilities request succeeds.
-        find_label("سامانهٔ همایش · فقط کد و رمز ساختگی این جلسه را وارد کن.", tap=False)
-        print("PASS: installed APK verified independent central capabilities over USB TLS using the session certificate.")
+        find_label("تأیید مدیر مرکز", tap=False)
+        field = next(n for n in ui_tree().iter("node") if n.get("class")=="android.widget.EditText")
+        l,t,r,b = map(int,re.findall(r"\d+",field.get("bounds")))
+        shell("input", "tap", str((l+r)//2), str((t+b)//2))
+        time.sleep(.6)
+        shell("input","text",re.search(r"Fixture verification: ([A-F0-9]{16})",status)[1])
+        time.sleep(.5)
+        if "mInputShown=true" in shell("dumpsys", "input_method"):
+            shell("input","keyevent","BACK")
+            time.sleep(.6)
+        find_label("تأیید اتصال")
+        find_label("127.0.0.1", tap=False)
+        print("PASS: verified the center file and separate confirmation over isolated TLS.")
+        shell("am","force-stop",PACKAGE)
+        shell("am","start","-W","-n",PACKAGE+"/.MainActivity")
+        find_label("127.0.0.1", tap=False)
+        print("PASS: center pairing persisted across an Android restart.")
         fill_student_form(status)
 
 

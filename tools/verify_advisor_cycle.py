@@ -63,6 +63,13 @@ def run(pilot=False):
             counselor_id = seed(advisor_password,preconfigured=False)
             port = PORT
             origin=f'https://127.0.0.1:{port}'
+            from tools.apex_center import center_card
+            import uuid
+            admin.app.state.student_code_only = True
+            admin.app.state.center_id = str(uuid.uuid4())
+            card, pairing_code = center_card(origin, admin.app.state.center_id, cert.read_text())
+            (root/'apex-center.json').write_bytes(card)
+            (root/'pairing.txt').write_text(pairing_code)
             def start():
                 server = uvicorn.Server(uvicorn.Config(admin.app, host='127.0.0.1',port=port,ssl_keyfile=str(key),ssl_certfile=str(cert),access_log=False,log_level='error'))
                 process = multiprocessing.get_context('fork').Process(target=server.run)
@@ -193,7 +200,7 @@ def run(pilot=False):
             proc = subprocess.Popen([
                 'flutter', 'test', '--no-pub', '--reporter', 'expanded',
                 '--dart-define=API_BASE_URL=' + origin, '--dart-define=FIXTURE_DIR=' + str(root),
-                *(['--dart-define=STAGING_PILOT=true'] if pilot else []),
+                *(['--dart-define=STAGING_PILOT=true'] if pilot else ['--dart-define=APEX_PILOT=true','--dart-define=APEX_CONFERENCE_TOOLS=false']),
                 'test/fixtures/advisor_cycle.dart',
             ], cwd=repo / 'mobile_app')
             def clean():

@@ -16,6 +16,14 @@ def shell(*args):
     return adb("shell", *args)
 
 
+def read_fixture(path):
+    # The release APK must stay non-debuggable. Only the disposable API 36
+    # userdebug AVD exposes its synthetic preferences to this test runner.
+    assert adb("get-serialno").strip().startswith("emulator-")
+    assert path in ("shared_prefs/FlutterSharedPreferences.xml","shared_prefs/apex_plan_alarm.xml")
+    return adb("exec-out", "cat", f"/data/user/0/{PACKAGE}/{path}")
+
+
 def ui_tree():
     path = "/data/local/tmp/apex-ui.xml"
     for _ in range(8):
@@ -50,7 +58,7 @@ def find_label(label, *, tap=True):
 
 
 def check_alarm_mode():
-    """Only on the disposable emulator, after the v54 migration and PDF checks."""
+    """Only on the disposable emulator, after the v55 migration and PDF checks."""
     from datetime import datetime, timedelta
 
     assert adb("get-serialno").strip().startswith("emulator-")
@@ -59,7 +67,7 @@ def check_alarm_mode():
     subprocess.run(["adb", "shell", "cmd", "audio", "set-ringer-mode", "SILENT"],
                    timeout=15, check=False)
     pref = "shared_prefs/FlutterSharedPreferences.xml"
-    data = ElementTree.fromstring(adb("exec-out", "run-as", PACKAGE, "cat", pref))
+    data = ElementTree.fromstring(read_fixture(pref))
     slot = data.find("string[@name='flutter.apex360_offline_v1']")
     original = json.loads(slot.text)
     assert original["studentName"] == "Apex Fixture"
@@ -72,7 +80,7 @@ def check_alarm_mode():
         ("shared_prefs/apex_plan_alarm.xml",
          '<map><boolean name="alarm" value="true"/><int name="late" value="15"/><string name="sound">calm</string></map>'),
     ]:
-        subprocess.run(["adb", "shell", f"run-as {PACKAGE} sh -c 'cat > {path}'"],
+        subprocess.run(["adb", "shell", f"test -f /data/user/0/{PACKAGE}/{path} && cat > /data/user/0/{PACKAGE}/{path}"],
                        input=contents, text=True, timeout=15, check=True)
     shell("am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
     find_label("باز کردن داشبورد آفلاین")
@@ -104,7 +112,7 @@ def check_alarm_mode():
                     l, t, r, b = map(int, re.findall(r"\d+", node.get("bounds")))
                     shell("input", "tap", str((l+r)//2), str((t+b)//2))
                     time.sleep(1)
-                    xml = adb("exec-out", "run-as", PACKAGE, "cat", "shared_prefs/apex_plan_alarm.xml")
+                    xml = read_fixture("shared_prefs/apex_plan_alarm.xml")
                     events = json.loads(ElementTree.fromstring(xml).find("string[@name='events']").text)
                     row = events["personal/personal/p-bell55/start"]
                     delta = row.get("snooze", 0) - int(shell("date", "+%s").strip())*1000
@@ -132,7 +140,7 @@ def main():
         find_label("زمان‌سنج تمرکز")
         find_label("ادامهٔ تمرکز")
         find_label("اعلان پایان مطالعه تنظیم شد", tap=False)
-        xml = adb("exec-out", "run-as", PACKAGE, "cat", "shared_prefs/apex_plan_alarm.xml")
+        xml = read_fixture("shared_prefs/apex_plan_alarm.xml")
         events = json.loads(ElementTree.fromstring(xml).find("string[@name='events']").text)
         reviews = [row for key, row in events.items() if key.startswith("personal/review/")]
         assert len(reviews) == 1 and reviews[0]["due"] > 0 and reviews[0]["personal"]

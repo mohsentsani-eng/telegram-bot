@@ -90,6 +90,7 @@ def mobile_capabilities(request: Request):
     code_only = getattr(request.app.state, "student_code_only", False)
     return {
         "api_version": 1,
+        **({"center_id": request.app.state.center_id} if hasattr(request.app.state, "center_id") else {}),
         "minimum_client_version": "0.1.0",
         "roles": ["student"],
         "student_workflow_version": 17,

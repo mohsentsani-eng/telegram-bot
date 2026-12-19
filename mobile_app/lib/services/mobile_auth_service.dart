@@ -1,3 +1,4 @@
+import 'center_pairing.dart';
 import 'live_plan.dart';
 import 'active_curriculum.dart';
 import 'plan_reminders.dart';
@@ -17,9 +18,42 @@ import 'package:url_launcher/url_launcher.dart';
 
 class MobileAuthService {
   factory MobileAuthService({http.Client? client}) =>
-      client == null ? (_conference ?? _shared) : MobileAuthService._(client);
+      client == null ? (_conference ?? _paired ?? _shared) : MobileAuthService._(client);
 
-  MobileAuthService._(this._client, {this.conferenceId});
+  MobileAuthService._(this._client, {this.conferenceId, this.center});
+  static const pilot = bool.fromEnvironment('APEX_PILOT');
+  static const _centerKey = 'apex_pilot_center_v1';
+  final CenterPairing? center;
+  static MobileAuthService? _paired;
+  bool get needsCenter => pilot && center == null && conferenceId == null && !isLocalTest;
+
+  static Future<void> restorePairing() async {
+    if (_paired != null || !pilot) return;
+    final raw = await _storage.read(key: _centerKey);
+    if (raw == null) return;
+    final config = CenterPairing.restore(raw);
+    _paired = MobileAuthService._(config.client(), center: config);
+  }
+
+  static Future<void> pairCenter(List<int> raw, String code) async {
+    final config = await CenterPairing.verify(raw, code);
+    final previous = _paired;
+    if (previous != null && previous.center!.id != config.id) {
+      throw StateError('این گوشی به مرکز دیگری متصل است. با مدیر مرکز تماس بگیر.');
+    }
+    final client = config.client();
+    final next = MobileAuthService._(client, center: config);
+    try {
+      await next.probeCenter();
+      await _storage.write(key: _centerKey, value: utf8.decode(raw));
+    } catch (_) {
+      client.close();
+      rethrow;
+    }
+    leaveConference();
+    _paired = next;
+    previous?._client.close();
+  }
   final String? conferenceId;
   static MobileAuthService? _conference;
   static const conferenceUrl = 'https://127.0.0.1:8765';
@@ -63,12 +97,12 @@ class MobileAuthService {
   int _sessionGeneration = 0;
 
   String get _endpoint =>
-      conferenceId != null ? conferenceUrl : isLocalTest ? _localUrl : _baseUrl.replaceFirst(RegExp(r'/$'), '');
-  String get _origin => conferenceId == null ? Uri.parse(_endpoint).origin : 'usb_$conferenceId';
+      center?.origin ?? (conferenceId != null ? conferenceUrl : isLocalTest ? _localUrl : _baseUrl.replaceFirst(RegExp(r'/$'), ''));
+  String get _origin => center != null ? 'center_${center!.id}' : conferenceId == null ? Uri.parse(_endpoint).origin : 'usb_$conferenceId';
   StudyActivityStore activityStore() =>
       StudyActivityStore(origin: !isLocalTest && isConfigured ? _origin : null);
 
-  String _key(String key) => conferenceId != null ? 'apex_usb_${conferenceId}_$key' : isLocalTest ? 'apex_local_$key' : key;
+  String _key(String key) => center != null ? '${_origin}_$key' : conferenceId != null ? 'apex_usb_${conferenceId}_$key' : isLocalTest ? 'apex_local_$key' : key;
   String _planKey(int id) => _key('study_plan_v1_$id');
   String _counselorKey(int id) => _key(
     isLocalTest
@@ -79,7 +113,7 @@ class MobileAuthService {
       isLocalTest ? 'demo_$id' : 'student_${Uri.encodeComponent(_origin)}_$id';
 
   // Keep the historical preference keys for public and local-test accounts.
-  String wellbeingScope(int id) => conferenceId == null
+  String wellbeingScope(int id) => conferenceId == null && center == null
       ? '${isLocalTest ? "demo" : "student"}_$id' : studyToolScope(id);
 
   bool get isConfigured {
@@ -100,7 +134,14 @@ class MobileAuthService {
     Map<String, String>? headers,
     String? body,
   }) async {
+    // A previous test installation may have a cached offline session.
+    // Never transmit it or new credentials to a retired staging hostname.
+    if (needsCenter) throw http.ClientException('Center is not paired');
     final request = http.Request(method, uri)..followRedirects = false;
+    if (center != null) {
+      if (uri.origin != center!.origin) throw StateError('نشانی مرکز تغییر کرده است.');
+      request.headers['X-Apex-Center'] = center!.id;
+    }
     if (headers != null) request.headers.addAll(headers);
     if (body != null) request.body = body;
     return http.Response.fromStream(await _client.send(request));
@@ -827,6 +868,8 @@ class MobileAuthService {
     }
     final data = jsonDecode(response.body);
     if (data is! Map ||
+        (center != null && (data['center_id'] != center!.id ||
+          data['authentication'] != 'student-code' || data['personal_plan_sync'] != true)) ||
         data['api_version'] != 1 ||
         data['student_workflow_version'] is! int ||
         (data['student_workflow_version'] as int) < 17 ||
