@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 from . import db
 
-TARGET_VERSION = 17
+TARGET_VERSION = 18
 
 
 def backup_before_migration():
@@ -558,6 +558,16 @@ def migrate():
             assignment_id INTEGER PRIMARY KEY REFERENCES student_counselor_assignments(id),
             revision INTEGER NOT NULL,
             cells TEXT NOT NULL
+        )""")
+
+    if current < 18:
+        c.execute("""CREATE TABLE IF NOT EXISTS family_report_access (
+            student_id INTEGER PRIMARY KEY REFERENCES students(id),
+            assignment_id INTEGER NOT NULL REFERENCES student_counselor_assignments(id),
+            invite_hash TEXT UNIQUE,
+            session_hash TEXT UNIQUE,
+            expires_at INTEGER NOT NULL,
+            CHECK ((invite_hash IS NULL) != (session_hash IS NULL))
         )""")
 
     c.execute("INSERT OR REPLACE INTO schema_migrations(version, applied_at) VALUES(?,CURRENT_TIMESTAMP)", (TARGET_VERSION,))

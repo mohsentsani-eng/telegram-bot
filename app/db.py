@@ -462,13 +462,20 @@ MOBILE_WEEK_SQL = """
            SUM(CASE WHEN study_day >= first_day THEN duration_minutes ELSE 0 END) AS minutes,
            SUM(CASE WHEN study_day >= first_day THEN test_count ELSE 0 END) AS tests,
            COUNT(DISTINCT study_day) FILTER (WHERE study_day >= first_day) AS study_days,
+           SUM(CASE WHEN study_day = today THEN duration_minutes ELSE 0 END) AS today_minutes,
+           SUM(CASE WHEN study_day = today THEN test_count ELSE 0 END) AS today_tests,
            SUM(CASE WHEN study_day >= saturday THEN duration_minutes ELSE 0 END) AS calendar_minutes,
+           SUM(CASE WHEN study_day >= saturday THEN test_count ELSE 0 END) AS calendar_tests,
            SUM(CASE WHEN study_day < first_day THEN duration_minutes ELSE 0 END) AS prior_minutes,
            COUNT(DISTINCT study_day) FILTER (WHERE study_day < first_day) AS prior_days
     FROM dated CROSS JOIN bounds
     WHERE study_day BETWEEN date(first_day,'-7 days') AND today
     GROUP BY student_id
 """
+
+
+def mobile_summary(c, student_id):
+    return c.execute(f"SELECT * FROM ({MOBILE_WEEK_SQL}) WHERE student_id=?", (student_id,)).fetchone()
 
 
 def mobile_followup_reason(row):

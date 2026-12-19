@@ -90,8 +90,15 @@ def test_empty_center_persists_after_restart_and_encrypted_restore(tmp_path):
     backup_env = {"APEX_CENTER_DATA": str(folder), "APEX_CENTER_ID": env["APEX_CENTER_ID"],
                   "APEX_BACKUP_KEY": secrets.token_hex(32)}
     with center(env, tmp_path) as client, client() as manager, client() as advisor, client() as phone:
+        from tools.mobile_check import check_contract
+        check_contract(phone, "", True, True, True)
         assert phone.get(API + "/health").json()["ok"]
         assert phone.get(API + "/capabilities").json()["authentication"] == "student-code"
+        # Browsers may send Origin: null for HTML forms under no-referrer.
+        for endpoint in ("/admin/login", "/counselor/login", "/family/login"):
+            screen = phone.get(endpoint)
+            assert screen.status_code == 200 and screen.headers["referrer-policy"] == "same-origin"
+            assert phone.post(endpoint, headers={"Origin": "null"}).status_code == 403
         assert phone.get("/docs").status_code == 404
         assert phone.get(API + "/health", headers={"Host": "other.invalid"}).status_code == 400
         assert phone.get(API + "/student/counselor").status_code == 401
@@ -128,6 +135,7 @@ def test_empty_center_persists_after_restart_and_encrypted_restore(tmp_path):
         portal = f"/counselor/student/{sid}"
         token = csrf(advisor.get(portal))
         assert advisor.post(portal + "/plan", data={"csrf": token, "title": "Synthetic plan",
+                            "family_advice": "Family-only advice <sample>",
                             "schedule": "شنبه | 16:00 | 16:45 | ریاضی"}).status_code == 303
         permanent = secrets.token_hex(20)
         activation = phone.post(API + "/auth/student-code", json={
@@ -170,6 +178,52 @@ def test_empty_center_persists_after_restart_and_encrypted_restore(tmp_path):
         assert manager.get(reports).text.count(event["subject"]) == 1
         assert advisor.post(portal + "/feedback", data={"csrf": token, "event_id": event["event_id"],
                             "message": "Synthetic feedback"}).status_code == 303
+        grant = f"/admin/student/{sid}/family-access"
+        html = manager.get(reports).text
+        consent_form = html.split(f'action="{grant}"')[1].split('</form>')[0]
+        access = {"csrf": re.search(r'name="csrf" value="([^"]+)"', consent_form)[1],
+                  "action": "grant", "consent": "verified"}
+
+        def invite():
+            issued = manager.post(grant, data=access)
+            assert issued.status_code == 200 and issued.headers["cache-control"] == "no-store"
+            return re.search(r"<bdi>([A-Za-z0-9_-]{24})</bdi>", issued.text)[1]
+
+        with client() as family, client() as stranger:
+            assert family.get("/family").status_code == 303
+            assert family.post(grant, data=access).status_code == 303
+            assert manager.post(grant, data={**access, "consent": ""}).status_code == 403
+            assert manager.post(grant, data={**access, "csrf": "bad"}).status_code == 403
+            ticket = invite()
+            assert family.post("/family/login", data={"code": ticket},
+                               headers={"Origin": "https://other.invalid"}).status_code == 403
+            assert family.post("/family/login", data={"code": ticket}).status_code == 303
+            assert stranger.post("/family/login", data={"code": ticket}).status_code == 401
+            assert family.get(reports).status_code == 303
+            assert family.get(portal).status_code == 303
+            assert family.get(context).status_code == 401
+            result = family.get("/family?student_id=999")
+            assert result.status_code == 200 and result.headers["cache-control"] == "no-store"
+            assert "۲۹ دقیقه مطالعه · ۴ تست" in result.text and "۰ از ۴۵ دقیقه" in result.text
+            assert "Family-only advice &lt;sample&gt;" in result.text
+            for private in (event["subject"], "Synthetic feedback", "Synthetic plan", code, permanent):
+                assert private not in result.text
+            assert manager.post(grant, data={**access, "action": "revoke"}).status_code == 303
+            assert family.get("/family").status_code == 303
+            assert family.post("/family/login", data={"code": invite()}).status_code == 303
+            assert family.post("/family/logout").status_code == 303
+            assert family.get("/family").status_code == 303
+            expired = invite()
+            with closing(sqlite3.connect(store)) as connection, connection:
+                connection.execute("UPDATE family_report_access SET expires_at=0")
+            assert family.post("/family/login", data={"code": expired}).status_code == 401
+            assert family.post("/family/login", data={"code": invite()}).status_code == 303
+            with closing(sqlite3.connect(store)) as connection, connection:
+                connection.execute("UPDATE student_counselor_assignments SET active=0 WHERE student_id=?", (sid,))
+            assert family.get("/family").status_code == 303
+            with closing(sqlite3.connect(store)) as connection, connection:
+                connection.execute("UPDATE student_counselor_assignments SET active=1 WHERE student_id=?", (sid,))
+            outstanding = invite()
         cli(backup_env, "backup", "--archive", str(archive))
         assert b"Synthetic feedback" not in archive.read_bytes()
     feedback = API + "/student/study-activities/feedback"
@@ -192,6 +246,7 @@ def test_empty_center_persists_after_restart_and_encrypted_restore(tmp_path):
     cli(recovery, "restore", "--archive", str(archive), failure=True)
     with center({**env, "APEX_CENTER_DATA": str(restored)}, tmp_path) as client, client() as phone:
         assert phone.get(feedback, headers=headers).status_code == 401
+        assert phone.post("/family/login", data={"code": outstanding}).status_code == 401
         fresh = phone.post(API + "/auth/student-code", json={"code": code, "password": permanent})
         new_headers = {"Authorization": "Bearer " + fresh.json()["access_token"]}
         assert phone.get(feedback, headers=new_headers).json()["feedback"][0]["message"] == "Synthetic feedback"

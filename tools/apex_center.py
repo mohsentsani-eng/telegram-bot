@@ -114,6 +114,8 @@ def snapshot(path, identity, archive, *, restore=False):
             check_db(copy, identity)
             with closing(sqlite3.connect(copy)) as conn, conn:
                 # A restore must not bring a previously revoked session back to life.
+                if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='family_report_access'").fetchone():
+                    conn.execute("DELETE FROM family_report_access")
                 conn.execute("UPDATE mobile_sessions SET revoked_at=? WHERE revoked_at IS NULL",
                              (datetime.now(timezone.utc).isoformat(),))
             os.link(copy, path)
@@ -158,6 +160,8 @@ def secure_app(path, identity):
     from starlette.concurrency import run_in_threadpool
     from starlette.responses import JSONResponse
 
+    from app.family_portal import router as family_router
+    app.include_router(family_router)
     db.CENTER_ID = identity
     app.state.student_code_only = True
 
@@ -186,7 +190,7 @@ def secure_app(path, identity):
             return Response(status_code=404)
         if request.method not in ("GET", "HEAD"):
             if (request.headers.get("origin", origin) != origin or
-                    (request.url.path.startswith(("/admin", "/counselor"))
+                    (request.url.path.startswith(("/admin", "/counselor", "/family"))
                      and request.headers.get("origin") != origin)):
                 return Response(status_code=403)
         if request.url.path.rstrip("/") in ("/api/v1/mobile/health", "/api/v1/mobile/capabilities"):
@@ -198,7 +202,7 @@ def secure_app(path, identity):
         response.headers.update({
             "Strict-Transport-Security": "max-age=31536000",
             "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY",
-            "Referrer-Policy": "no-referrer", "Cache-Control": "no-store",
+            "Referrer-Policy": "same-origin", "Cache-Control": "no-store",
             "Content-Security-Policy": "frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
         })
         return response

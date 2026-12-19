@@ -271,7 +271,7 @@ def student_page(req: Request, student_id: int, live_week: date | None = None, b
            ORDER BY (q.topic IS NOT NULL AND f.message IS NULL) DESC,
                     r.client_created_at DESC,r.id DESC LIMIT 45""", (co["id"], student_id),
     ).fetchall()
-    summary = c.execute(f"SELECT * FROM ({db.MOBILE_WEEK_SQL}) WHERE student_id=?", (student_id,)).fetchone()
+    summary = db.mobile_summary(c, student_id)
     followup_hint = db.mobile_followup_reason(summary)
     if summary is None:
         summary = dict(reports=0, study_days=0, minutes=0, tests=0, calendar_minutes=0)

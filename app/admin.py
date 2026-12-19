@@ -1189,6 +1189,7 @@ def student_reports(req: Request, student_id: int):
         req.session["assignment_csrf"] = assignment_csrf
     account_csrf = req.session.setdefault("student_account_csrf", secrets.token_urlsafe(24))
     with closing(db.conn()) as account_conn:
+        mobile = db.mobile_summary(account_conn, student_id)
         credential_history = account_conn.execute(
             """SELECT event,created_at FROM student_credential_events
                WHERE student_id=? ORDER BY id DESC LIMIT 10""", (student_id,),
@@ -1219,6 +1220,10 @@ def student_reports(req: Request, student_id: int):
         f"<td>{'ثبت شده' if r['has_feedback'] else 'ثبت نشده'}</td></tr>"
         for r in mobile_rows
     )
+    family_form = ""
+    if db.CENTER_ID:
+        from .family_portal import grant_form
+        family_form = grant_form(student_id, account_csrf)
     summary=db.weekly_summary(student_id,7)
     notes=db.list_counselor_notes(student_id,10)
     note_rows="".join(f"<li>{esc(n['note'])} <span class='muted'>({esc(n['created_at'])})</span></li>" for n in notes)
@@ -1227,11 +1232,17 @@ def student_reports(req: Request, student_id: int):
     <p>پایه: {esc(s['grade'])} | رشته: {esc(s['track'])}</p>
     <div class="grid">
       <div class="card">مشاور فعلی<div class="n" style="font-size:20px">{esc(active['name']) if active else 'تخصیص نشده'}</div></div>
+      <div class="card">مطالعهٔ امروز در اپ<div class="n">{mobile['today_minutes'] if mobile else 0} دقیقه</div></div>
+      <div class="card">از شنبه تا امروز در اپ<div class="n">{mobile['calendar_minutes'] if mobile else 0} دقیقه</div></div>
+      <div class="card">تست از شنبه در اپ<div class="n">{mobile['calendar_tests'] if mobile else 0}</div></div>
+    </div>
+    <details><summary>گزارش‌های روزانهٔ بات در هفت روز اخیر (جدا از اپ)</summary>
+    <div class="grid">
       <div class="card">روزهای گزارش‌شده<div class="n">{summary['days']}</div></div>
       <div class="card">ساعت مطالعه هفته<div class="n">{summary['study_hours']:.1f}</div></div>
       <div class="card">میانگین اجرای برنامه<div class="n">{summary['execution']:.0f}%</div></div>
       <div class="card">تست/تمرین هفته<div class="n">{summary['practice']}</div></div>
-    </div>
+    </div></details>
     <form method="post" action="/admin/student/{student_id}/assign-counselor" class="card">
       <input type="hidden" name="csrf" value="{esc(assignment_csrf)}">
       <label>تخصیص مشاور</label>
@@ -1242,6 +1253,7 @@ def student_reports(req: Request, student_id: int):
       <label>یادداشت مشاور/مدیر</label><textarea name="note" required></textarea>
       <button>ثبت یادداشت</button>
     </form>
+    {family_form}
     <form method="post" action="/admin/student/{student_id}/curriculum" class="card">
       <input type="hidden" name="csrf" value="{esc(account_csrf)}">
       <input type="hidden" name="revision" value="{_profile_revision(student_id,s)}">
