@@ -418,15 +418,46 @@ def update_student(tg, **kwargs):
               [v for _,v in pairs]+[tg])
     c.commit(); c.close()
 
-# Calendar days in UTC, including today. Only synchronized app reports count.
+# The app records the local occurrence day, even for an offline upload.
+# Use current Iran time (UTC+03:30) only for the calendar and legacy events.
 MOBILE_WEEK_SQL = """
-    SELECT student_id, COUNT(*) AS reports, SUM(duration_minutes) AS minutes,
-           MAX(client_created_at) AS latest
-    FROM mobile_study_activities
-    WHERE julianday(client_created_at) >= julianday('now','start of day','-6 days')
-      AND julianday(client_created_at) <= julianday('now')
+    WITH bounds AS (
+        SELECT date('now','+210 minutes') today,
+               date('now','+210 minutes','-6 days','weekday 6') saturday,
+               date('now','+210 minutes','-6 days') first_day
+    ), dated AS (
+        SELECT student_id, duration_minutes, test_count, client_created_at,
+               COALESCE(CASE WHEN json_valid(live_json) THEN date(json_extract(live_json,'$.day')) END,
+                        date(client_created_at,'+210 minutes')) AS study_day
+        FROM mobile_study_activities
+        WHERE julianday(client_created_at) <= julianday('now')
+    )
+    SELECT student_id,
+           COUNT(*) FILTER (WHERE study_day >= first_day) AS reports,
+           SUM(CASE WHEN study_day >= first_day THEN duration_minutes ELSE 0 END) AS minutes,
+           SUM(CASE WHEN study_day >= first_day THEN test_count ELSE 0 END) AS tests,
+           COUNT(DISTINCT study_day) FILTER (WHERE study_day >= first_day) AS study_days,
+           SUM(CASE WHEN study_day >= saturday THEN duration_minutes ELSE 0 END) AS calendar_minutes,
+           SUM(CASE WHEN study_day < first_day THEN duration_minutes ELSE 0 END) AS prior_minutes,
+           COUNT(DISTINCT study_day) FILTER (WHERE study_day < first_day) AS prior_days
+    FROM dated CROSS JOIN bounds
+    WHERE study_day BETWEEN date(first_day,'-7 days') AND today
     GROUP BY student_id
 """
+
+
+def mobile_followup_reason(row):
+    """Explain a change in synced data only. Do not assign a clinical label."""
+    if not row or not row["reports"]:
+        return "هفت روز بدون گزارش همگام‌شده؛ اتصال و ثبت را بررسی کنید."
+    if row["prior_days"] < 3:
+        return ""
+    reasons = []
+    if row["prior_days"] - row["study_days"] >= 2:
+        reasons.append(f"روزهای دارای گزارش از {row['prior_days']} به {row['study_days']} رسید")
+    if row["prior_minutes"] and row["minutes"] * 10 <= row["prior_minutes"] * 7:
+        reasons.append(f"زمان ثبت‌شده از {row['prior_minutes']} به {row['minutes']} دقیقه رسید")
+    return "، ".join(reasons)
 
 
 def list_students(limit=500):

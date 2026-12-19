@@ -299,12 +299,12 @@ def students(req: Request, unassigned: bool = False, missing_reports: bool = Fal
     with closing(db.conn()) as c:
         rows = c.execute(
             f"""WITH week AS ({db.MOBILE_WEEK_SQL})
-               SELECT s.*, COALESCE(week.minutes,0) week_minutes, COALESCE(week.reports,0) week_reports, (SELECT co.name FROM student_counselor_assignments a
+               SELECT s.*, COALESCE(week.calendar_minutes,0) calendar_minutes, COALESCE(week.minutes,0) week_minutes, COALESCE(week.reports,0) week_reports, (SELECT co.name FROM student_counselor_assignments a
                             JOIN counselors co ON co.id=a.counselor_id AND co.active=1
                             WHERE a.student_id=s.id AND a.active=1
                             ORDER BY a.id DESC LIMIT 1) counselor_name
                FROM students s LEFT JOIN week ON week.student_id=s.id
-               WHERE (?=0 OR (s.registered=1 AND week.student_id IS NULL)) AND (?=0 OR (s.registered=1 AND NOT EXISTS (
+               WHERE (?=0 OR (s.registered=1 AND COALESCE(week.reports,0)=0)) AND (?=0 OR (s.registered=1 AND NOT EXISTS (
                    SELECT 1 FROM student_counselor_assignments a
                    JOIN counselors co ON co.id=a.counselor_id AND co.active=1
                    WHERE a.student_id=s.id AND a.active=1
@@ -316,7 +316,7 @@ def students(req: Request, unassigned: bool = False, missing_reports: bool = Fal
         f"<td>{esc(r['grade'])}</td><td>{esc(r['track'])}</td>"
         f"<td>{esc(r['city'])}</td><td>{esc(r['phone'])}</td>"
         f"<td>{esc(r['referral_source'])}</td>"
-        f"<td>{r['week_reports']} گزارش · {r['week_minutes']} دقیقه</td>"
+        f"<td>{r['calendar_minutes']} دقیقه از شنبه</td><td>{r['week_reports']} گزارش · {r['week_minutes']} دقیقه</td>"
         f"<td>{esc(r['counselor_name'] or 'بدون تخصیص')}</td>"
         f"<td><div class='actions' style='margin:0'>"
         f"<a class='btn' href='/admin/student/{r['id']}'>مشاهده پرونده</a>"
@@ -332,8 +332,8 @@ def students(req: Request, unassigned: bool = False, missing_reports: bool = Fal
         "<p><a href='/admin/students'>همهٔ پرونده‌ها</a> · "
         "<a href='/admin/students?unassigned=true'>پرونده‌های بدون مشاور</a> · <a href='/admin/students?missing_reports=true'>بدون گزارش اپ در هفت روز اخیر</a></p>"
         "<table><tr><th>ID</th><th>نام</th><th>پایه</th><th>رشته</th>"
-        "<th>شهر</th><th>تلفن</th><th>منبع جذب</th><th>هفت روز اخیر اپ (UTC)</th><th>مشاور فعال</th><th>عملیات</th></tr>"
-        + (trs or "<tr><td colspan='10'>پرونده‌ای در این نما وجود ندارد.</td></tr>")
+        "<th>شهر</th><th>تلفن</th><th>منبع جذب</th><th>از شنبه تا امروز (تهران)</th><th>هفت روز اخیر اپ (تهران)</th><th>مشاور فعال</th><th>عملیات</th></tr>"
+        + (trs or "<tr><td colspan='11'>پرونده‌ای در این نما وجود ندارد.</td></tr>")
         + "</table>"
     )
     return page("دانش‌آموزان", body)

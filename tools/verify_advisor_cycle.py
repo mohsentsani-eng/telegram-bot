@@ -245,6 +245,7 @@ def run(pilot=False):
                 page.goto(origin+listing)
                 link = page.locator(f"a[href='/counselor/student/{student_id}'], a[href='/admin/student/{student_id}']")
                 row = page.locator('tr').filter(has=link)
+                assert row.get_by_text('31 دقیقه از شنبه',exact=True).count()==1
                 assert row.get_by_text('1 گزارش · 31 دقیقه',exact=True).count()==1
                 page.goto(origin+listing+'?missing_reports=true')
                 assert link.count()==0

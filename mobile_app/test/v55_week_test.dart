@@ -107,6 +107,37 @@ void main() {
     expect(r.stateAt(now), LessonState.done);
     expect(r.percent, 100);
   });
+  testWidgets('a week spanning two Persian months leaves the first cell accessible',
+      (tester) async {
+    final start = DateTime(2026, 12, 19);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final size in [const Size(320, 420), const Size(640, 218)]) {
+      tester.view.physicalSize = size;
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: Directionality(
+          textDirection: TextDirection.rtl,
+          child: LivePlanSheet(
+            days: {for(int i=0;i<7;i++) shiftDay(start,i): <LiveRow>[]},
+            anchor: start, weekly: true, minimum: 4, onAdvisor: () {},
+            onChange: (_, __) {}, onNew: () {}, onAdd: (_) async {},
+            change: (_) async => true, onEdit: (_) {},
+            onFocus: (_) {}, onReport: (_) {},
+          ),
+        )),
+      ));
+      await tester.pumpAndSettle();
+      final cell = find.byKey(const ValueKey('cell-0-0'));
+      await tester.ensureVisible(cell);
+      await tester.pumpAndSettle();
+      expect(cell.hitTestable(at: const Alignment(0, -.7)), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets(
       'one weekly cell opens focus, reporting and feedback for the exact lesson',
       (tester) async {

@@ -234,7 +234,10 @@ class _WeekBoardState extends State<WeekBoard> {
                     ])),
                   const Icon(Icons.expand_more, size: 17)
                 ]))));
-    return Column(children: [
+    // Keep at least one usable row when dates cross a month, text is
+    // enlarged, or the phone turns sideways. Controls can scroll independently.
+    final compact = MediaQuery.sizeOf(context).width < 200 + 184 * scale;
+    final header = Column(mainAxisSize: MainAxisSize.min, children: [
       Container(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
           decoration: BoxDecoration(
@@ -254,10 +257,13 @@ class _WeekBoardState extends State<WeekBoard> {
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                  Text('برنامهٔ هفتگی',
+                  FittedBox(fit: BoxFit.scaleDown,
+                    child: Text('برنامهٔ هفتگی',
                       style: theme.textTheme.titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w700)),
-                  Text(dates, style: theme.textTheme.bodySmall)
+                          ?.copyWith(fontWeight: FontWeight.w700))),
+                  Tooltip(message: dates, child: Text(
+                      compact ? fa('${a.month}/${a.day} تا ${b.month}/${b.day}') : dates,
+                      semanticsLabel: dates, style: theme.textTheme.bodySmall))
                 ])),
             if (wide) Expanded(flex: 2, child: summary()),
             IconButton(
@@ -318,8 +324,14 @@ class _WeekBoardState extends State<WeekBoard> {
                 trailing: TextButton(
                     onPressed: () => setState(() => clipboard = null),
                     child: const Text('لغو')))),
+    ]);
+    return LayoutBuilder(builder: (context, bounds) => Column(children: [
+      ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: bounds.maxHeight * .48),
+        child: SingleChildScrollView(primary: false, child: header)),
       Expanded(child: LayoutBuilder(builder: (_, box) {
         final mini = overview;
+        final scrollDates = box.maxHeight < 120 * scale;
         final gutter = mini ? 20.0 : 32.0;
         final width = mini
             ? box.maxWidth
@@ -375,14 +387,17 @@ class _WeekBoardState extends State<WeekBoard> {
                 width: width,
                 height: box.maxHeight,
                 child: Column(children: [
-                  datesRow,
+                  if (!scrollDates) datesRow,
                   Expanded(
                       child: Scrollbar(
                           controller: vertical,
                           child: ListView.builder(
                               controller: vertical,
-                              itemCount: grid.count,
-                              itemBuilder: (_, i) => SizedBox(
+                              itemCount: grid.count + (scrollDates ? 1 : 0),
+                              itemBuilder: (_, index) {
+                                if (scrollDates && index == 0) return datesRow;
+                                final i = scrollDates ? index - 1 : index;
+                                return SizedBox(
                                   height: cellHeight,
                                   child: Row(
                                       crossAxisAlignment:
@@ -429,7 +444,8 @@ class _WeekBoardState extends State<WeekBoard> {
                                                               null
                                                           ? Center(child: Icon(Icons.add_rounded, size: mini ? 17 : 21, color: clipboard == null ? c.outline.withValues(alpha: .55) : accent))
                                                           : _Tile(row: grid.at(d, i)!, mini: mini))))
-                                      ]))))),
+                                      ]));
+                              }))),
                 ])));
       })),
       Container(
@@ -480,7 +496,7 @@ class _WeekBoardState extends State<WeekBoard> {
                 onPressed: () => widget.onDay(DateTime.now()),
                 child: const Text('امروز'))
           ])),
-    ]);
+    ]));
   }
 }
 

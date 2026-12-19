@@ -173,3 +173,38 @@ def test_empty_center_persists_after_restart_and_encrypted_restore(tmp_path):
         fresh = phone.post(API + "/auth/student-code", json={"code": code, "password": permanent})
         new_headers = {"Authorization": "Bearer " + fresh.json()["access_token"]}
         assert phone.get(feedback, headers=new_headers).json()["feedback"][0]["message"] == "Synthetic feedback"
+
+
+def test_center_iran_week_offline_backfill_and_followup():
+    from app import db
+
+    # 20:30 UTC on Friday is the start of Saturday in Tehran. Use a fixed
+    # SQLite clock for this regression without changing the host or server.
+    with closing(sqlite3.connect(":memory:")) as c:
+        c.row_factory = sqlite3.Row
+        c.execute("""CREATE TABLE mobile_study_activities(
+            student_id INTEGER, duration_minutes INTEGER, test_count INTEGER,
+            client_created_at TEXT, live_json TEXT)""")
+        c.executemany("INSERT INTO mobile_study_activities VALUES(?,?,?,?,?)", [
+            (1, 31, 6, "2026-12-18T20:30:01Z", ""),
+            (1, 10, 4, "2026-12-18T20:29:59Z", None),
+            (1, 17, 1, "2026-12-19T08:30:00Z", '{"day":"2026-12-13"}'),
+            (1, 15, 2, "2026-12-19T08:29:00Z", '{"day":"2026-12-19"}'),
+            (1, 99, 2, "2026-12-19T09:30:00Z", ""),
+            (1, 77, 3, "2026-12-19T08:00:00Z", '{"day":"2026-12-20"}'),
+            (2, 20, 2, "2026-12-06T09:00:00Z", ""),
+            (3, 60, 2, "2026-12-05T09:00:00Z", ""),
+            *[(1, 50, 1, f"2026-12-{day:02d}T12:00:00Z", "") for day in range(6, 11)]
+        ])
+        sql = db.MOBILE_WEEK_SQL.replace("'now'", "'2026-12-19T09:00:00Z'")
+        rows = {r["student_id"]: r for r in c.execute(sql)}
+    assert set(rows) == {1, 2}
+    one = rows[1]
+    assert (one["calendar_minutes"], one["minutes"], one["study_days"]) == (46, 73, 3)
+    assert (one["tests"], one["reports"], one["prior_days"], one["prior_minutes"]) == (13, 4, 5, 250)
+    reason = db.mobile_followup_reason(one)
+    assert "5 به 3" in reason and "250 به 73" in reason
+    assert rows[2]["reports"] == 0 and "بدون گزارش" in db.mobile_followup_reason(rows[2])
+    assert "بدون گزارش" in db.mobile_followup_reason(None)
+    assert not db.mobile_followup_reason(dict(one, prior_days=2))
+    assert not db.mobile_followup_reason(dict(one, minutes=190, study_days=4))

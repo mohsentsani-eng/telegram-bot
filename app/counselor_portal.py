@@ -103,12 +103,12 @@ def dashboard(req: Request, missing_reports: bool = False):
     if not co: return RedirectResponse("/counselor/login", status_code=303)
     c = db.conn()
     students = c.execute(f"""WITH week AS ({db.MOBILE_WEEK_SQL})
-        SELECT COALESCE(week.reports,0) week_reports, COALESCE(week.minutes,0) week_minutes,s.id,s.first_name,s.last_name,s.grade,s.track,
+        SELECT week.reports,week.minutes,week.calendar_minutes,week.prior_days,week.study_days,week.prior_minutes,s.id,s.first_name,s.last_name,s.grade,s.track,
         (SELECT MAX(report_date) FROM daily_reports dr WHERE dr.student_id=s.id) last_report,
         (SELECT COUNT(*) FROM followups f WHERE f.student_id=s.id AND f.status='open') open_followups
         FROM students s JOIN student_counselor_assignments a ON a.student_id=s.id AND a.active=1
         LEFT JOIN week ON week.student_id=s.id
-        WHERE a.counselor_id=? AND (?=0 OR week.student_id IS NULL) ORDER BY s.first_name,s.last_name""", (co["id"],missing_reports)).fetchall()
+        WHERE a.counselor_id=? AND (?=0 OR COALESCE(week.reports,0)=0) ORDER BY s.first_name,s.last_name""", (co["id"],missing_reports)).fetchall()
     flags = c.execute("""SELECT f.id,f.severity,f.reason,f.created_at,s.id student_id,s.first_name,s.last_name
         FROM ai_flags f JOIN students s ON s.id=f.student_id
         JOIN student_counselor_assignments a ON a.student_id=s.id AND a.active=1 AND a.counselor_id=?
@@ -146,15 +146,23 @@ def dashboard(req: Request, missing_reports: bool = False):
         f"<td>{_esc(m['text'][:100]) or ('پیام صوتی' if m['has_audio'] else 'پیوست')}</td>"
         f"<td>{_esc(m['created_at'])}</td></tr>" for m in unanswered
     )
-    trs = "".join(f"<tr><td><a href='/counselor/student/{r['id']}'>{_esc(r['first_name'])} {_esc(r['last_name'])}</a></td><td>{_esc(r['grade'])}</td><td>{_esc(r['track'])}</td><td>{_esc(r['last_report'] or 'هنوز ندارد')}</td><td>{r['week_reports']} گزارش · {r['week_minutes']} دقیقه</td><td>{r['open_followups']}</td></tr>" for r in students)
+    trs = "".join(
+        f"<tr><td><a href='/counselor/student/{r['id']}'>{_esc(r['first_name'])} {_esc(r['last_name'])}</a></td>"
+        f"<td>{_esc(r['grade'])}</td><td>{_esc(r['track'])}</td>"
+        f"<td>{_esc(r['last_report'] or '—')}</td>"
+        f"<td>{r['calendar_minutes'] or 0} دقیقه از شنبه</td>"
+        f"<td>{r['reports'] or 0} گزارش · {r['minutes'] or 0} دقیقه</td>"
+        f"<td>{_esc(db.mobile_followup_reason(r)) or '—'}</td><td>{r['open_followups']}</td></tr>"
+        for r in students
+    )
     frows = "".join(f"<tr><td><a href='/counselor/student/{r['student_id']}'>{_esc(r['first_name'])} {_esc(r['last_name'])}</a></td><td>{_esc(r['severity'])}</td><td>{_esc(r['reason'])}</td><td>{_esc(r['created_at'])}</td></tr>" for r in flags)
     body = f"""<h2>داشبورد من</h2><p><a href="/counselor">همه دانش‌آموزان</a> · <a href="/counselor?missing_reports=true">بدون گزارش اپ در هفت روز اخیر</a></p><div class="grid"><div class="card">دانش‌آموزان تخصیص‌یافته<h2>{len(students)}</h2></div><div class="card">موارد نیازمند بررسی<h2>{len(flags)}</h2></div></div>
-<p class="muted">فقط پرونده‌هایی نمایش داده می‌شوند که در حال حاضر به شما تخصیص فعال دارند.</p>
+<p class="muted">فقط دانش‌آموزان شما و گزارش‌های همگام‌شدهٔ اپ در مقایسه آمده‌اند. پیش از پیگیری، وضعیت اتصال را بررسی کنید.</p>
 <h2>پیام‌های در انتظار پاسخ</h2>
 <table><tr><th>دانش‌آموز</th><th>پیام</th><th>زمان (UTC)</th></tr>{inbox or '<tr><td colspan="3">پیام بی‌پاسخی وجود ندارد.</td></tr>'}</table>
 <h2>درخواست‌های بی‌پاسخ Apex360</h2>
 <table><tr><th>دانش‌آموز</th><th>درس</th><th>درخواست</th><th>زمان (UTC)</th></tr>{queue or '<tr><td colspan="4">درخواست بی‌پاسخی وجود ندارد.</td></tr>'}</table>
-<h2>پرونده دانش‌آموزان</h2><table><tr><th>نام</th><th>پایه</th><th>رشته</th><th>آخرین گزارش</th><th>هفت روز اخیر اپ (UTC)</th><th>پیگیری باز</th></tr>{trs or '<tr><td colspan="6">هنوز دانش‌آموزی به شما تخصیص داده نشده است.</td></tr>'}</table>
+<h2>پرونده دانش‌آموزان</h2><table><tr><th>نام</th><th>پایه</th><th>رشته</th><th>آخرین گزارش روزانهٔ بات</th><th>از شنبه تا امروز (تهران)</th><th>هفت روز اخیر اپ (تهران)</th><th>مقایسه با هفت روز قبل</th><th>پیگیری باز</th></tr>{trs or '<tr><td colspan="8">هنوز دانش‌آموزی به شما تخصیص داده نشده است.</td></tr>'}</table>
 <h2>موارد نیازمند بررسی</h2><table><tr><th>دانش‌آموز</th><th>اولویت</th><th>خلاصه</th><th>تاریخ</th></tr>{frows or '<tr><td colspan="4">مورد بازی ثبت نشده است.</td></tr>'}</table>
 <div class="warn">جزئیات حساس دانش‌آموز در پیام تلگرام ارسال نمی‌شود؛ اطلاعات پرونده فقط در پنل امن دیده می‌شود.</div>"""
     return _page("داشبورد مشاور", body, co)
@@ -263,12 +271,10 @@ def student_page(req: Request, student_id: int, live_week: date | None = None, b
            ORDER BY (q.topic IS NOT NULL AND f.message IS NULL) DESC,
                     r.client_created_at DESC,r.id DESC LIMIT 45""", (co["id"], student_id),
     ).fetchall()
-    summary = c.execute(
-        """SELECT COUNT(*) reports, COUNT(DISTINCT date(client_created_at)) study_days,
-                  COALESCE(SUM(duration_minutes),0) minutes, COALESCE(SUM(test_count),0) tests
-           FROM mobile_study_activities
-           WHERE student_id=? AND julianday(client_created_at) BETWEEN julianday('now','-7 days') AND julianday('now')""", (student_id,),
-    ).fetchone()
+    summary = c.execute(f"SELECT * FROM ({db.MOBILE_WEEK_SQL}) WHERE student_id=?", (student_id,)).fetchone()
+    followup_hint = db.mobile_followup_reason(summary)
+    if summary is None:
+        summary = dict(reports=0, study_days=0, minutes=0, tests=0, calendar_minutes=0)
     equation_help = c.execute(
         """SELECT h.question_id,h.answer,h.hint_count,h.mistake_count,h.created_at
            FROM mobile_equation_help h
@@ -429,8 +435,10 @@ def student_page(req: Request, student_id: int, live_week: date | None = None, b
     nrows = "".join(f"<li>{_esc(n['note'])} <span class='muted'>({_esc(n['created_at'])})</span></li>" for n in notes)
     furows = "".join(f"<tr><td>{_esc(f['followup_type'])}</td><td>{_esc(f['priority'])}</td><td>{_esc(f['due_at'] or '—')}</td><td>{_esc(f['note'])}</td><td><form method='post' action='/counselor/followup/{f['id']}/complete'><input type='hidden' name='student_id' value='{student_id}'><button>تکمیل شد</button></form></td></tr>" for f in followups)
     body = f"""<h2>پرونده {_esc(s['first_name'])} {_esc(s['last_name'])}</h2><p>پایه: {_esc(s['grade'])} | رشته: {_esc(s['track'])}</p>
-<div class="card"><h3>عملکرد هفت روز اخیر در Apex360</h3>
-<p>{summary['reports']} گزارش · {summary['study_days']} روز فعالیت · {summary['minutes']} دقیقه · {summary['tests']} تست ثبت‌شده</p></div>
+<div class="card"><h3>مطالعهٔ ثبت‌شده در Apex360</h3>
+<p>از شنبه تا امروز به وقت تهران · {summary['calendar_minutes']} دقیقه با احتساب مطالعهٔ آزاد</p>
+<h4>هفت روز اخیر در مقایسه با هفت روز پیش از آن</h4>
+<p>{summary['reports']} گزارش · {summary['study_days']} روز فعالیت · {summary['minutes']} دقیقه · {summary['tests']} تست ثبت‌شده</p><small>{_esc(followup_hint)}</small></div>
 {help_card}
 {advisor_card}
 <div class="card" id="meetings"><h3>جلسات مشاوره</h3>{"".join(meeting_rows)}
