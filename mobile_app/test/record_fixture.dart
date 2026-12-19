@@ -23,9 +23,9 @@ class RecorderFixture extends RecordPlatform {
     String recorderId,
     RecordConfig config,
   ) async {
-    expect(config.sampleRate, voiceSampleRate);
-    expect(config.encoder, AudioEncoder.aacLc);
-    expect(config.bitRate, 24000);
+    expectSync(config.sampleRate, voiceSampleRate);
+    expectSync(config.encoder, AudioEncoder.aacLc);
+    expectSync(config.bitRate, 24000);
     samples = StreamController<Uint8List>.broadcast();
     return samples.stream;
   }

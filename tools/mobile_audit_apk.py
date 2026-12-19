@@ -1,5 +1,8 @@
 """Verify packaged native code and its alignment for the selected Android ABI."""
 import argparse
+import re
+import subprocess
+from pathlib import Path
 import struct
 import zipfile
 
@@ -38,22 +41,33 @@ def check_elf(name, data, abi):
     print(f"{name}: PT_LOAD alignment {loads}")
 
 
+def check_chime(apk, aapt2):
+    # AAPT2 can shorten the path in a release APK. Android resolves the logical
+    # name through resources.arsc, not via a hard-coded ZIP path.
+    resources = subprocess.check_output([aapt2, "dump", "resources", apk.filename], text=True)
+    matches = re.findall(r"(?m)^\s*resource 0x[0-9a-fA-F]+ raw/apex_calm\s+\(\) \(file\) (res/\S+)", resources)
+    if len(matches) != 1 or matches[0] not in apk.namelist():
+        raise ValueError("unresolved offline notification resource raw/apex_calm")
+    source = Path(__file__).resolve().parents[1] / "mobile_app/android/app/src/main/res/raw/apex_calm.ogg"
+    sound = apk.read(matches[0])
+    if not sound.startswith(b"OggS") or sound != source.read_bytes():
+        raise ValueError("offline chime does not match the reviewed recording")
+    if "raw/apex_study_voice" in resources or "res/raw/apex_study_voice.ogg" in apk.namelist():
+        raise ValueError("retired synthetic voice should not be bundled")
+    print(f"PASS: offline chime identical at {matches[0]} and retired synthetic speech removed.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("apk")
     parser.add_argument("abi", choices=[*ABIS, "universal"])
+    parser.add_argument("--aapt2", default="aapt2")
     args = parser.parse_args()
     with zipfile.ZipFile(args.apk) as apk:
         bad = apk.testzip()
         if bad:
             raise ValueError(f"CRC check failed for {bad}")
-        for name in ("apex_calm",):
-            path = f"res/raw/{name}.ogg"
-            if path not in apk.namelist() or not apk.read(path).startswith(b"OggS"):
-                raise ValueError(f"missing offline notification sound: {name}")
-        if "res/raw/apex_study_voice.ogg" in apk.namelist():
-            raise ValueError("retired synthetic voice should not be bundled")
-        print("PASS: offline chime packaged and retired synthetic speech removed.")
+        check_chime(apk, args.aapt2)
         native = [entry for entry in apk.infolist()
                   if entry.filename.startswith("lib/") and entry.filename.endswith(".so")]
         expected = set(ABIS) if args.abi == "universal" else {args.abi}

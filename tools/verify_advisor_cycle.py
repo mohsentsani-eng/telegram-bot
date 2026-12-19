@@ -193,6 +193,12 @@ def run(pilot=False):
         meeting.locator('button').click()
         advisor.get_by_role('button',name='لغو جلسه').wait_for()
         composer=advisor.locator("form[action$='/messages']").first
+        if not pilot:
+            # Valid 16 kHz AAC/ADTS frames. Keep the two directions distinguishable.
+            frame = base64.b64decode('//FgQAOf/N4CAExhdmM2MS4xOS4xMDEAAjBADg==')
+            (root/'coach.aac').write_bytes(frame*17)
+            (root/'student.aac').write_bytes(frame*23)
+            composer.locator('input[type=file]').set_input_files(root/'coach.aac')
         composer.locator('textarea').fill('Synthetic counselor message')
         composer.locator('button').click()
         (root/'account.json').write_text(json.dumps(dict(code=code,temporary=temporary,password=secrets.token_urlsafe(24))))
@@ -216,6 +222,14 @@ def run(pilot=False):
             advisor.goto(portal)
             advisor.get_by_text('Synthetic student reply', exact=True).wait_for()
             advisor.get_by_text('خوانده شد', exact=True).wait_for()
+            if not pilot:
+                audio=advisor.locator("li[id^=message-]").filter(has_text="Synthetic student reply").locator("audio")
+                assert audio.count()==1
+                source = audio.get_attribute("src")
+                assert source.startswith("/counselor/student/") and source.endswith("/audio")
+                payload = advisor.evaluate("async path => Array.from(new Uint8Array(await (await fetch(path)).arrayBuffer()))", source)
+                assert bytes(payload) == (root/'student.aac').read_bytes()
+                print("PASS: synthetic AAC from the student recording UI reached the assigned browser inbox and vice versa.",flush=True)
             advisor.get_by_role('button', name='خواندم',exact=True).click()
             if not pilot:
                 stop()

@@ -13,6 +13,9 @@ import 'package:taranom_hamdeli/screens/advisor_screen.dart';
 import 'package:taranom_hamdeli/services/mobile_auth_service.dart';
 import 'package:taranom_hamdeli/theme/apex_components.dart' show fa;
 
+import 'package:record_platform_interface/record_platform_interface.dart';
+import '../record_fixture.dart';
+
 void main() {
   LiveTestWidgetsFlutterBinding().framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.onlyPumps;
   testWidgets('student signs into the login screen and exchanges a counselor message', (tester) async {
@@ -62,7 +65,7 @@ void main() {
       fail(pilot ? 'Missing widget: $target' : 'Missing widget: $target; visible labels: $labels');
     }
     Future<void> click(String text) async {
-      final target = text=='ارسال به مشاور' ? find.byTooltip(text) : find.text(text);
+      final target = ['ارسال به مشاور', 'ضبط صدا، تا ۳ دقیقه', 'پایان ضبط'].contains(text) ? find.byTooltip(text) : find.text(text);
       await waitWidget(target);
       await tester.ensureVisible(target);
       await tester.pump(const Duration(milliseconds: 100));
@@ -104,6 +107,22 @@ void main() {
     final context = await auth.fetchCounselor(id);
     expect(context['plan']['family_advice'], 'Fixture family advice');
     await auth.confirmPlan(id, context['plan']['id']);
+    if (!pilot) {
+      final coach = (await auth.fetchAdvisorMessages(id))['messages'].first;
+      expect(coach['has_audio'], anyOf(true, 1));
+      expect(await auth.fetchAdvisorMedia(id, coach['id']),
+        orderedEquals(await File('$path/coach.aac').readAsBytes()));
+      final previous = RecordPlatform.instance;
+      final recorder = RecorderFixture();
+      RecordPlatform.instance = recorder;
+      addTearDown(() => RecordPlatform.instance = previous);
+      await click('ضبط صدا، تا ۳ دقیقه');
+      await waitWidget(find.byTooltip('پایان ضبط'));
+      recorder.samples.add(await File('$path/student.aac').readAsBytes());
+      await tester.pump();
+      await click('پایان ضبط');
+      await waitWidget(find.text('پیش‌نمایش'));
+    }
     await tester.enterText(find.byType(TextField), 'Synthetic student reply');
     await click('ارسال به مشاور');
     await click('تأیید ارسال');

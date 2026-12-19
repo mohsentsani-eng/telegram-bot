@@ -393,6 +393,19 @@ def test_pilot_ten_students_two_counselors(tmp_path):
             thread = phone.get(ctx+"/messages").json()["messages"]
             assert [m["text"] for m in thread] == ["OK "+name,name]
             assert phone.get(f"{ctx}/messages/{thread[0]['id']}/audio").content==aac
+        overview = manager.get("/admin/pilot").text
+        assert overview.count("data-pilot-student=") == 10
+        assert "10 حساب مستقل · 10 رمز فعال · 2 مشاور" in overview
+        assert "10 تأیید دریافت آخرین برنامه" in overview
+        assert "OK Mock" not in overview and "Review Mock" not in overview
+        for minutes in range(25,35):
+            assert f"<td>{minutes}</td><td>{minutes}</td><td>2</td>" in overview
+        assert overview.count("<td>1</td><td>0</td><td>1</td>") == 10
         with closing(sqlite3.connect(folder/"center.sqlite3")) as c:
             assert c.execute("SELECT count(*),sum(duration_minutes) FROM mobile_study_activities").fetchone()==(10,295)
             assert c.execute("SELECT count(*) FROM mobile_report_feedback").fetchone()==(10,)
+        assert coaches[0][1].get("/admin/pilot?download=true").status_code == 303
+        assert manager.post("/admin/logout", headers={"Origin": "https://other.invalid"}).status_code == 403
+        assert manager.get("/admin/pilot").status_code == 200
+        assert manager.post("/admin/logout").status_code == 303
+        assert manager.get("/admin/pilot?download=true").status_code == 303

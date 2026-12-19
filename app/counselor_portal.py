@@ -64,6 +64,12 @@ nav{{display:flex;gap:8px;flex-wrap:wrap}}nav a,.btn,button{{background:#1557b0;
 input,textarea,select{{box-sizing:border-box;width:100%;padding:10px;margin:5px 0 12px;border:1px solid #cbd5e1;border-radius:8px;font-family:inherit}}
 textarea{{min-height:90px}}table{{width:100%;border-collapse:collapse;background:white}}th,td{{padding:9px;border-bottom:1px solid #e5e7eb;text-align:right;vertical-align:top;font-size:13px}}
 .grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}}.muted{{color:#64748b;font-size:13px}}.warn{{background:#fff7ed;padding:12px;border-radius:10px}}.ok{{background:#ecfdf3;padding:12px;border-radius:10px}}
+@media screen and (max-width:760px){{
+ body{{margin:12px auto;padding:0 10px;overflow-wrap:anywhere}}
+ h1{{font-size:21px}}h2{{font-size:18px}}
+ body>table,.card>table{{display:block;overflow-x:auto}}
+ th,td{{min-width:76px}}audio{{max-width:100%}}
+}}
 </style></head><body><header><h1>پنل اختصاصی مشاوران ترنم همدلی</h1>{who}
 <nav><a href="/counselor">داشبورد</a><a href="/counselor/logout">خروج امن</a></nav></header>{body}</body></html>""", media_type="text/html; charset=utf-8")
 

@@ -478,6 +478,43 @@ def mobile_summary(c, student_id):
     return c.execute(f"SELECT * FROM ({MOBILE_WEEK_SQL}) WHERE student_id=?", (student_id,)).fetchone()
 
 
+def pilot_overview(c):
+    """Only delivery metadata. Never fetch message text, audio, notes or passwords."""
+    return c.execute(f"""
+        WITH week AS ({MOBILE_WEEK_SQL}), published AS (
+            SELECT p.student_id, a.id AS assignment_id, MAX(p.id) AS plan_id
+            FROM plans p JOIN student_counselor_assignments a ON a.student_id=p.student_id
+            WHERE p.status='active' AND a.active=1 AND CASE WHEN json_valid(p.content_json) THEN
+                json_extract(p.content_json,'$.source')='counselor' AND
+                json_extract(p.content_json,'$.assignment_id')=a.id ELSE 0 END
+            GROUP BY p.student_id, a.id
+        ), messages AS (
+            SELECT assignment_id, COUNT(*) AS messages,
+                   COUNT(audio) FILTER (WHERE author='student') AS voices,
+                   COUNT(*) FILTER (WHERE author='student' AND NOT EXISTS (
+                     SELECT 1 FROM mobile_advisor_messages reply
+                     WHERE reply.assignment_id=m.assignment_id AND reply.author='counselor'
+                        AND reply.reply_to=m.id)) AS awaiting
+            FROM mobile_advisor_messages m GROUP BY assignment_id
+        )
+        SELECT s.id,s.first_name,s.last_name,sc.temporary_until IS NULL AS activated,
+               co.id AS counselor_id,co.name AS coach,p.plan_id,r.received_at,
+               COALESCE(w.today_minutes,0) AS today,COALESCE(w.calendar_minutes,0) AS minutes,
+               COALESCE(m.messages,0) AS messages, COALESCE(m.voices,0) AS voices,
+               COALESCE(m.awaiting,0) AS awaiting,
+               (SELECT COUNT(*) FROM mobile_report_feedback f WHERE f.assignment_id=a.id
+                 AND co.active=1) AS feedback
+        FROM students s JOIN student_credentials sc ON sc.student_id=s.id
+        LEFT JOIN student_counselor_assignments a ON a.student_id=s.id AND a.active=1
+        LEFT JOIN counselors co ON co.id=a.counselor_id AND co.active=1
+        LEFT JOIN published p ON p.assignment_id=a.id AND co.active=1
+        LEFT JOIN mobile_plan_receipts r ON r.plan_id=p.plan_id
+        LEFT JOIN week w ON w.student_id=s.id
+        LEFT JOIN messages m ON m.assignment_id=a.id AND co.active=1
+        WHERE s.registered=1 ORDER BY s.id DESC
+    """).fetchall()
+
+
 def mobile_followup_reason(row):
     """Explain a change in synced data only. Do not assign a clinical label."""
     if not row or not row["reports"]:

@@ -184,7 +184,14 @@ def secure_app(path, identity):
     raw, fingerprint = center_card(origin, identity,
                                    Path(public_cert).read_text("ascii") if public_cert else None)
     from fastapi import Request
-    from app.admin import guard, page
+    from app.admin import guard, page, pilot_overview
+
+    @app.post("/admin/logout")
+    def admin_logout(request: Request):
+        from starlette.responses import RedirectResponse
+        if request.session.get("admin"):
+            request.session.clear()
+        return RedirectResponse("/admin/login", 303)
 
     @app.get("/admin/pilot")
     def pilot(request: Request, download: bool = False):
@@ -194,7 +201,7 @@ def secure_app(path, identity):
             return Response(raw, media_type="application/json", headers={
                 "Content-Disposition": 'attachment; filename="apex-center.json"'})
         groups = " ".join(fingerprint[i:i+4] for i in range(0, 16, 4))
-        return page("اتصال پایلوت", f"""<div class="card"><h2>اتصال گوشی به مرکز</h2>
+        return page("اتصال پایلوت", pilot_overview() + f"""<div class="card"><h2>اتصال گوشی به مرکز</h2>
             <p><bdi>{origin}</bdi></p>
             <p>۱. <a href="/admin/pilot?download=true">فایل اتصال مرکز</a> را روی گوشی دانش‌آموز باز کنید.
             در اپ «اتصال به مرکز» را بزنید و این فایل را انتخاب کنید.</p>

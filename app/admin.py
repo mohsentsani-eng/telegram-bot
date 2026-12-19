@@ -101,13 +101,13 @@ def page(title: str, body: str) -> HTMLResponse:
     <div class="nav">
       <a href="/admin">داشبورد</a>
       <a href="/admin/students">دانش‌آموزان</a>
+      <a href="/admin/counselors">مشاوران</a>
       <a href="/admin/questions">بانک سؤال</a>
       <a href="/admin/question/new">افزودن سؤال</a>
       <a href="/admin/import">ورود CSV</a>
       <a href="/admin/csv-template">قالب CSV</a>
       <a href="/admin/requests">درخواست‌ها</a>
       <a href="/admin/daily-reports">🌙 گزارش روزانه</a>
-      <a href="/admin/counselors">👨‍🏫 مشاوران</a>
       <a href="/admin/marketing">📣 آمار بازاریابی</a>
       <a href="/admin/crm">📇 CRM و پیگیری</a>
       <a href="/admin/registrations">💰 ثبت‌نام خدمات</a>
@@ -119,7 +119,13 @@ def page(title: str, body: str) -> HTMLResponse:
     """
 
     if db.CENTER_ID:
-        nav = nav.replace("</div>", '<a href="/admin/pilot">اتصال گوشی به مرکز</a></div>', 1)
+        core, more = nav.split('<a href="/admin/questions">', 1)
+        nav = core + """
+          <a class="btn primary" href="/admin/pilot">پایلوت و اتصال گوشی</a>
+          <a href="/admin/student-accounts">ثبت دانش‌آموز</a>
+          <form method="post" action="/admin/logout"><button>خروج</button></form>
+        </div><details><summary>سایر خدمات مرکز</summary>
+          <div class="nav"><a href="/admin/questions">""" + more + "</details>"
 
     css = """
     body{font-family:Tahoma,Arial,sans-serif;max-width:1400px;margin:24px auto;
@@ -145,6 +151,18 @@ def page(title: str, body: str) -> HTMLResponse:
           padding:12px;border-radius:10px;overflow:auto}
     .actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
     """
+
+    if db.CENTER_ID:
+        css += """
+        body{color:#193552;line-height:1.9;overflow-wrap:anywhere}
+        .nav{gap:6px;align-items:center;margin:10px 0}
+        summary{cursor:pointer;color:#115e69}
+        h1{font-size:clamp(20px,4vw,27px)}h2{font-size:19px}
+        .card{margin:12px 0}.n{font-size:clamp(20px,5vw,27px)}
+        th{background:#e2f5f3;color:#075b56}
+        @media(max-width:760px){table{display:block;overflow-x:auto}
+        td,th{white-space:nowrap}body{padding:0 10px}.nav a,button{font-size:14px}}
+        """
 
     html_doc = f"""<!doctype html>
 <html lang="fa" dir="rtl">
@@ -206,6 +224,31 @@ def login(
         "<div class='err'><h2>نام کاربری یا رمز عبور اشتباه است.</h2>"
         "<a class='btn' href='/admin/login'>بازگشت</a></div>",
     )
+
+
+def pilot_overview():
+    with closing(db.conn()) as c:
+        students = db.pilot_overview(c)
+    coaches = {r["counselor_id"] for r in students if r["counselor_id"]}
+    activated = sum(r["activated"] for r in students)
+    received = sum(bool(r["received_at"]) for r in students)
+    rows = []
+    for r in students:
+        status = "دریافت شد" if r["received_at"] else "منتظر دریافت" if r["plan_id"] else "منتشر نشده"
+        rows.append(
+            f"""<tr data-pilot-student="{r['id']}"><td><a href="/admin/student/{r['id']}/reports">
+            {esc(r['first_name'])} {esc(r['last_name'])}</a></td><td>{'فعال' if r['activated'] else 'منتظر تغییر رمز'}</td>
+            <td>{esc(r['coach'] or 'بدون تخصیص')}</td><td>{status}</td>
+            <td>{r['today']}</td><td>{r['minutes']}</td><td>{r['messages']}</td>
+            <td>{r['voices']}</td><td>{r['awaiting']}</td><td>{r['feedback']}</td></tr>""")
+    return f"""<h1>پایش پایلوت Apex360</h1>
+        <p>{len(students)} حساب مستقل · {activated} رمز فعال · {len(coaches)} مشاور دارای دانش‌آموز ·
+        {received} تأیید دریافت آخرین برنامه</p>
+        <div style="overflow:auto"><table><thead><tr><th>دانش‌آموز</th><th>ورود</th><th>مشاور</th><th>آخرین برنامه</th>
+        <th>دقیقه امروز</th><th>دقیقه از شنبه</th><th>پیام‌ها</th><th>صوت دانش‌آموز</th>
+        <th>بدون پاسخ مستقیم</th><th>بازخوردها</th></tr></thead><tbody>{''.join(rows)}</tbody></table></div>
+        <p>زمان بر پایهٔ گزارش همگام‌شده به وقت ایران است. آمار ارتباط فقط مربوط به تخصیص فعلی است.
+        تأیید دریافت، نشانهٔ اجرای برنامه نیست.</p>"""
 
 
 @app.get("/admin", response_class=HTMLResponse)
