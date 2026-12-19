@@ -8,6 +8,17 @@ void main() {
   final now = DateTime(2026, 12, 14, 12),
       day = dayKey(now),
       first = weekStart(now);
+  test('alarm action only resumes the current matching occurrence',(){
+    final rows=dailyPlan(now,[{'id':'one','title':'شیمی','date':day,
+      'plannedMinutes':25,'startMinute':720}],null,[]);
+    final request={'id':'p-one','start':now.millisecondsSinceEpoch};
+    expect(alarmTarget(rows,request,now),same(rows.single));
+    expect(alarmTarget(rows,{...request,'id':'p-wrong'},now),isNull);
+    expect(alarmTarget(rows,{...request,'start':0},now),isNull);
+    expect(alarmTarget(rows,request,now.add(const Duration(minutes:25))),isNull);
+    rows.single.studied=25;
+    expect(alarmTarget(rows,request,now),isNull);
+  });
   test(
       'Saturday to Friday excludes a legacy subject even on earlier days of this week',
       () {

@@ -559,8 +559,8 @@ class _Tile extends StatelessWidget {
                                   dir: r.start == null
                                       ? null
                                       : TextDirection.ltr)),
-                          if (r.advisor)
-                            Icon(Icons.support_agent, size: 14, color: accent)
+                          if (!r.free)
+                            Icon(r.advisor?Icons.support_agent:Icons.person_outline, semanticLabel:r.source,size:14,color:accent)
                         ]),
                       label(r.archived ? 'سابقهٔ مطالعه' : r.subject,
                           mini ? 10 : 13.5,
@@ -578,6 +578,7 @@ class _Tile extends StatelessWidget {
                           fit: BoxFit.scaleDown,
                           alignment: Alignment.centerRight,
                           child: Row(children: [
+                            if(r.hasFeedback)Icon(Icons.comment_rounded,size:14,color:accent,semanticLabel:'بازخورد مشاور'),
                             Icon(icon, size: mini ? 13 : 15, color: accent),
                             const SizedBox(width: 3),
                             label(mini && !r.free ? '${r.percent}٪' : r.summary,

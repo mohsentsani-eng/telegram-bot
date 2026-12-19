@@ -285,6 +285,28 @@ class PlanAlarm : BroadcastReceiver() {
             }
             alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next,pending)
         }
+        // Only a live, one-use handle from our own notification can open a timer.
+        // The launcher activity is exported. Never trust a subject or account from an intent.
+        const val START_STUDY = "apex360.startStudy"
+        fun takeStart(c: Context, token: String, scope: String): Map<String,Any>? {
+            if (token.length != 36 || !enabled(c)) return null
+            val rows = events(c)
+            for (key in rows.keys()) {
+                if (!key.startsWith("$scope/personal/") && !key.startsWith("$scope/advisor/")) continue
+                val row = rows.getJSONObject(key)
+                if (row.optString("launch") != token) continue
+                val start = row.optLong("delivered") - row.optInt("offset") * MIN
+                val slot = row.getJSONObject("slot")
+                val now = System.currentTimeMillis()
+                if (now < row.optLong("delivered") || now >= start + slot.getInt("duration") * MIN) return null
+                row.remove("launch")
+                row.remove("snooze")
+                save(c, rows)
+                c.getSystemService(NotificationManager::class.java).cancel(key,45)
+                return mapOf("id" to slot.getString("id"), "start" to start)
+            }
+            return null
+        }
         private fun notify(c: Context, key: String, row: JSONObject, delivery: Long) {
             if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
             val open = PendingIntent.getActivity(c, 0, Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE)
@@ -293,6 +315,15 @@ class PlanAlarm : BroadcastReceiver() {
             val later = PendingIntent.getBroadcast(c,45,snooze,PendingIntent.FLAG_IMMUTABLE)
             val stop = PendingIntent.getBroadcast(c,45,Intent(snooze).setAction("stop"),PendingIntent.FLAG_IMMUTABLE)
             val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c,channel(c)) else Notification.Builder(c).setSound(uri(c))
+            if (row.optString("phase") in listOf("before","start","late")) {
+                val handle = java.util.UUID.randomUUID().toString()
+                row.put("launch",handle)
+                val intent = Intent(c,MainActivity::class.java).setAction(START_STUDY)
+                    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("handle",handle)
+                val go = PendingIntent.getActivity(c,handle.hashCode(),intent,
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT)
+                builder.addAction(android.R.drawable.ic_media_play,"شروع مطالعه",go)
+            }
             c.getSystemService(NotificationManager::class.java).notify(key,45,decorate(c,builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                 .setContentTitle("برنامهٔ مطالعه").setContentText(messages[row.getString("phase")])
                 .setVisibility(Notification.VISIBILITY_PRIVATE).setContentIntent(open).setAutoCancel(true)
@@ -338,6 +369,7 @@ class PlanAlarm : BroadcastReceiver() {
                 val key = paths.firstOrNull() ?: return
                 val row = rows.optJSONObject(key) ?: return
                 if (row.optLong("delivered") != paths.last().toLongOrNull()) return
+                row.remove("launch")
                 // A scheduled follow-up within the snooze window takes its place.
                 val until = now + 5 * MIN
                 val prefix = key.substringBeforeLast('/') + "/"

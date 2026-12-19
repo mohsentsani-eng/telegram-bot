@@ -22,6 +22,13 @@ class MainActivity : FlutterActivity() {
 
     private var soundResult: MethodChannel.Result? = null
     private var preview: Ringtone? = null
+    private var studyChannel: MethodChannel? = null
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == PlanAlarm.START_STUDY) studyChannel?.invokeMethod("ready",null)
+    }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (requestCode == 453) {
@@ -52,6 +59,19 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        studyChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger,"apex360/studyLaunch").apply {
+            setMethodCallHandler { call, result ->
+                val launch = this@MainActivity.intent
+                if (call.method != "take") result.notImplemented()
+                else if (launch?.action != PlanAlarm.START_STUDY) result.success(null)
+                else {
+                    val token = launch.getStringExtra("handle") ?: ""
+                    val match = PlanAlarm.takeStart(this@MainActivity,token,call.arguments as? String ?: "")
+                    if (match != null) launch.removeExtra("handle")
+                    result.success(match)
+                }
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "apex360/focus").setMethodCallHandler { call, result ->
             val alarms = getSystemService(Context.ALARM_SERVICE) as AlarmManager
             val notifications = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

@@ -19,7 +19,7 @@ import '../theme/field_art.dart';
 class ApexDashboard extends StatelessWidget {
   const ApexDashboard({
     super.key,
-    this.onGentleStart, this.onAdvisor,required this.studentName, this.nextRow,this.reason,
+    this.onHelp, this.onGentleStart, this.onAdvisor,required this.studentName, this.nextRow,this.reason,
     required this.dateLabel,
     this.recentMood,
     this.learningStart,
@@ -35,7 +35,7 @@ class ApexDashboard extends StatelessWidget {
     required this.onMood,
   });
 
-  final VoidCallback? onGentleStart,onAdvisor;
+  final VoidCallback? onGentleStart,onAdvisor,onHelp;
   final List<LiveRow> rows;
   final LiveRow? nextRow;
   final String? reason;
@@ -67,6 +67,37 @@ class ApexDashboard extends StatelessWidget {
         : planned==0?'برای شروع، یک نوبت به برنامهٔ امروز اضافه کن.'
         : minutes > 0 ? 'تا هدفت ${fa(target-minutes)} دقیقه مانده. یک نوبت دیگر را با هم شروع کنیم؟'
         : 'درس امروز را باز کن و از یک بخش کوتاه شروع کن.';
+    void guideSteps(){
+                  final guide=ScopedAppearance.of(context).value.guide;
+                  showModalBottomSheet<void>(context:context,isScrollControlled:true,useSafeArea:true,
+                    builder:(sheet)=>Directionality(textDirection:TextDirection.rtl,child:SafeArea(child:SingleChildScrollView(
+                      padding:const EdgeInsets.fromLTRB(20,0,20,20),
+                      child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                        Row(children:[
+                          if(guide!=ApexGuide.hidden)ClipRRect(borderRadius:BorderRadius.circular(20),child:Image.asset(
+                            'assets/guides/${guide.name}_${quiet?"serene":reached?"joy":"focus"}.webp',
+                            width:72,height:72,semanticLabel:guide.label)),
+                          const SizedBox(width:12),
+                          Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                            Text(guide==ApexGuide.hidden?'یک قدم کوچک':guide.label,style:theme.textTheme.titleMedium),
+                            Text(hint,style:theme.textTheme.bodyLarge),
+                          ])),
+                        ]),
+                        const SizedBox(height:14),
+                        if(onGentleStart!=null && nextMinutes>=5)
+                          FilledButton.icon(icon:const Icon(Icons.play_arrow_rounded),
+                            onPressed:(){Navigator.pop(sheet);onGentleStart!();},
+                            label:Text(nextSubject==null?'فقط ۵ دقیقه شروع کنیم':'۵ دقیقه با $nextSubject')),
+                        if(reached) FilledButton.icon(icon:const Icon(Icons.spa_outlined),
+                          onPressed:()=>Navigator.pop(sheet),label:const Text('وقت استراحت')),
+                        Wrap(alignment:WrapAlignment.spaceAround,children:[
+                          if(onPractice!=null)TextButton(onPressed:(){Navigator.pop(sheet);onPractice!();},child:const Text('یک تمرین کوتاه')),
+                          if(onHelp!=null)TextButton(onPressed:(){Navigator.pop(sheet);onHelp!();},child:const Text('کمک از مشاور')),
+                          TextButton(onPressed:(){Navigator.pop(sheet);onMood();},child:const Text('حال امروز')),
+                          TextButton(onPressed:(){Navigator.pop(sheet);onReport();},child:const Text('ثبت گزارش')),
+                        ])
+                      ])))));
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -115,35 +146,7 @@ class ApexDashboard extends StatelessWidget {
               ])),
               const SizedBox(width:8),
               AvaCompanion(celebrating: reached && !quiet, mood: recentMood, size: 52,
-                onInteract: () {
-                  final guide=ScopedAppearance.of(context).value.guide;
-                  showModalBottomSheet<void>(context:context,isScrollControlled:true,useSafeArea:true,
-                    builder:(sheet)=>Directionality(textDirection:TextDirection.rtl,child:SafeArea(child:SingleChildScrollView(
-                      padding:const EdgeInsets.fromLTRB(20,0,20,20),
-                      child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-                        Row(children:[
-                          ClipRRect(borderRadius:BorderRadius.circular(20),child:Image.asset(
-                            'assets/guides/${guide.name}_${quiet?"serene":reached?"joy":"focus"}.webp',
-                            width:72,height:72,semanticLabel:guide.label)),
-                          const SizedBox(width:12),
-                          Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-                            Text(guide.label,style:theme.textTheme.titleMedium),
-                            Text(hint,style:theme.textTheme.bodyLarge),
-                          ])),
-                        ]),
-                        const SizedBox(height:14),
-                        if(!reached && onGentleStart!=null && nextMinutes>=5)
-                          FilledButton.icon(icon:const Icon(Icons.play_arrow_rounded),
-                            onPressed:(){Navigator.pop(sheet);onGentleStart!();},
-                            label:Text(nextSubject==null?'فقط ۵ دقیقه شروع کنیم':'۵ دقیقه با $nextSubject')),
-                        if(reached) FilledButton.icon(icon:const Icon(Icons.spa_outlined),
-                          onPressed:()=>Navigator.pop(sheet),label:const Text('وقت استراحت')),
-                        Wrap(alignment:WrapAlignment.spaceAround,children:[
-                          TextButton(onPressed:(){Navigator.pop(sheet);onMood();},child:const Text('حال امروز')),
-                          TextButton(onPressed:(){Navigator.pop(sheet);onReport();},child:const Text('ثبت گزارش')),
-                        ])
-                      ])))));
-                }),
+                onInteract: guideSteps),
             ]),
             const SizedBox(height:7),
             FilledButton.icon(
@@ -155,6 +158,7 @@ class ApexDashboard extends StatelessWidget {
             ),
           ]))),
         Wrap(alignment: WrapAlignment.spaceAround, children: [
+          TextButton(onPressed:guideSteps,child:const Text('حوصله ندارم')),
           TextButton.icon(onPressed: onReport, icon: const Icon(Icons.edit_note_rounded),
             label: const Text('ثبت گزارش')),
           TextButton.icon(onPressed: onFocus, icon: const Icon(Icons.timer_outlined),

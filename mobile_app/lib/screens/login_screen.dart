@@ -34,6 +34,8 @@ class _LoginScreenState extends State<LoginScreen> {
   final _password = TextEditingController();
   final _newPassword = TextEditingController();
   bool _changingPassword = false;
+  static const _conferenceTools = bool.fromEnvironment('APEX_CONFERENCE_TOOLS',
+      defaultValue: !bool.fromEnvironment('dart.vm.product'));
   static const _local = MobileAuthService.isLocalTest;
 
   bool _busy = false;
@@ -66,7 +68,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _login({bool telegram = false}) async {
     if (_busy) return;
-    if (!telegram && _code.text.trim().toUpperCase() == ConferenceScreen.demoCode) {
+    if (_conferenceTools && !telegram && _code.text.trim().toUpperCase() == ConferenceScreen.demoCode) {
       if (_password.text != ConferenceScreen.demoPassword) {
         setState(() => _error = 'رمز حساب نمونه درست نیست.');
         return;
@@ -190,15 +192,15 @@ class _LoginScreenState extends State<LoginScreen> {
             const AboutApex(),
             const Divider(),
             if (!_local) ExpansionTile(title: const Text('اتصال به سامانه'), children: [
-              const Text('برای اتصال با کابل، گواهی جلسهٔ همایش را انتخاب کن.'),
-              TextButton(onPressed: () => Navigator.pop(sheet, 'pair'), child: const Text('انتخاب گواهی همایش')),
+              if(_conferenceTools) const Text('برای اتصال با کابل، گواهی جلسهٔ همایش را انتخاب کن.'),
+              if(_conferenceTools) TextButton(onPressed: () => Navigator.pop(sheet, 'pair'), child: const Text('انتخاب گواهی همایش')),
               if (_auth.conferenceId != null)
                 TextButton(onPressed: () => Navigator.pop(sheet, 'leave'), child: const Text('بازگشت به سامانهٔ مرکز')),
               if (_auth.isConfigured)
                 TextButton(onPressed: () => Navigator.pop(sheet, 'check'), child: const Text('بررسی اتصال سامانه')),
             ]),
-            const ListTile(title: Text('حساب نمونهٔ آفلاین'), subtitle: SelectableText('DEMO-42  ·  ApexDemo-42!', textDirection: TextDirection.ltr)),
-            OutlinedButton.icon(onPressed: () => Navigator.pop(sheet, 'demo'),
+            if(_conferenceTools)const ListTile(title: Text('حساب نمونهٔ آفلاین'), subtitle: SelectableText('DEMO-42  ·  ApexDemo-42!', textDirection: TextDirection.ltr)),
+            if(_conferenceTools) OutlinedButton.icon(onPressed: () => Navigator.pop(sheet, 'demo'),
               icon: const Icon(Icons.visibility_outlined), label: const Text('نمایش همایش · دادهٔ ساختگی')),
           ]),
         ),

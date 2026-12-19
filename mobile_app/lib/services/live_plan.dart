@@ -106,7 +106,7 @@ class LiveRow {
               solved >= tests &&
               answered >= written));
   final Set<String> eventIds = {};
-  bool archived = false;
+  bool archived = false, hasFeedback=false;
   LessonState stateAt(DateTime now) {
     if (free) return LessonState.free;
     if (complete) return LessonState.done;
@@ -157,6 +157,17 @@ class LiveRow {
       };
   String get reportSubject =>
       subject.length > 80 ? subject.substring(0, 80) : subject;
+}
+
+/// Match by stable occurrence. Reject moved, completed or out-of-date lessons.
+LiveRow? alarmTarget(Iterable<LiveRow> rows, Map request, DateTime now) {
+  final start = request['start'];
+  if (start is! int) return null;
+  final matches = rows.where((r) =>
+      !r.free && !r.complete && r.day == dayKey(now) && r.ref == request['id'] &&
+      r.slot?.onDay(now)?.millisecondsSinceEpoch == start &&
+      now.millisecondsSinceEpoch < start + r.minutes * 60000);
+  return matches.length == 1 ? matches.single : null;
 }
 
 LiveRow? matchLive(List<LiveRow> rows, String subject, {String? ref}) {

@@ -130,9 +130,37 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
       {'id':0,'tasks':[{'index':0,'title':'ریاضی','due':_samplePlanDay,'plannedMinutes':20,'completed':_demoTaskDone}]}:publishedForWeek(_published,d),
       [...reports,..._activities],curriculum:_curriculum);
 
+  final _feedbackByEvent=<String>{};
+  DateTime? _feedbackTime;
+  bool _fetchingFeedback=false;
+  Future<void> _refreshWeekFeedback()async{
+    final id=widget.studentId,assignment=_assignment;
+    if(id==null || assignment==null || _fetchingFeedback || _activities.isEmpty ||
+       (_feedbackTime!=null && DateTime.now().difference(_feedbackTime!).inSeconds<45))return;
+    _fetchingFeedback=true;
+    try{
+      final items=await MobileAuthService().fetchReportFeedback(id);
+      if(!mounted || widget.studentId!=id || assignment!=_assignment)return;
+      setState((){
+        _feedbackTime=DateTime.now();
+        _feedbackByEvent.clear();
+        for(final item in items){
+          if(item['event_id'] is String && item['message'] is String){
+            _feedbackByEvent.add(item['event_id'] as String);
+          }
+        }
+      });
+    } catch(_){ /* Keep this assignment's previous hints when disconnected. */ }
+    finally{_fetchingFeedback=false;}
+  }
+
   Map<DateTime,List<LiveRow>> _sheet(){
     final first=_weekly?weekStart(_anchor):shiftDay(_anchor,0);
-    return {for(var i=0;i<(_weekly?7:1);i++)shiftDay(first,i):_rows(shiftDay(first,i))};
+    final sheet={for(var i=0;i<(_weekly?7:1);i++)shiftDay(first,i):_rows(shiftDay(first,i))};
+    for(final row in sheet.values.expand((x)=>x)){
+      row.hasFeedback=row.eventIds.any(_feedbackByEvent.contains);
+    }
+    return sheet;
   }
 
   void _editLive([LiveRow? row]){
@@ -233,11 +261,38 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _displayDay=today;
+    _launch.setMethodCallHandler((call)async{
+      if(call.method=='ready')unawaited(_startFromNotification());
+    });
     _startDashboardTimer();
     _demoAppearance.addListener(_appearanceChanged);
     if (widget.openPlan) tab = 1;
     _loadPrivateMood();
     load();
+  }
+
+  static const _launch=MethodChannel('apex360/studyLaunch');
+  bool _takingLaunch=false;
+  Future<void> _startFromNotification() async {
+    if(!mounted || !ready || loadFailed || _takingLaunch || _openingFocus ||
+        ModalRoute.of(context)?.isCurrent!=true) return;
+    _takingLaunch=true;
+    try {
+      final request=await _launch.invokeMapMethod<String,dynamic>('take',_scope);
+      if(!mounted || request==null || ModalRoute.of(context)?.isCurrent!=true)return;
+      final now=DateTime.now();
+      final row=alarmTarget(_rows(now),request,now);
+      if(row==null){
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('این نوبت تغییر کرده یا به پایان رسیده است. برنامهٔ امروز را ببین.')));
+        return;
+      }
+      await openFocus(initialMinutes:(row.minutes-row.studied).clamp(1,720),
+        autoStart:true,slot:row.slot,task:row.task,live:row);
+    } on MissingPluginException {
+      // Only Android provides notification actions.
+    } on PlatformException {
+      if(mounted)openTodayPlan();
+    } finally { _takingLaunch=false; }
   }
 
   void _startDashboardTimer() {
@@ -253,7 +308,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _startDashboardTimer();
-      if (ready && mounted) { _profileFresh=false;setState(_rollDay); unawaited(_refreshDashboard()); }
+      if (ready && mounted) { unawaited(_startFromNotification()); _profileFresh=false;setState(_rollDay); unawaited(_refreshDashboard()); }
     } else { _refreshTimer?.cancel(); }
   }
 
@@ -319,6 +374,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
       if (mounted) setState(() => ready = true);
       unawaited(_readReview());
       await _syncPlanAlarms();
+      if(widget.studentId==null)unawaited(_startFromNotification());
       await _refreshDashboard();
 
     } catch (_) {
@@ -365,14 +421,18 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
         _activities=entries;
         _updateAdvisorPlan(cached?['plan'] as Map?);
       });
+      if(_assignment!=cached?['assignment']?['id']){_feedbackByEvent.clear();_feedbackTime=null;}
       _assignment=cached?['assignment']?['id'] as int?;
+      unawaited(_startFromNotification());
       if (!mounted) return;
       await _syncPlanAlarms();
       final data = await auth.fetchCounselor(id);
       if(mounted && (!_profileFresh || _lastProfile==null ||
           DateTime.now().difference(_lastProfile!).inMinutes>=5))await _reloadProfile(auth,id);
       if (mounted) {
+        if(_assignment!=data['assignment']?['id']){_feedbackByEvent.clear();_feedbackTime=null;}
         _assignment=data['assignment']?['id'] as int?;
+        if(tab==1)unawaited(_refreshWeekFeedback());
         setState(() => _updateAdvisorPlan(data['plan'] as Map?));
         unawaited(_shareTargets());
         await _syncPlanAlarms();
@@ -654,6 +714,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
 
   @override
   void dispose() {
+    _launch.setMethodCallHandler(null);
     _refreshTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _demoAppearance.dispose();
@@ -681,6 +742,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
   StudyMomentum get momentum => StudyMomentum(studyEntries, DateTime.now());
 
   void openTodayPlan() => setState(() {
+        unawaited(_refreshWeekFeedback());
         if (editingTaskIndex == null) selectedDate = DateTime.now();
         filterDay = today;
         completedTaskFilter = null;
@@ -914,6 +976,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
       dateLabel: persianDate(dayKey(now)),
       momentum: momentum,
       onAdvisor:openTodayPlan,
+      onHelp:_openOfflineAdvisor,
       onGentleStart:()=>start(5),
       onQuickStart:()=>start(nextMinutes),
       onPractice: _openOfflinePractice,
@@ -2785,7 +2848,7 @@ class _ApexDemoScreenState extends State<ApexDemoScreen> with WidgetsBindingObse
       unawaited(_openCentralReport(subject:choice?.reportSubject,ref:choice?.ref));
       return;
     }
-    if(index==1) ScaffoldMessenger.maybeOf(context)?.removeCurrentSnackBar();
+    if(index==1){ScaffoldMessenger.maybeOf(context)?.removeCurrentSnackBar();unawaited(_refreshWeekFeedback());}
     setState((){
       if(index==1){
         _planPart=3;
