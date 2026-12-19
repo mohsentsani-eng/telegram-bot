@@ -144,6 +144,28 @@ def test_empty_center_persists_after_restart_and_encrypted_restore(tmp_path):
                  "created_at": datetime.now(timezone.utc).isoformat()}
         sync = API + "/student/study-activities/sync"
         assert phone.post(sync, headers=headers, json={"activities": [event]}).status_code == 200
+        # Simulate a missing volume and an unrelated replacement while the API
+        # is serving. A stale green health check would mislead the handset.
+        store = folder / "center.sqlite3"
+        detached = folder / "detached.sqlite3"
+        store.rename(detached)
+        try:
+            for endpoint in ("/health", "/capabilities"):
+                error = phone.get(API + endpoint)
+                assert error.status_code == 503 and error.headers["retry-after"] == "30"
+                assert error.json() == {"detail": "center_unavailable"}
+            assert phone.post(sync, headers=headers, json={"activities": [event]}).status_code == 503
+            assert not store.exists()
+            with closing(sqlite3.connect(store)) as other, other:
+                store.chmod(0o600)
+                other.execute("CREATE TABLE apex_center_identity(id TEXT PRIMARY KEY)")
+                other.execute("INSERT INTO apex_center_identity VALUES('wrong-center')")
+            assert manager.get(reports).status_code == 503
+            assert phone.get(API + "/health").status_code == 503
+        finally:
+            detached.replace(store)
+        assert phone.get(API + "/health").status_code == 200
+        assert phone.post(sync, headers=headers, json={"activities": [event]}).status_code == 200
         assert event["subject"] in advisor.get(portal).text
         assert manager.get(reports).text.count(event["subject"]) == 1
         assert advisor.post(portal + "/feedback", data={"csrf": token, "event_id": event["event_id"],

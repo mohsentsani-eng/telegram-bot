@@ -153,8 +153,26 @@ def secure_app(path, identity):
             or len(secret.strip()) < 32 or password == secret or "APEX_BACKUP_KEY" in os.environ):
         raise RuntimeError("Separate admin, session and offline backup secrets are required.")
     database(path, identity)
+    from app import db
     from app.admin import app
+    from starlette.concurrency import run_in_threadpool
+    from starlette.responses import JSONResponse
+
+    db.CENTER_ID = identity
     app.state.student_code_only = True
+
+    def unavailable():
+        return JSONResponse({"detail": "center_unavailable"}, status_code=503,
+                            headers={"Retry-After": "30", "Cache-Control": "no-store"})
+
+    @app.exception_handler(db.CenterUnavailable)
+    async def storage_unavailable(request, exc):
+        return unavailable()
+
+    def check_store():
+        with closing(db.conn()) as c:
+            c.execute("SELECT 1 FROM mobile_study_activities LIMIT 1").fetchone()
+
     for middleware in app.user_middleware:
         if middleware.cls is SessionMiddleware:
             middleware.kwargs.update(max_age=3600, same_site="strict", https_only=True,
@@ -171,6 +189,11 @@ def secure_app(path, identity):
                     (request.url.path.startswith(("/admin", "/counselor"))
                      and request.headers.get("origin") != origin)):
                 return Response(status_code=403)
+        if request.url.path.rstrip("/") in ("/api/v1/mobile/health", "/api/v1/mobile/capabilities"):
+            try:
+                await run_in_threadpool(check_store)
+            except (db.CenterUnavailable, sqlite3.Error):
+                return unavailable()
         response = await call_next(request)
         response.headers.update({
             "Strict-Transport-Security": "max-age=31536000",

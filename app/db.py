@@ -6,8 +6,33 @@ _raw_db = os.getenv("DATABASE_PATH", "data/taranom.db")
 DB = Path(_raw_db) if Path(_raw_db).is_absolute() else PROJECT_ROOT / _raw_db
 DB.parent.mkdir(parents=True, exist_ok=True)
 
+# Only the standalone, verified center process enables this guard.
+# The bot and the initializer keep their existing connection behavior.
+CENTER_ID = None
+
+
+class CenterUnavailable(RuntimeError):
+    pass
+
+
+def _center_conn():
+    c = None
+    try:
+        if DB.is_symlink() or DB.stat().st_mode & 0o077:
+            raise OSError("Untrusted center path")
+        # Never create an empty database when persistent storage disappears.
+        c = sqlite3.connect(DB.as_uri() + "?mode=rw", uri=True)
+        if c.execute("SELECT id FROM apex_center_identity LIMIT 2").fetchall() != [(CENTER_ID,)]:
+            raise OSError("Wrong center")
+        return c
+    except (OSError, sqlite3.Error) as error:
+        if c is not None:
+            c.close()
+        raise CenterUnavailable("Center storage unavailable") from error
+
+
 def conn():
-    c = sqlite3.connect(DB)
+    c = _center_conn() if CENTER_ID is not None else sqlite3.connect(DB)
     c.row_factory = sqlite3.Row
     c.execute("PRAGMA foreign_keys=ON")
     return c
